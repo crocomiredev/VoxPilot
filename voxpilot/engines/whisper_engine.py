@@ -28,12 +28,30 @@ SIZES = [
 RATE = 16000
 
 
+def _import_whisper():
+    """Import faster-whisper. If PyAV couldn't be installed (no build for this Python), put a
+    stand-in in its place: PyAV is only used to decode audio *files*, and we pass live audio."""
+    import sys
+    import types
+    try:
+        import av  # noqa: F401
+    except Exception:
+        stub = types.ModuleType("av")
+
+        def _missing(name):
+            raise ImportError("PyAV isn't installed (only needed for audio files)")
+        stub.__getattr__ = _missing
+        sys.modules["av"] = stub
+    from faster_whisper import WhisperModel  # type: ignore
+    return WhisperModel
+
+
 class WhisperListener(BaseListener):
     def run(self):
         try:
             import numpy as np
             import sounddevice as sd  # type: ignore
-            from faster_whisper import WhisperModel  # type: ignore
+            WhisperModel = _import_whisper()
         except Exception as e:
             self._emit("error", f"Whisper isn't installed ({e}). Install it in Settings → Speech engine.")
             return

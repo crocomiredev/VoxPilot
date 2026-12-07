@@ -891,7 +891,7 @@ class App:
         self._restart_if_listening()
 
     def install_engine(self, eid):
-        from .engines import ENGINES, pip_install
+        from .engines import ENGINES, install_engine
         info = ENGINES[eid]
         if not messagebox.askyesno("Install speech engine",
                                    f"Download and install {info.name}?\n\nPackages: {', '.join(info.packages)}. "
@@ -902,7 +902,7 @@ class App:
         self.ctl.log(f"Installing {info.name}…")
 
         def work():
-            ok = pip_install(info.packages, log=self.ctl.log)
+            ok = install_engine(eid, log=self.ctl.log)
             self.ctl.log(f"{info.name} installed." if ok else f"{info.name} didn't install.", "good" if ok else "error")
             self.ctl.ui_events.append(("engines", ok))
         import threading

@@ -375,6 +375,61 @@ def test_backup_voice_used_when_main_voice_unavailable():
         bank.settings["el_auto"] = False
         assert bank.clip("New line.", ["backup"]) is None
 
+def test_whisper_imports_without_pyav():
+    """faster-whisper imports PyAV at load time; VoxPilot must still work when PyAV can't be installed."""
+    import importlib
+    with tempfile.TemporaryDirectory() as d:
+        pkg = Path(d) / "faster_whisper"
+        pkg.mkdir()
+        (pkg / "audio.py").write_text("import av\ndef decode_audio(f):\n    return av.open(f)\n")
+        (pkg / "__init__.py").write_text("from faster_whisper.audio import decode_audio\nclass WhisperModel: pass\n")
+        sys.path.insert(0, d)
+        saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "av" or k.startswith("faster_whisper")}
+        try:
+            import builtins
+            real_import = builtins.__import__
+
+            def no_av(name, *a, **k):
+                if name == "av" and "av" not in sys.modules:  # PyAV not installed
+                    raise ImportError("no PyAV")
+                return real_import(name, *a, **k)
+            builtins.__import__ = no_av
+            try:
+                from voxpilot.engines import whisper_engine
+                importlib.reload(whisper_engine)
+                WM = whisper_engine._import_whisper()
+            finally:
+                builtins.__import__ = real_import
+            assert WM.__name__ == "WhisperModel"
+            try:
+                sys.modules["av"].open
+                raise AssertionError("stub should refuse use")
+            except ImportError:
+                pass
+        finally:
+            sys.path.remove(d)
+            for k in [k for k in sys.modules if k == "av" or k.startswith("faster_whisper")]:
+                del sys.modules[k]
+            sys.modules.update(saved)
+
+
+def test_whisper_installer_falls_back_without_pyav():
+    from voxpilot import engines
+    calls, logs = [], []
+    real = engines._pip
+
+    def fake(args, log=None, quiet_fail=False):
+        calls.append(args)
+        return len(calls) != 1  # first (normal) install fails like the PyAV build error
+    engines._pip = fake
+    try:
+        assert engines.install_engine("whisper", log=lambda m, lvl="info": logs.append(m))
+    finally:
+        engines._pip = real
+    assert "--no-deps" in calls[1] and "ctranslate2" in calls[2]
+    assert any("PyAV" in m for m in logs)
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

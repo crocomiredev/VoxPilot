@@ -52,6 +52,8 @@ def is_installed(engine_id: str) -> tuple[bool, str]:
         return (sys.platform == "win32", "Built into Windows" if sys.platform == "win32" else "Windows only")
     if info.module and importlib.util.find_spec(info.module) is None:
         return False, "Not installed"
+    if engine_id == "whisper" and importlib.util.find_spec("ctranslate2") is None:
+        return False, "Incomplete install (CTranslate2 missing)"
     return True, "Installed"
 
 
@@ -67,18 +69,50 @@ def make_listener(engine_id: str, events, device=None, grammar=None, ptt_key=Non
     return VoskListener(model_path, events, device=device, grammar=grammar, ptt_key=ptt_key, options=options)
 
 
-def pip_install(packages: list[str], log=None) -> bool:
-    """Install extra packages into VoxPilot's own Python environment."""
+def _pip(args: list[str], log=None, quiet_fail=False) -> bool:
     import subprocess
-    cmd = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", "pip", "install", "--upgrade", *packages]
+    cmd = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", "pip", "install", *args]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800,
                            creationflags=0x08000000 if sys.platform == "win32" else 0)
     except Exception as e:
-        if log:
+        if log and not quiet_fail:
             log(f"Install failed: {e}", "error")
         return False
-    if p.returncode != 0 and log:
-        tail = (p.stderr or p.stdout or "").strip().splitlines()[-3:]
-        log("Install failed: " + " | ".join(tail), "error")
+    if p.returncode != 0 and log and not quiet_fail:
+        lines = [l for l in (p.stderr or p.stdout or "").splitlines() if l.strip().startswith(("ERROR", "error"))]
+        log("Install failed: " + (" | ".join(lines[-2:]) or "see run_with_console.bat"), "error")
     return p.returncode == 0
+
+
+def pip_install(packages: list[str], log=None) -> bool:
+    """Install extra packages into VoxPilot's own Python environment."""
+    return _pip(["--upgrade", *packages], log)
+
+
+def install_engine(engine_id: str, log=None) -> bool:
+    if engine_id == "whisper":
+        return _install_whisper(log)
+    return pip_install(ENGINES[engine_id].packages, log)
+
+
+def _install_whisper(log=None) -> bool:
+    import platform
+    log = log or (lambda m, lvl="info": None)
+    ver = platform.python_version()
+    log(f"Using Python {ver} ({platform.machine()}).")
+    # 1) normal install, but never try to compile PyAV from source
+    if _pip(["--upgrade", "--only-binary=av,ctranslate2,tokenizers,onnxruntime", "faster-whisper"], log, quiet_fail=True):
+        return True
+    # 2) PyAV (only used for reading audio *files*) has no build for this Python: install without it
+    log("PyAV has no ready-made build for this Python. Installing Whisper without it "
+        "(VoxPilot passes live audio, so it isn't needed).", "warn")
+    if not _pip(["--upgrade", "--no-deps", "faster-whisper"], log):
+        return False
+    if not _pip(["--upgrade", "--only-binary=:all:", "ctranslate2", "tokenizers", "huggingface_hub", "tqdm"], log):
+        log(f"Whisper's core (CTranslate2) has no ready-made build for Python {ver} yet. Whisper needs Python "
+            "3.10 to 3.13. Install Python 3.12 from python.org, delete the .venv folder, then run setup.bat again.",
+            "error")
+        return False
+    _pip(["--upgrade", "--only-binary=:all:", "onnxruntime"], log, quiet_fail=True)  # optional (unused VAD)
+    return True
