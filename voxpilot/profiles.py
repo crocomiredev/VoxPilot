@@ -20,7 +20,7 @@ MODELS_DIR = APP_DIR / "models"
 DEFAULT_SETTINGS = {
     "mode": "activation",          # always | activation | ptt
     "window_seconds": 6.0,
-    "continuous": True,
+    "continuous": False,           # keep listening after a command (False: stop once it fires)
     "sleep_phrase": "that's all, dismissed, stand down",  # comma-separated
     "ack": "voice",                # beep | voice | none  (said when woken)
     "prompt_after": 3.0,           # seconds of silence after the word before "Sir?" (0 = off)
@@ -29,10 +29,11 @@ DEFAULT_SETTINGS = {
     "elevenlabs_key": "",          # encrypted (DPAPI)
     "el_model": "eleven_multilingual_v2",
     "el_auto": True,               # make missing voice clips on first use
-    "settings_version": 2,
-    "engine": "vosk",              # vosk | windows | whisper
+    "settings_version": 4,
+    "engine": "smart",             # smart | vosk | windows | whisper
     "whisper_model": "base.en",
     "whisper_device": "auto",      # auto | cpu | cuda
+    "windows_dictation": True,     # Windows engine: also understand natural phrasing
     "check_updates": True,         # check GitHub for a new version on startup
     "skip_version": "",
     "ack_text": "Yes?",
@@ -112,6 +113,13 @@ class Store:
                     saved["ack"] = "voice"
                 if saved.get("sleep_phrase") == "that's all":
                     saved["sleep_phrase"] = DEFAULT_SETTINGS["sleep_phrase"]
+            if saved.get("settings_version", 1) < 3:  # 1.2.0: the Smart engine replaces strict Vosk as default
+                saved["settings_version"] = 3
+                if saved.get("engine", "vosk") == "vosk":
+                    saved["engine"] = "smart"
+            if saved.get("settings_version", 1) < 4:  # 1.2.0: crew stop listening once a command fires
+                saved["settings_version"] = 4
+                saved["continuous"] = False
             s.update(saved)
         except (OSError, ValueError):
             pass

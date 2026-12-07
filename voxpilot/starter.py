@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 2
+PROFILE_VERSION = 3
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -105,15 +105,15 @@ TEMPLATES = [
      ["open|show => Opening system map.", "close => Closing system map.", "System map, sir."], {}),
     ("TargetNextRouteSystem", "Navigation", "navigator", ["[next system|target next system|next jump|plot next jump]"], None, [],
      ["Targeting the next system on your route, sir.", "Next jump locked in."], {}),
-    ("FocusLeftPanel", "Panels", "navigator", ["[navigation panel|nav panel|left panel|target panel]"], "1", [],
+    ("FocusLeftPanel", "Panels", "navigator", ["[open|show|focus|] [the|] [navigation panel|nav panel|left panel|target panel]"], "1", [],
      ["Navigation panel.", "Opening the nav panel, sir."], {}),
-    ("FocusCommsPanel", "Panels", "navigator", ["[comms panel|communications panel|comms]"], "2", [],
+    ("FocusCommsPanel", "Panels", "navigator", ["[open|show|focus|] [the|] [comms panel|communications panel|comms]"], "2", [],
      ["Comms panel.", "Opening comms, sir."], {}),
-    ("FocusRadarPanel", "Panels", "navigator", ["[role panel|bottom panel]"], "3", [],
+    ("FocusRadarPanel", "Panels", "navigator", ["[open|show|focus|] [the|] [role panel|bottom panel]"], "3", [],
      ["Role panel.", "Opening the role panel, sir."], {}),
-    ("FocusRightPanel", "Panels", "navigator", ["[systems panel|right panel|ship panel]"], "4", [],
+    ("FocusRightPanel", "Panels", "navigator", ["[open|show|focus|] [the|] [systems panel|right panel|ship panel]"], "4", [],
      ["Systems panel.", "Opening the systems panel, sir."], {}),
-    ("QuickCommsPanel", "Panels", "navigator", ["[quick comms|chat]"], None, [], [], {}),
+    ("QuickCommsPanel", "Panels", "navigator", ["[open|show|] [quick comms|chat]"], None, [], [], {}),
     # --- combat: "tactical"
     ("DeployHardpointToggle", "Combat", "tactical", ["[deploy|retract|toggle] hardpoints", "hardpoints", "weapons [hot|cold]"], "U", [],
      ["deploy|hot => Deploying hardpoints, sir!", "retract|cold => Retracting hardpoints, sir.",
@@ -152,10 +152,21 @@ TEMPLATES = [
      ["Holding position.", "Staying put, boss."], {}),
     ("OrderFollow", "Fighter", "fighter", ["[follow me|form up|on me]"], None, [],
      ["Forming up on you!", "Right behind you, Commander."], {}),
-    ("OrderRequestDock", "Fighter", "fighter", ["[return to ship|come home|dock|return]"], None, [],
+    ("OrderRequestDock", "Fighter", "fighter", ["[return to ship|come home|come back|dock|return]"], None, [],
      ["Returning to the ship.", "Heading home, Commander.", "Coming in to dock."], {}),
     ("OpenOrders", "Fighter", "fighter", ["[open orders|orders menu]"], None, [], ["Orders menu."], {}),
 ]
+
+
+# phrase lists as shipped before 1.2.0 (used to upgrade untouched commands)
+OLD_PHRASES_V2 = {
+    "FocusLeftPanel": ["[navigation panel|nav panel|left panel|target panel]"],
+    "FocusCommsPanel": ["[comms panel|communications panel|comms]"],
+    "FocusRadarPanel": ["[role panel|bottom panel]"],
+    "FocusRightPanel": ["[systems panel|right panel|ship panel]"],
+    "QuickCommsPanel": ["[quick comms|chat]"],
+    "OrderRequestDock": ["[return to ship|come home|dock|return]"],
+}
 
 
 def make_command(tpl, key=None, mods=None) -> dict:
@@ -213,10 +224,25 @@ def upgrade_profile(p: dict) -> bool:
         if "reply" not in c:
             c["reply"] = {"mode": "ack", "lines": []}
             changed = True
-    if p.get("version", 1) >= PROFILE_VERSION:
+    v = p.get("version", 1)
+    if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
-    if is_elite:
+    if is_elite and v < 3:
+        # 1.2.0: panels also accept "open/show/focus (the) …"; fighter "come back"
+        tpl_by_bind = {t[0]: t for t in TEMPLATES}
+        for c in p["commands"]:
+            b = c.get("ed_bind")
+            if b in OLD_PHRASES_V2:
+                old_list = [x.replace("|fighter panel", "") for x in OLD_PHRASES_V2[b]]
+                cur = [x.replace("|fighter panel", "") for x in c["phrases"]]
+                if cur == old_list:
+                    c["phrases"] = list(tpl_by_bind[b][3])
+                else:
+                    for ph in tpl_by_bind[b][3]:
+                        if ph not in c["phrases"]:
+                            c["phrases"].append(ph)
+    if is_elite and v < 2:
         by_bind = {c.get("ed_bind"): c for c in p["commands"] if c.get("ed_bind")}
         tpl_by_bind = {t[0]: t for t in TEMPLATES}
         # add reply lines to existing Elite commands; drop the old single spoken action

@@ -87,7 +87,7 @@ class Matcher:
     activation_words: list = field(default_factory=list)  # [str]
     mode: str = "activation"
     window_seconds: float = 6.0
-    continuous: bool = True          # each command re-opens the window
+    continuous: bool = False         # False: the window closes once a command fires; True: it re-opens
     sleep_phrase: str = "that's all"  # comma-separated list allowed
     min_confidence: float = 0.55
 
@@ -237,9 +237,11 @@ class Matcher:
                 if cmd is None:
                     continue
                 if cmd.get("no_activation") or w in self.allowed_words(cmd):
+                    self.commands_since_wake += 1
                     if self.continuous:
                         self._wake(w, now)
-                    self.commands_since_wake += 1
+                    else:
+                        self.sleep()  # the crew member stops listening once the command fires
                     return Result("command", text=t, command=cmd, wake_word=w)
                 return Result("wrong_word", text=t, command=cmd, wake_word=w,
                               detail="needs: " + ", ".join(self.allowed_words(cmd)))
@@ -251,10 +253,13 @@ class Matcher:
             return Result("command", text=t, command=cmd)
         if self.is_awake(now):
             if self.awake_word in self.allowed_words(cmd):
-                if self.continuous:
-                    self._wake(self.awake_word, now)
+                word = self.awake_word
                 self.commands_since_wake += 1
-                return Result("command", text=t, command=cmd, wake_word=self.awake_word)
+                if self.continuous:
+                    self._wake(word, now)
+                else:
+                    self.sleep()  # the crew member stops listening once the command fires
+                return Result("command", text=t, command=cmd, wake_word=word)
             return Result("wrong_word", text=t, command=cmd, wake_word=self.awake_word,
                           detail="needs: " + ", ".join(self.allowed_words(cmd)))
         return Result("asleep", text=t, command=cmd)

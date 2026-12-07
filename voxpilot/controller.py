@@ -86,6 +86,7 @@ class Controller:
             continuous=bool(s["continuous"]), sleep_phrase=s.get("sleep_phrase", ""),
             min_confidence=float(s["min_confidence"]))
         if self.listener:
+            self.listener.options.update(self._engine_options())
             self.listener.set_grammar(self.matcher.grammar())
             self.listener.set_ptt(s["ptt_key"] if s["mode"] == "ptt" else None)
         self.ui_events.append(("state", None))
@@ -104,7 +105,7 @@ class Controller:
             self.log(f"{ENGINES[eng].name} isn't available ({why}). Install it or pick another engine in Settings.", "error")
             return False
         model = None
-        if eng == "vosk":
+        if eng in ("vosk", "smart"):
             model = find_model(s)
             if not model:
                 self.log("No speech model found. Run setup.bat (it downloads the free model).", "error")
@@ -113,12 +114,35 @@ class Controller:
         self.listener = make_listener(
             eng, self.events, device=s.get("device"), grammar=self.matcher.grammar(),
             ptt_key=s["ptt_key"] if s["mode"] == "ptt" else None, model_path=str(model) if model else None,
-            options={k: s.get(k) for k in ("whisper_model", "whisper_device")})
+            options=self._engine_options())
         self.listener.start()
         self.listening = True
         self.log(f"Speech engine: {ENGINES[eng].name}", "info")
         self.ui_events.append(("state", None))
         return True
+
+    def _engine_options(self) -> dict:
+        s = self.settings
+        opts = {k: s.get(k) for k in ("whisper_model", "whisper_device")}
+        opts["activation_words"] = list(self.profile.get("activation_words", []))
+        groups = {p: c["id"] for p, c in self.matcher.phrase_map.items()}
+        groups.update({p: "__stop__" for p in self.matcher.sleep_norms})
+        opts["groups"] = groups
+        from .matcher import expand
+        opts["disabled"] = [x for c in self.profile["commands"] if not c.get("enabled", True)
+                            for raw in c.get("phrases", []) for x in expand(raw)]
+        binds = {c.get("ed_bind") for c in self.profile["commands"] if c.get("ed_bind")}
+        if binds:  # Elite profile: also recognise Elite commands that aren't set up yet, to explain why
+            from .starter import TEMPLATES
+            opts["disabled"] += [x for t in TEMPLATES if t[0] not in binds for raw in t[3] for x in expand(raw)]
+        opts["windows_dictation"] = bool(s.get("windows_dictation", True))
+        return opts
+
+    def intent(self):
+        """Intent matcher for the current profile (used by the Try-a-phrase box)."""
+        from .intent import IntentMatcher
+        o = self._engine_options()
+        return IntentMatcher.from_grammar(self.matcher.grammar(), o["activation_words"], o["groups"], o["disabled"])
 
     def stop_listening(self):
         if self.listener:
@@ -151,6 +175,21 @@ class Controller:
                 self.log(ev[1])
             elif kind == "warn":
                 self.log(ev[1], "warn")
+            elif kind == "disabled":
+                self.log(f'"{ev[1]}" is a command that\'s switched off or not set up (usually because it has no '
+                         "keyboard key in Elite), so nothing was pressed. Give it a keyboard key in Elite's controls and "
+                         "re-import your keybinds, or add a key press to it in the Commands tab.", "warn")
+            elif kind == "nomatch":
+                self.log("Heard an activation word, but what followed didn't match any of your commands.", "dim")
+            elif kind == "unclear":
+                c = ev[1] or []
+                if len(c) >= 2:
+                    msg = f'Not sure whether you meant "{c[0]}" or "{c[1]}", so nothing was pressed.'
+                elif c:
+                    msg = f'That didn\'t clearly match a command (closest: "{c[0]}"), so nothing was pressed.'
+                else:
+                    msg = "Not sure which command you meant, so nothing was pressed."
+                self.log(msg + " Try saying it more like one of the command's phrases.", "warn")
             elif kind == "grammar":
                 self.missing_words = ev[2]
                 if ev[2]:

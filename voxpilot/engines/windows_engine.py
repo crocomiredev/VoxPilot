@@ -1,12 +1,20 @@
 """Windows Speech Recognition engine (System.Speech), built into Windows.
 
-This is the same desktop recogniser VoiceAttack uses. It runs offline, needs no
-download, and like Vosk only listens for your command phrases. It runs in a
-small PowerShell helper process that prints recognised phrases. The microphone
-is whatever Windows has set as its default recording device.
+This is the same desktop recogniser VoiceAttack uses. It runs offline and needs
+no download. It runs in a small PowerShell helper process that prints what it
+recognised. The microphone is whatever Windows has set as its default recording
+device.
 
-PRIVACY: Windows' desktop recogniser runs locally. VoxPilot never receives
-audio from it, only the matched command phrase and a confidence score.
+Two grammars are loaded:
+  * your command phrases (preferred), and
+  * Windows' built-in offline dictation (optional, on by default), so speech that
+    isn't an exact phrase ("navigator open the galaxy map") goes through VoxPilot's
+    intent matcher instead of being forced onto the nearest phrase.
+It also waits longer at pauses, so "navigator open…" isn't cut off after "open".
+
+PRIVACY: Windows' desktop recogniser runs locally. VoxPilot never receives audio
+from it. Dictated text is matched to a command in memory and discarded right
+away: it's never shown, logged or saved.
 """
 from __future__ import annotations
 
@@ -17,6 +25,7 @@ import threading
 import time
 
 from .. import keys
+from ..intent import IntentMatcher
 from .common import BaseListener
 
 PS_SCRIPT = r"""
@@ -24,6 +33,7 @@ $ErrorActionPreference = 'Stop'
 try {
   Add-Type -AssemblyName System.Speech
   $phrases = New-Object System.Collections.Generic.List[string]
+  $useDictation = ([Console]::In.ReadLine() -eq 'DICTATION 1')
   while ($true) {
     $l = [Console]::In.ReadLine()
     if ($l -eq $null -or $l -eq '__END__') { break }
@@ -42,8 +52,21 @@ try {
   $gb = New-Object System.Speech.Recognition.GrammarBuilder
   $gb.Culture = $rec.RecognizerInfo.Culture
   $gb.Append($choices)
-  $rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
-  $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(350)
+  $cmd = New-Object System.Speech.Recognition.Grammar($gb)
+  $cmd.Name = 'cmd'
+  $cmd.Weight = 1.0
+  $cmd.Priority = 10
+  $rec.LoadGrammar($cmd)
+  if ($useDictation) {
+    $dict = New-Object System.Speech.Recognition.DictationGrammar
+    $dict.Name = 'dict'
+    $dict.Weight = 0.6
+    $dict.Priority = 0
+    $rec.LoadGrammar($dict)
+  }
+  # wait for the end of the whole command; longer when what you've said could be the start of a longer phrase
+  $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(550)
+  $rec.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(1100)
   Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -SourceIdentifier vp_rec | Out-Null
   $rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
   [Console]::Out.WriteLine("READY`t" + $rec.RecognizerInfo.Name)
@@ -53,7 +76,13 @@ try {
     if ($e) {
       $r = $e.SourceEventArgs.Result
       Remove-Event -EventIdentifier $e.EventIdentifier
-      [Console]::Out.WriteLine("R`t" + $r.Confidence.ToString([System.Globalization.CultureInfo]::InvariantCulture) + "`t" + $r.Text)
+      $inv = [System.Globalization.CultureInfo]::InvariantCulture
+      $alt = ''; $altc = '0'
+      foreach ($a in $r.Alternates) {
+        if ($a.Text -ne $r.Text -and $a.Grammar -ne $null -and $a.Grammar.Name -eq 'cmd') { $alt = $a.Text; $altc = $a.Confidence.ToString($inv); break }
+      }
+      $gname = 'cmd'; if ($r.Grammar -ne $null -and $r.Grammar.Name) { $gname = $r.Grammar.Name }
+      [Console]::Out.WriteLine("R`t" + $gname + "`t" + $r.Confidence.ToString($inv) + "`t" + $r.Text + "`t" + $alt + "`t" + $altc)
     }
     [Console]::Out.WriteLine("L`t" + $rec.AudioLevel)
     [Console]::Out.Flush()
@@ -105,11 +134,14 @@ class WindowsSpeechListener(BaseListener):
                  "-EncodedCommand", enc],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 text=True, encoding="utf-8", creationflags=0x08000000)
-            proc.stdin.write("\n".join(phrases) + "\n__END__\n")
+            dictation = "DICTATION 1" if self.options.get("windows_dictation", True) else "DICTATION 0"
+            proc.stdin.write(dictation + "\n" + "\n".join(phrases) + "\n__END__\n")
             proc.stdin.flush()
         except Exception as e:
             self._emit("error", f"Couldn't start Windows Speech Recognition: {e}")
             return None
+        self._intent = IntentMatcher.from_grammar(grammar, self.options.get("activation_words", []),
+                                                  self.options.get("groups", {}), self.options.get("disabled", []))
         self._emit("status", "Starting Windows Speech Recognition…")
         return proc
 
@@ -136,13 +168,9 @@ class WindowsSpeechListener(BaseListener):
             for line in batch:
                 kind, _, rest = line.partition("\t")
                 if kind == "R":
-                    conf, _, text = rest.partition("\t")
                     if self.ptt_key and not self._ptt_recent():
                         continue  # push-to-talk: only accept speech while the key was held
-                    try:
-                        self._emit("final", text.strip(), float(conf))
-                    except ValueError:
-                        pass
+                    self._handle_result(rest)
                 elif kind == "L":
                     now = time.monotonic()
                     if now - last_level > 0.08:
@@ -168,6 +196,20 @@ class WindowsSpeechListener(BaseListener):
         stop_reader.set()
         return False
 
+    def _handle_result(self, rest: str):
+        parts = rest.split("\t")
+        if len(parts) < 3:
+            return
+        gname, conf_s, text = parts[0], parts[1], parts[2]
+        alt, alt_c = (parts[3], parts[4]) if len(parts) >= 5 else ("", "0")
+        try:
+            conf, alt_conf = float(conf_s), float(alt_c or 0)
+        except ValueError:
+            return
+        for kind, payload in decide_windows(self._intent, gname, text.strip(), conf, alt.strip(), alt_conf):
+            self._emit(kind, *payload)
+        text = None  # dictated text discarded here
+
     def _watch_ptt(self):
         was = False
         while not self._stop.is_set():
@@ -181,3 +223,28 @@ class WindowsSpeechListener(BaseListener):
 
     def _ptt_recent(self) -> bool:
         return time.monotonic() - self._last_ptt < 1.5
+
+
+def decide_windows(intent: IntentMatcher, grammar_name: str, text: str, conf: float,
+                   alt: str = "", alt_conf: float = 0.0) -> list:
+    """Pure decision logic (unit-tested). Returns a list of (event, payload-tuple)."""
+    if not text:
+        return []
+    if grammar_name == "dict":
+        m = intent.match(text)
+        if m.phrase:
+            return [("final", (m.phrase, round(m.score, 3)))]
+        if m.disabled:
+            return [("disabled", (m.disabled,))]
+        if m.unclear:
+            return [("unclear", ([p for p, _ in m.candidates[:2]],))]
+        if m.addressed:
+            return [("nomatch", ())]
+        return []
+    # command grammar: watch for near-ties between two different commands
+    if alt and conf < 0.8 and conf - alt_conf < 0.08:
+        wa, ra = intent.split_word(text)
+        wb, rb = intent.split_word(alt)
+        if (wa, intent.groups.get(ra, ra)) != (wb, intent.groups.get(rb, rb)):
+            return [("unclear", ([text, alt],))]
+    return [("final", (text, conf))]

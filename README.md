@@ -36,6 +36,7 @@ Activation words are set per profile, under **Activation words & listening**.
 | "Computer" … "landing gear" | The first word opens a listening window (6 s by default). Commands are then accepted without repeating the word |
 | "Navigator, landing gear" | Ignored, because landing gear belongs to "Computer". The log says which word it needs |
 | "landing gear" with no word | Ignored, unless the command is set to *Works without an activation word* |
+| "Computer, landing gear" then "lights" | The crew member stops listening once a command fires, so "lights" needs "Computer" again (or tick *Keep listening after a command*) |
 | "Navigator" … *(silence)* | After 3 s the navigator asks "Sir? Where to?". When the window ends, they sign off ("Navigator standing by.") |
 | "Fighter, attack my target" | Orders your ship-launched fighter (import your Elite keybinds first, so the fighter order keys are known) |
 
@@ -67,8 +68,9 @@ Pick one in **Settings → Speech engine**. You can switch at any time, even whi
 
 | Engine | Best for | Notes |
 |---|---|---|
-| **Vosk** (default) | Any PC, quick responses | Only listens for your command phrases. Needs the ~40 MB model from `setup.bat`. |
-| **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Only listens for your commands. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
+| **VoxPilot Smart** (default) | Natural phrasing, fewest wrong commands | Uses the same model as Vosk. It writes down what you said, then works out which command you meant, so "open the left panel" works even if your phrase is just "left panel". If it isn't sure, it presses nothing and tells you why. |
+| **Vosk (strict)** | Lowest CPU use | Only listens for your exact command phrases. Saying a command differently can trigger the nearest phrase instead. Needs the ~40 MB model from `setup.bat`. |
+| **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Can also use Windows' offline dictation (on by default) to understand natural phrasing. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
 | **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU after you click **Install GPU support** (about 1 GB); otherwise it runs on the CPU automatically. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
 
 ## Voices & replies

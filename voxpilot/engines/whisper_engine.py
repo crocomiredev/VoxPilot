@@ -17,7 +17,8 @@ import time
 
 from .. import keys
 from ..profiles import MODELS_DIR
-from .common import BaseListener, EnergyVAD, bias_prompt, snap_to_grammar
+from ..intent import IntentMatcher
+from .common import BaseListener, EnergyVAD, bias_prompt
 
 SIZES = [
     ("tiny.en", "Tiny: fastest, ~75 MB"),
@@ -118,6 +119,9 @@ class WhisperListener(BaseListener):
                     if g is not None:
                         grammar = g
                         prompt = bias_prompt(grammar)
+                        self._intent = IntentMatcher.from_grammar(g, self.options.get("activation_words", []),
+                                                                  self.options.get("groups", {}),
+                                                                  self.options.get("disabled", []))
                         self._emit("grammar", len(grammar) - 1, [])
                     try:
                         block = audio_q.get(timeout=0.2)
@@ -204,10 +208,18 @@ class WhisperListener(BaseListener):
             else:
                 self._emit("error", f"Whisper failed: {e}")
                 return model
-        phrase, score = snap_to_grammar(text, grammar, float(self.options.get("snap_score", 0.72)))
+        intent = getattr(self, "_intent", None) or IntentMatcher.from_grammar(
+            grammar, self.options.get("activation_words", []), self.options.get("groups", {}))
+        m = intent.match(text)
         text = None  # raw transcript discarded here
-        if phrase:
-            self._emit("final", phrase, round(score, 3))
+        if m.phrase:
+            self._emit("final", m.phrase, round(m.score, 3))
+        elif m.disabled:
+            self._emit("disabled", m.disabled)
+        elif m.unclear:
+            self._emit("unclear", [p for p, _ in m.candidates[:2]])
+        elif m.addressed:
+            self._emit("nomatch")
         return model
 
     def _transcribe(self, model, audio, prompt) -> str:

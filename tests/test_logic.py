@@ -50,14 +50,29 @@ def test_multiple_activation_words():
     assert m.handle("emergency stop", now=t).kind == "command"
     # wake alone opens a window bound to that word
     assert m.handle("navigator", now=t).kind == "wake"
-    assert m.handle("galaxy map", now=t + 1).command is gal
     assert m.handle("landing gear", now=t + 1).kind == "wrong_word"
+    assert m.handle("galaxy map", now=t + 1).command is gal
+    # …and the crew member stops listening once the command fires
+    assert m.handle("galaxy map", now=t + 2).kind == "asleep"
+    m.handle("navigator", now=t)
     # window expires
     assert m.handle("galaxy map", now=t + 10).kind == "asleep"
     # sleep phrase
     m.handle("computer", now=t + 20)
     assert m.handle("that's all", now=t + 21).kind == "sleep"
     assert m.handle("landing gear", now=t + 22).kind == "asleep"
+
+
+def test_stops_listening_after_command():
+    gear = cmd(["landing gear"], ["computer"])
+    m = Matcher(commands=[gear], activation_words=["computer"], window_seconds=5)  # default: not continuous
+    m.handle("computer", now=0)
+    assert m.handle("landing gear", now=1).kind == "command"
+    assert not m.is_awake(now=1.1)
+    assert m.handle("landing gear", now=2).kind == "asleep"
+    assert m.tick(now=10, prompt_after=3) is None  # no sign-off after a command closed the window
+    m.handle("computer landing gear", now=20)
+    assert not m.is_awake(now=20.1)
 
 
 def test_continuous_window():
@@ -191,10 +206,12 @@ def test_privacy_no_audio_or_transcript_writing():
     eng = ROOT / "voxpilot" / "engines"
     vosk_src = (eng / "vosk_engine.py").read_text(encoding="utf-8")
     assert "Queue(maxsize=" in vosk_src and "SetLogLevel(-1)" in vosk_src
-    assert "Queue(maxsize=" in (eng / "whisper_engine.py").read_text(encoding="utf-8")
-    # Whisper's raw transcript must never be emitted, only the snapped command phrase
-    wsrc = (eng / "whisper_engine.py").read_text(encoding="utf-8")
-    assert '_emit("final", phrase' in wsrc and '_emit("final", text' not in wsrc
+    for name in ("whisper_engine.py", "smart_engine.py"):
+        src = (eng / name).read_text(encoding="utf-8")
+        assert "Queue(maxsize=" in src, name
+        # free transcripts must never be emitted: only matched command phrases
+        assert '_emit("final", text' not in src and '_emit("final", heard' not in src, name
+        assert "discarded" in src, name
 
 
 def test_snap_to_grammar():
@@ -231,7 +248,7 @@ def test_energy_vad():
 
 def test_engine_registry():
     from voxpilot.engines import ENGINES, is_installed
-    assert set(ENGINES) == {"vosk", "windows", "whisper"}
+    assert set(ENGINES) == {"smart", "vosk", "windows", "whisper"}
     for e in ENGINES:
         ok, why = is_installed(e)
         assert isinstance(ok, bool) and why
@@ -451,6 +468,7 @@ def test_whisper_falls_back_to_cpu_when_cuda_libs_missing():
     ev = q.Queue()
     L = we.WhisperListener(ev, options={"whisper_model": "base.en"})
     L._WhisperModel, L._size = FakeModel, "base.en"
+    L.options["activation_words"] = ["computer"]
     L._cuda_devices = lambda: 1
     model, used = L._load("auto")
     assert used == "cpu" and FakeModel.made == ["cuda", "cpu"]
@@ -468,6 +486,110 @@ def test_whisper_falls_back_to_cpu_when_cuda_libs_missing():
     finals = [e for e in list(ev.queue) if e[0] == "final"]
     assert finals and finals[-1][1] == "computer deploy landing gear"
     assert we.gpu_lib_error(RuntimeError("Library cublas64_12.dll is not found"))
+
+
+def _elite_matchers():
+    from voxpilot.intent import IntentMatcher
+    from voxpilot.starter import TEMPLATES, four_pips_command, make_command
+    cmds = [make_command(t, key="K") for t in TEMPLATES] + [four_pips_command()]
+    words = ["computer", "navigator", "tactical", "fighter"]
+    m = Matcher(commands=cmds, activation_words=words, sleep_phrase="that's all, dismissed, stand down")
+    groups = {p: c["id"] for p, c in m.phrase_map.items()}
+    return m, IntentMatcher.from_grammar(m.grammar(), words, groups)
+
+
+def test_intent_matcher_understands_natural_phrasing():
+    m, im = _elite_matchers()
+    expect = {
+        "navigator open left panel": "FocusLeftPanel",
+        "navigator open the left panel": "FocusLeftPanel",
+        "navigate her open left panel": "FocusLeftPanel",
+        "navigator open the right panel": "FocusRightPanel",
+        "navigator show me the galaxy map": "GalaxyMapOpen",
+        "navigator open the system map": "SystemMapOpen",
+        "computer put the landing gear down": "LandingGearToggle",
+        "computer deploy landing gears": "LandingGearToggle",
+        "tactical fire heat sinks": "DeployHeatSink",
+        "tactical deploy the hard points": "DeployHardpointToggle",
+        "computer turn the lights off": "ShipSpotLightToggle",
+        "tactical select highest threat": "SelectHighestThreat",
+        "computer engage the frame shift drive": "HyperSuperCombination",
+        "fighter attack my target": "OrderFocusTarget",
+    }
+    for said, bind in expect.items():
+        r = im.match(said)
+        assert r.phrase, (said, r)
+        h = m.handle(r.phrase)
+        assert h.kind == "command" and h.command.get("ed_bind") == bind, (said, r.phrase, h.kind)
+    assert im.match("navigator").phrase == "navigator"
+    assert im.match("dismissed").phrase == "dismissed"
+    assert im.match("what's for dinner tonight").phrase is None
+    vague = im.match("navigator open panel")
+    assert vague.phrase is None and vague.unclear
+
+
+def test_smart_engine_decisions():
+    from voxpilot.engines.smart_engine import decide
+    m, im = _elite_matchers()
+    # strict grammar forced "open left panel" onto the galaxy map; the free transcript overrules it
+    r = decide(im, "navigator open the left panel", "navigator open galaxy map", 0.8)
+    assert r[0] == "final" and m.handle(r[1]).command["ed_bind"] == "FocusLeftPanel"
+    # agreement gives high confidence
+    r = decide(im, "navigator left panel", "navigator left panel", 0.9)
+    assert r[0] == "final" and r[2] >= 0.97
+    # strict recogniser heard a command in noise, but nothing was actually said: press nothing
+    assert decide(im, "", "tactical deploy heat sink", 0.7) == ("none",)
+    # chit-chat that the strict recogniser forced onto a command is rejected
+    assert decide(im, "i think we should get dinner", "computer boost", 0.65)[0] == "none"
+    # vague request: unclear, nothing pressed
+    assert decide(im, "navigator open panel", "", 0)[0] == "unclear"
+
+
+def test_windows_engine_decisions():
+    from voxpilot.engines.windows_engine import decide_windows
+    from voxpilot.intent import IntentMatcher
+    from voxpilot.starter import TEMPLATES, make_command
+    m, im = _elite_matchers()
+    # dictation catches what the command grammar would have forced elsewhere
+    r = decide_windows(im, "dict", "navigator open the galaxy map", 0.7)
+    assert r[0][0] == "final" and m.handle(r[0][1][0]).command["ed_bind"] == "GalaxyMapOpen"
+    r = decide_windows(im, "dict", "navigator open the left panel", 0.7)
+    assert m.handle(r[0][1][0]).command["ed_bind"] == "FocusLeftPanel"
+    # near-tie between two different commands in the command grammar: don't guess
+    r = decide_windows(im, "cmd", "navigator open comms", 0.55, "navigator open galaxy map", 0.52)
+    assert r[0][0] == "unclear"
+    # a clear command-grammar result goes straight through
+    r = decide_windows(im, "cmd", "navigator open galaxy map", 0.9)
+    assert r == [("final", ("navigator open galaxy map", 0.9))]
+    # galaxy map switched off (no key bound): explain instead of pressing comms
+    cmds = [make_command(t, key=("K" if t[0] != "GalaxyMapOpen" else None)) for t in TEMPLATES]
+    words = ["computer", "navigator", "tactical", "fighter"]
+    mm = Matcher(commands=cmds, activation_words=words)
+    disabled = [x for c in cmds if not c["enabled"] for raw in c["phrases"] for x in expand(raw)]
+    im2 = IntentMatcher.from_grammar(mm.grammar(), words, {p: c["id"] for p, c in mm.phrase_map.items()}, disabled)
+    r = decide_windows(im2, "dict", "navigator open galaxy map", 0.7)
+    assert r[0][0] == "disabled" and "galaxy map" in r[0][1][0]
+    # chatter with an activation word
+    assert decide_windows(im, "dict", "navigator how are you today", 0.6)[0][0] in ("nomatch", "unclear")
+    assert decide_windows(im, "dict", "pass me the salt", 0.6) == []
+
+
+def test_profile_v3_upgrade_adds_open_phrases():
+    from voxpilot.starter import OLD_PHRASES_V2, TEMPLATES, make_command, upgrade_profile
+    p = {"name": "Elite Dangerous", "version": 2, "activation_words": ["computer", "navigator", "tactical", "fighter"],
+         "roles": {}, "commands": [make_command(t, key="K") for t in TEMPLATES]}
+    for c in p["commands"]:
+        if c["ed_bind"] in OLD_PHRASES_V2:
+            c["phrases"] = list(OLD_PHRASES_V2[c["ed_bind"]])
+    right = next(c for c in p["commands"] if c["ed_bind"] == "FocusRightPanel")
+    right["phrases"] = ["my custom right panel phrase"]           # user-edited: keep it, add the new forms
+    right_reply = dict(right["reply"])
+    assert upgrade_profile(p) and p["version"] == 3
+    left = next(c for c in p["commands"] if c["ed_bind"] == "FocusLeftPanel")
+    assert "navigator open left panel" in Matcher(commands=[left], activation_words=["navigator"]).grammar()
+    assert right["phrases"][0] == "my custom right panel phrase" and len(right["phrases"]) == 2
+    assert right["reply"] == right_reply                          # v1->v2 steps don't re-run
+    assert not upgrade_profile(p)
 
 
 if __name__ == "__main__":

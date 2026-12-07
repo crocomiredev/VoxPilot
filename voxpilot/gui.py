@@ -66,7 +66,7 @@ class App:
         if self.ctl.settings.get("check_updates", True):
             self.root.after(1500, lambda: self.check_updates(manual=False))
         self.tick()
-        if self.ctl.settings.get("engine", "vosk") == "vosk" and not find_model(self.ctl.settings):
+        if self.ctl.settings.get("engine", "smart") in ("vosk", "smart") and not find_model(self.ctl.settings):
             self.ctl.log("Speech model not found. Run setup.bat once to download it (free, about 40 MB).", "warn")
         elif self.ctl.settings.get("start_listening_on_launch"):
             self.toggle_listening()
@@ -311,7 +311,7 @@ class App:
         self.win_lbl = ttk.Label(wrow, width=6, style="Panel.TLabel")
         self.win_lbl.pack(side="left", padx=6)
         self._win_lbl_update()
-        ttk.Checkbutton(g, text="Keep the window open after each command (reset the timer)",
+        ttk.Checkbutton(g, text="Keep listening after a command (otherwise the crew member stops once it fires)",
                         variable=self.cont_var, command=self.on_settings_change,
                         style="Panel.TCheckbutton").grid(row=1, column=1, sticky="w")
         ttk.Label(g, text="Stop phrases", style="Panel.TLabel").grid(row=2, column=0, sticky="w", pady=4)
@@ -783,6 +783,12 @@ class App:
                 self.engine_install[eid] = b
             ttk.Label(card, text=info.summary + "  ✓ " + "  ✓ ".join(info.pros[:2]) + "   ✗ " + info.cons[0],
                       style="CardDim.TLabel", wraplength=640, justify="left").pack(anchor="w", padx=(24, 0))
+            if eid == "windows":
+                self.wdict_var = tk.BooleanVar(value=s.get("windows_dictation", True))
+                ttk.Checkbutton(card, text="Also understand natural phrasing (uses Windows' offline dictation; "
+                                           "the text is matched to a command and discarded)",
+                                variable=self.wdict_var, style="Card.TCheckbutton",
+                                command=self.on_engine_change).pack(anchor="w", padx=(24, 0), pady=(4, 0))
             if eid == "whisper":
                 wrow = ttk.Frame(card, style="Card.TFrame")
                 wrow.pack(anchor="w", padx=(24, 0), pady=(4, 0))
@@ -871,7 +877,7 @@ class App:
         cur = self.ctl.settings.get("engine", "vosk")
         for eid, lbl in self.engine_status.items():
             ok, why = is_installed(eid)
-            if eid == "vosk" and ok and not find_model(self.ctl.settings):
+            if eid in ("vosk", "smart") and ok and not find_model(self.ctl.settings):
                 ok, why = False, "Model missing. Run setup.bat"
             lbl.configure(text=("✓ " if ok else "• ") + why + ("  (in use)" if eid == cur else ""))
             if eid in self.engine_install:
@@ -885,6 +891,7 @@ class App:
         if i >= 0:
             s["whisper_model"] = SIZES[i][0]
         s["whisper_device"] = ["auto", "cpu", "cuda"][max(0, self.wdev_box.current())]
+        s["windows_dictation"] = bool(self.wdict_var.get())
         self.ctl.save_settings()
         self.refresh_engines()
         from .engines import ENGINES, is_installed
@@ -1062,7 +1069,22 @@ class App:
         t = self.try_var.get().strip()
         if not t:
             return
-        r = self.ctl.matcher.handle(t)  # dry run: report only, no key presses
+        im = self.ctl.intent().match(t)  # what the Smart/Whisper engines would make of it
+        if im.phrase is None:
+            if im.disabled:
+                self.ctl.log(f'"{t}" matches "{im.disabled}", which is switched off or not set up (no keyboard '
+                             "key in Elite yet), so nothing would be pressed.", "warn")
+            elif im.unclear:
+                c = [p for p, _ in im.candidates[:2]]
+                msg = (f'could be "{c[0]}" or "{c[1]}"' if len(c) > 1 else f'is closest to "{c[0]}" but not close enough')
+                self.ctl.log(f'"{t}" {msg}, so nothing would be pressed.', "warn")
+            else:
+                self.ctl.log(f'"{t}" doesn\'t match any command.', "dim")
+            self.try_var.set("")
+            return
+        if normalize(im.phrase) != normalize(t):
+            self.ctl.log(f'"{t}" is understood as "{im.phrase}" ({im.score:.0%} sure).', "info")
+        r = self.ctl.matcher.handle(im.phrase)  # dry run: report only, no key presses
         if r.kind == "command":
             self.ctl.log(f'✓ "{r.text}" would run: {actions.summarize(r.command["actions"])}', "good")
         elif r.kind == "wake":

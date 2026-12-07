@@ -1,7 +1,8 @@
 """Speech engines you can switch between in Settings.
 
 All are free and run on your PC. Pick by what matters to you:
-    vosk     - light and fast, only hears your commands (default)
+    smart    - Vosk listening two ways + the intent matcher: understands natural phrasing (default)
+    vosk     - strict: only hears your exact command phrases
     windows  - built into Windows (what VoiceAttack uses), nothing to install
     whisper  - most accurate, heavier; snaps what it hears onto your commands
 """
@@ -24,10 +25,17 @@ class EngineInfo:
 
 
 ENGINES = {
+    "smart": EngineInfo(
+        "smart", "VoxPilot Smart (recommended)",
+        "Understands natural phrasing (\"open the left panel\") and won't guess when unsure.",
+        pros=["Matches what you meant, not just exact phrases", "Presses nothing rather than the wrong key",
+              "Light; uses the same model as Vosk"],
+        cons=["Uses a little more CPU than strict Vosk"],
+        packages=[], module="vosk"),
     "vosk": EngineInfo(
-        "vosk", "Vosk", "Offline, light and quick. Only listens for your command phrases.",
+        "vosk", "Vosk (strict)", "Only listens for your exact command phrases.",
         pros=["Fast on any PC", "Ignores everything that isn't a command", "Small download (~40 MB)"],
-        cons=["Less accurate with accents or noisy rooms than Whisper"],
+        cons=["Saying a command differently can trigger the wrong one"],
         packages=[], module="vosk"),
     "windows": EngineInfo(
         "windows", "Windows Speech Recognition",
@@ -65,6 +73,9 @@ def make_listener(engine_id: str, events, device=None, grammar=None, ptt_key=Non
     if engine_id == "whisper":
         from .whisper_engine import WhisperListener
         return WhisperListener(events, device=device, grammar=grammar, ptt_key=ptt_key, options=options)
+    if engine_id == "smart":
+        from .smart_engine import SmartListener
+        return SmartListener(model_path, events, device=device, grammar=grammar, ptt_key=ptt_key, options=options)
     from .vosk_engine import VoskListener
     return VoskListener(model_path, events, device=device, grammar=grammar, ptt_key=ptt_key, options=options)
 
