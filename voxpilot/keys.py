@@ -66,7 +66,15 @@ VK = {
     "MouseMiddle": 0x04, "Mouse4": 0x05, "Mouse5": 0x06,
 }
 
+# mouse buttons VoxPilot can press (name -> down flag, up flag, xbutton data)
+MOUSE_BUTTONS = {
+    "MouseLeft": (0x0002, 0x0004, 0), "MouseRight": (0x0008, 0x0010, 0),
+    "MouseMiddle": (0x0020, 0x0040, 0), "Mouse4": (0x0080, 0x0100, 1), "Mouse5": (0x0080, 0x0100, 2),
+}
+VK.update({"MouseLeft": 0x01, "MouseRight": 0x02})
+
 KEY_NAMES = list(SCAN.keys())
+ACTION_KEY_NAMES = KEY_NAMES + list(MOUSE_BUTTONS)      # what an action can press
 PTT_KEY_NAMES = KEY_NAMES + ["MouseMiddle", "Mouse4", "Mouse5"]
 MODIFIERS = ["LeftShift", "RightShift", "LeftCtrl", "RightCtrl", "LeftAlt", "RightAlt"]
 
@@ -75,7 +83,7 @@ LABELS = {
     "LeftShift": "L-Shift", "RightShift": "R-Shift", "LeftCtrl": "L-Ctrl",
     "RightCtrl": "R-Ctrl", "LeftAlt": "L-Alt", "RightAlt": "R-Alt",
     "Mouse4": "Mouse Back (X1)", "Mouse5": "Mouse Forward (X2)",
-    "MouseMiddle": "Mouse Middle",
+    "MouseMiddle": "Mouse Middle", "MouseLeft": "Mouse Left", "MouseRight": "Mouse Right",
 }
 
 
@@ -133,11 +141,18 @@ class KeyboardBackend:
 
     def __init__(self, log=None):
         self.log = log or (lambda msg: None)
-        self._send = None
+        self._send = self._mouse = None
         if IS_WINDOWS:
-            self._send = _make_sendinput()
+            self._send, self._mouse = _make_sendinput()
 
     def _event(self, name: str, up: bool):
+        if name in MOUSE_BUTTONS:
+            down_f, up_f, data = MOUSE_BUTTONS[name]
+            if self._mouse:
+                self._mouse(up_f if up else down_f, data)
+            else:
+                self.log(f"[dry-run] {'up  ' if up else 'down'} {name}")
+            return
         if name not in SCAN:
             raise ValueError(f"Unknown key: {name}")
         scan, ext = SCAN[name]
@@ -202,7 +217,11 @@ def _make_sendinput():
         inp = INPUT(type=1, ki=KEYBDINPUT(0, scan, flags, 0, 0))
         SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
-    return send
+    def mouse(flags: int, data: int):
+        inp = INPUT(type=0, mi=MOUSEINPUT(0, 0, data, flags, 0, 0))
+        SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+    return send, mouse
 
 
 def is_key_down(name: str) -> bool:

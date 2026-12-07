@@ -20,7 +20,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 
 ## Five-minute tour
 
-1. **Import your keys.** Click **⇩ Import Elite keybinds** and choose your `.binds` file. Elite keeps these in `%LOCALAPPDATA%\Frontier Developments\Elite Dangerous\Options\Bindings`. Only *keyboard* bindings can be pressed. If an action is only on your HOTAS, give it a keyboard key as the **Secondary** binding in Elite, then import again.
+1. **Import your controls.** Click **⇩ Import Elite keybinds**. VoxPilot finds your active Elite preset by itself, and every command then uses your keys, mouse buttons or vJoy buttons. With **Keep in sync** on (the default), later changes you make in Elite are picked up automatically. See [Elite controls & joysticks](#elite-controls--joysticks).
 2. **Click ▶ Start listening.**
 3. Optional: open **Voices & replies**, paste your ElevenLabs API key and click **Save & connect**, then **Generate voice lines**.
 4. Switch to Elite and say **"Computer, deploy landing gear."** You can also say **"Navigator"** on its own, wait for the beep, then say **"galaxy map"**, **"comms panel"** and so on. The listening window stays open while you keep giving commands. Say **"that's all"**, **"dismissed"** or **"stand down"** to close it early.
@@ -73,9 +73,28 @@ Pick one in **Settings → Speech engine**. You can switch at any time, even whi
 | **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Can also use Windows' offline dictation (on by default) to understand natural phrasing. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
 | **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU after you click **Install GPU support** (about 1 GB); otherwise it runs on the CPU automatically. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
 
+## Elite controls & joysticks
+
+**⇩ Import Elite keybinds** reads your active preset from `%LOCALAPPDATA%\Frontier Developments\Elite Dangerous\Options\Bindings`, using the newest version of its file.
+
+- **Your binds replace the defaults:** every Elite command uses your keyboard key (with modifiers), mouse button or vJoy button.
+- **Nothing wrong gets pressed:** commands with nothing VoxPilot can press are switched off and lose their default key.
+- **All your other binds (optional):** a command is added for every other action you've bound, switched off until you turn it on.
+- **Results window:** shows every change (old → new key) and what's only on your HOTAS.
+- **Keep in sync:** re-imports automatically when you change controls in Elite.
+
+**Joystick buttons.** Windows can't fake your physical HOTAS, but VoxPilot can press buttons on **vJoy**, a free virtual joystick that Elite treats like a real one.
+1. Install vJoy from [github.com/BrunnerInnovation/vJoy/releases](https://github.com/BrunnerInnovation/vJoy/releases). In *Configure vJoy*, give device 1 at least 64 buttons.
+2. **Quit Elite**, then run the import with **Give vJoy buttons…** ticked. Actions with no keyboard, mouse or vJoy bind get a vJoy button in an *empty* slot of your controls file. Your own binds are never replaced, and a backup goes to `data\backups\elite_controls`.
+3. Start Elite. Voice commands for those actions now press the vJoy buttons.
+
+If Elite doesn't react, it may name vJoy differently on your PC. Use **Teach Elite my vJoy device**: bind any spare action to the button VoxPilot presses, save, then import again.
+
+You can also add **🕹 Joystick** actions to any command by hand.
+
 ## Crew board
 
-Click **▣ Crew board** for a separate window showing each activation word and its commands. Put it on a second monitor, or over the game.
+Click **▣ Crew board** for a separate window, styled like Elite's cockpit menus, showing each activation word and its commands. Put it on a second monitor, or over the game.
 
 - **Say an activation word:** that crew member's card zooms in. It shows every command they handle, other ways to say each one, and its key, plus a countdown for the listening window.
 - **A command fires:** its row flashes, then the board zooms back out. It also zooms back out when the listening window ends.

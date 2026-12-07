@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+- **Elite controls import, rebuilt:** it finds your active preset automatically, using the newest version of its file. Every Elite command then uses your key, mouse button or vJoy button, replacing VoxPilot's defaults. Commands with nothing bound are switched off and lose their default key, so a wrong key is never pressed. A results window shows each change (old → new) and anything that's only on your HOTAS.
+- **Stays in sync:** VoxPilot re-imports automatically when you change your controls in Elite, including when Elite saves a new version of your preset.
+- **All your binds:** optionally adds a command for every other action you've bound (switched off until you turn them on). Flight axes and other held controls are skipped.
+- **Mouse buttons:** commands can press mouse buttons (left, right, middle, back, forward), and Elite mouse binds are imported.
+- **Joystick buttons via vJoy:** commands can press buttons on the free vJoy virtual joystick, and vJoy binds in Elite are imported. The import can also give vJoy buttons to Elite actions that have no keyboard, mouse or vJoy bind. It fills empty slots only, never replaces your binds, and backs up your controls file first. A "Teach Elite my vJoy device" helper covers setups where Elite names the device differently.
+- **More Elite commands:** quarter throttle, full reverse, reverse thrust, eject all cargo, orbit lines, head look, VR re-centre, mic mute, codex, friends menu, hostile-target cycling, previous subsystem, wingman's target and the field neutralizer.
+- **Crew board in Elite style:** HUD orange on black, panels with cut corners, solid title tabs, condensed upper-case lettering, segmented countdown, corner brackets and scan lines. A fired command lights up as a full orange bar, like a selected menu item.
+
 ## 1.3.0
 - **Crew board:** a separate, animated window showing every activation word and its commands. Open it with the **▣ Crew board** button.
   - Say an activation word and that crew member's card zooms to fill the board, with their commands sliding in and a countdown bar for the listening window.

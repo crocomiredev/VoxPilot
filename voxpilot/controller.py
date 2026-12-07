@@ -31,7 +31,9 @@ class Controller:
                                        bank=self.bank)
         self.replies = ReplyPicker()
         self.generating = False
-        self.executor = actions.Executor(self.kb, self.speaker, log=self.log)
+        from .joystick import JoystickBackend
+        self.joystick = JoystickBackend(self.settings, log=self.log)
+        self.executor = actions.Executor(self.kb, self.speaker, log=self.log, joystick=self.joystick)
         self.listener = None
         self.listening = False
         self.profile = None
@@ -371,8 +373,39 @@ class Controller:
             return f"{self.matcher.awake_word.upper()} · {self.matcher.seconds_left():.0f}s", "awake"
         return "WAITING FOR ACTIVATION WORD", "idle"
 
+    def check_binds_sync(self) -> bool:
+        """Re-import Elite controls if the file changed since the last import. Returns True if it did."""
+        s = self.settings
+        if not (s.get("binds_sync", True) and s.get("binds_path")):
+            return False
+        from pathlib import Path
+        from . import binds_import as bi
+        path = Path(s["binds_path"])
+        try:
+            active, _ = bi.find_active_binds(path.parent)
+            if active and active != path and active.stat().st_mtime > (path.stat().st_mtime if path.exists() else 0):
+                path = active            # Elite saved a newer version of your preset (e.g. after a game update)
+            mtime = path.stat().st_mtime
+        except OSError:
+            return False
+        if mtime == s.get("binds_mtime") and str(path) == s.get("binds_path"):
+            return False
+        try:
+            rep = bi.import_into(self.profile, path, include_other=bool(s.get("binds_include_other")))
+        except Exception as e:
+            self.log(f"Couldn't re-read your Elite controls: {e}", "warn")
+            s["binds_mtime"] = mtime
+            return False
+        s["binds_path"], s["binds_mtime"] = str(path), mtime
+        self.save_settings()
+        self.save_profile()
+        self.rebuild()
+        self.log(f"Your Elite controls changed, so VoxPilot updated its keys: {bi.summary(rep)}.", "good")
+        return True
+
     def shutdown(self):
         self.stop_listening()
         self.save_profile()
         self.save_settings()
         self.speaker.stop()
+        self.joystick.close()

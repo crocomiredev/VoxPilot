@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tkinter as tk
@@ -10,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import actions, binds_import, keys
 from .controller import Controller
-from .dialogs import (KeyActionDialog, PttDialog, SayDialog, SoundDialog, TextPrompt, WaitDialog)
+from .dialogs import (JoyActionDialog, KeyActionDialog, PttDialog, SayDialog, SoundDialog, TextPrompt, WaitDialog)
 from .engine import list_microphones
 from .matcher import expand, normalize
 from .profiles import PROFILE_DIR, find_model, new_command, new_id
@@ -233,7 +234,8 @@ class App:
         add = ttk.Frame(self.ed, style="Card.TFrame")
         add.pack(fill="x", pady=(8, 0))
         ttk.Label(add, text="Add:", style="CardDim.TLabel").pack(side="left")
-        for txt, kind in (("⌨ Key press", "key"), ("⏱ Wait", "wait"), ("🗣 Spoken reply", "say"), ("♪ Sound", "sound")):
+        for txt, kind in (("⌨ Key press", "key"), ("🕹 Joystick", "joy"), ("⏱ Wait", "wait"), ("🗣 Spoken reply", "say"),
+                          ("♪ Sound", "sound")):
             ttk.Button(add, text=txt, style="Small.TButton",
                        command=lambda k=kind: self.add_action(k)).pack(side="left", padx=4)
 
@@ -1177,36 +1179,73 @@ class App:
             subprocess.Popen(["xdg-open", path])
 
     def import_binds(self):
-        files = binds_import.find_binds_files()
-        initial = str(binds_import.default_binds_dir()) if files else os.path.expanduser("~")
-        path = filedialog.askopenfilename(
-            parent=self.root, title="Choose your Elite Dangerous .binds file",
-            initialdir=initial, initialfile=files[0].name if files else "",
-            filetypes=[("Elite Dangerous bindings", "*.binds"), ("All files", "*.*")])
-        if not path:
+        from . import binds_import as bi
+        from .dialogs import ImportDialog, ImportResults
+        from .joystick import VJoy
+        found, why = bi.find_active_binds()
+        vj = VJoy(int(self.ctl.settings.get("vjoy_device", 1) or 1))
+        opts = ImportDialog(self.root, self.ctl.settings, found, why, vj, on_teach=self.teach_vjoy).show()
+        if not opts:
             return
+        path = Path(opts["path"])
+        s = self.ctl.settings
+        s["binds_include_other"], s["binds_sync"] = opts["include_other"], opts["sync"]
+        vjoy_result = None
         try:
-            rep = binds_import.import_into(self.ctl.profile, path)
+            if opts["assign_vjoy"]:
+                if bi.elite_running() and not messagebox.askyesno(
+                        "Elite is running",
+                        "Elite is running. It rewrites its controls file when you save controls or quit, which "
+                        "would undo the new vJoy buttons.\n\nIt's safest to quit Elite first. Add the buttons anyway?",
+                        icon="warning", parent=self.root):
+                    return
+                name, confirmed = bi.vjoy_device_name(bi.parse_binds_full(path))
+                needed = bi.actions_needing_buttons(self.ctl.profile, path)
+                vjoy_result = bi.assign_vjoy_buttons(path, needed, name, max_button=vj.buttons() or 32)
+                vjoy_result["device"], vjoy_result["confirmed"] = name, confirmed
+            rep = bi.import_into(self.ctl.profile, path, include_other=opts["include_other"])
         except Exception as e:
-            messagebox.showerror("Import failed", f"Couldn't read that file:\n{e}", parent=self.root)
+            messagebox.showerror("Import failed", f"Couldn't import {path.name}:\n{e}", parent=self.root)
             return
+        s["binds_path"] = str(path)
+        try:
+            s["binds_mtime"] = path.stat().st_mtime
+        except OSError:
+            pass
+        self.ctl.save_settings()
         self.ctl.rebuild()
         self.refresh_words()
+        self.refresh_roles()
         self.refresh_tree()
         self.select_command(self.cur)
         self.save_now()
-        msg = (f"Updated {len(rep['updated'])} commands and added {len(rep['added'])} new ones "
-               f"from {os.path.basename(path)}.")
-        if rep["unbound"]:
-            msg += (f"\n\n{len(rep['unbound'])} actions have no keyboard key in Elite, so they were skipped "
-                    "or disabled. To voice-control them, give them a keyboard key as the Secondary binding in "
-                    "Elite's controls, then import again.")
-        messagebox.showinfo("Elite keybinds imported", msg, parent=self.root)
-        self.ctl.log(f"Imported Elite keybinds from {os.path.basename(path)}.", "good")
+        self.ctl.log(f"Imported Elite controls from {path.name}: {bi.summary(rep)}.", "good")
+        ImportResults(self.root, rep, vjoy_result).show()
 
-    # =====================================================================
-    # Command list
-    # =====================================================================
+    def teach_vjoy(self, parent=None):
+        """Press a vJoy button while you bind it in Elite, so Elite learns how it names the vJoy device."""
+        from .joystick import VJoy
+        vj = VJoy(int(self.ctl.settings.get("vjoy_device", 1) or 1))
+        if not vj.ready():
+            messagebox.showwarning("vJoy", vj.describe(), parent=parent or self.root)
+            return
+        btn = vj.buttons() or 8
+        if not messagebox.askokcancel(
+                "Teach Elite your vJoy device",
+                "1. In Elite, open Options → Controls and click the empty Secondary slot of any action you don't "
+                "use.\n2. Click OK here, then switch back to Elite within 5 seconds.\n"
+                f"3. VoxPilot presses vJoy button {btn} for one second and Elite records it.\n"
+                "4. Save Elite's controls, quit Elite, and run Import Elite keybinds again.",
+                parent=parent or self.root):
+            return
+        self.ctl.log(f"Pressing vJoy button {btn} in 5 seconds. Switch to Elite's controls screen now.", "wake")
+
+        def go():
+            import threading
+            threading.Thread(target=lambda: vj.press(btn, 1000), daemon=True).start()
+            self.ctl.log(f"Pressed vJoy button {btn}.", "good")
+        self.root.after(5000, go)
+
     def _visible(self, c) -> bool:
         q = self.search_var.get().strip().lower()
         fw = self.filter_word.get()
@@ -1452,6 +1491,8 @@ class App:
     def _dialog_for(self, kind, action=None):
         if kind == "key":
             return KeyActionDialog(self.root, action).show()
+        if kind == "joy":
+            return JoyActionDialog(self.root, action).show()
         if kind == "wait":
             return WaitDialog(self.root, action).show()
         if kind == "say":
@@ -1786,6 +1827,13 @@ class App:
             self.refresh_tree()
             self._phrase_info()
         self._refresh_status()
+        now = __import__("time").monotonic()
+        if now - getattr(self, "_last_sync", 0) > 10:
+            self._last_sync = now
+            if self.ctl.check_binds_sync():
+                self.refresh_words()
+                self.refresh_tree()
+                self.select_command(self.cur)
         if self.board is not None:
             self.board.tick(self.ctl.matcher.seconds_left(), self.ctl.matcher.window_seconds)
         self.root.after(80, self.tick)

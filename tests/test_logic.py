@@ -154,7 +154,7 @@ def test_binds_import():
         rep = binds_import.import_into(p, f)
         gear = next(c for c in p["commands"] if c.get("ed_bind") == "LandingGearToggle")
         assert gear["actions"][0]["key"] == "G"
-        assert "GalaxyMapOpen" in rep["added"]
+        assert any(e["action"] == "GalaxyMapOpen" for e in rep["added"])
         scoop = next(c for c in p["commands"] if c.get("ed_bind") == "ToggleCargoScoop")
         assert scoop["enabled"] is False
         combo = next(c for c in p["commands"] if c.get("ed_combo"))
@@ -644,6 +644,102 @@ def test_controller_sends_crew_board_events():
         ev += [e for e in ctl.poll() if e[0] == "crew"]
         assert ("crew", ("idle",)) in ev
         ctl.shutdown()
+
+
+FULL_BINDS = """<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="MyHotas" MajorVersion="4" MinorVersion="2">
+  <KeyboardLayout>en-US</KeyboardLayout>
+  <MouseXMode Value="" />
+  <YawAxisRaw><Binding Device="231D0200" Key="Joy_XAxis" /></YawAxisRaw>
+  <LandingGearToggle><Primary Device="231D0200" Key="Joy_7" /><Secondary Device="Keyboard" Key="Key_G" /></LandingGearToggle>
+  <ShipSpotLightToggle><Primary Device="Keyboard" Key="Key_L"><Modifier Device="Keyboard" Key="Key_LeftShift" /></Primary>
+    <Secondary Device="{NoDevice}" Key="" /></ShipSpotLightToggle>
+  <ToggleCargoScoop><Primary Device="231D0200" Key="Joy_3" /><Secondary Device="{NoDevice}" Key="" /></ToggleCargoScoop>
+  <DeployHeatSink><Primary Device="Mouse" Key="Mouse_4" /><Secondary Device="{NoDevice}" Key="" /></DeployHeatSink>
+  <GalaxyMapOpen><Primary Device="{NoDevice}" Key="" /><Secondary Device="vJoy" Key="Joy_12" /></GalaxyMapOpen>
+  <UseShieldCell><Primary Device="231D0200" Key="Joy_1" /><Secondary Device="231D0201" Key="Joy_2" /></UseShieldCell>
+  <SystemMapOpen><Primary Device="{NoDevice}" Key="" /><Secondary Device="{NoDevice}" Key="" /></SystemMapOpen>
+  <HumanoidToggleFlashlightButton><Primary Device="Keyboard" Key="Key_F" /></HumanoidToggleFlashlightButton>
+  <WeaponColourToggle><Primary Device="Keyboard" Key="Key_F12" /></WeaponColourToggle>
+  <PrimaryFire><Primary Device="Mouse" Key="Mouse_1" /></PrimaryFire>
+</Root>"""
+
+
+def test_find_active_binds_picks_newest_version_of_active_preset():
+    from voxpilot import binds_import as bi
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "StartPreset.4.start").write_text("MyHotas\nMyHotas\nMyHotas\nMyHotas\n")
+        for n in ("MyHotas.4.0.binds", "MyHotas.4.2.binds", "MyHotas.3.0.binds", "Other.4.9.binds"):
+            (d / n).write_text(FULL_BINDS)
+        p, why = bi.find_active_binds(d)
+        assert p.name == "MyHotas.4.2.binds" and "MyHotas" in why
+        (d / "StartPreset.4.start").write_text("KeyboardMouseOnly\n")
+        for f in d.glob("*.binds"):
+            f.unlink()
+        p, why = bi.find_active_binds(d)
+        assert p is None and "built-in preset" in why
+
+
+def test_import_replaces_keys_with_users_binds():
+    from voxpilot import binds_import as bi
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "MyHotas.4.2.binds"
+        f.write_text(FULL_BINDS)
+        parsed = bi.parse_binds_full(f)
+        assert parsed.usable["LandingGearToggle"].key == "G"                    # keyboard secondary beats HOTAS primary
+        assert parsed.usable["ShipSpotLightToggle"].mods == ["LeftShift"]
+        assert parsed.usable["DeployHeatSink"].key == "Mouse4"                  # mouse binds are pressable
+        assert parsed.usable["GalaxyMapOpen"].device == "vJoy" and parsed.usable["GalaxyMapOpen"].button == 12
+        assert parsed.vjoy_device == "vJoy"
+        assert "UseShieldCell" in parsed.other_device and "YawAxisRaw" not in parsed.usable
+        p = elite_profile()
+        rep = bi.import_into(p, f, include_other=True)
+        by = {c.get("ed_bind"): c for c in p["commands"] if c.get("ed_bind")}
+        assert by["LandingGearToggle"]["actions"][0]["key"] == "G"
+        assert by["ShipSpotLightToggle"]["actions"][0] == {"type": "key", "key": "L", "mods": ["LeftShift"],
+                                                           "hold_ms": 60, "times": 1, "gap_ms": 80}
+        assert by["DeployHeatSink"]["actions"][0]["key"] == "Mouse4"
+        assert by["GalaxyMapOpen"]["actions"][0]["type"] == "joy" and by["GalaxyMapOpen"]["actions"][0]["button"] == 12
+        # HOTAS-only and unbound actions: default key removed, command switched off
+        for b in ("ToggleCargoScoop", "UseShieldCell", "FireChaffLauncher"):
+            assert by[b]["enabled"] is False and not [a for a in by[b]["actions"] if a["type"] in ("key", "joy")], b
+        assert {e["action"] for e in rep["hotas_only"]} >= {"ToggleCargoScoop", "UseShieldCell"}
+        assert any(e["action"] == "LandingGearToggle" and e["old"] == "L" and e["new"] == "G" for e in rep["updated"])
+        # other bound actions become (switched-off) commands; continuous ones are skipped
+        other = {c["ed_other"]: c for c in p["commands"] if c.get("ed_other")}
+        assert "HumanoidToggleFlashlightButton" in other and other["HumanoidToggleFlashlightButton"]["enabled"] is False
+        assert other["HumanoidToggleFlashlightButton"]["phrases"] == ["suit toggle flashlight"]
+        assert "PrimaryFire" not in other and "WeaponColourToggle" in other
+        # importing again is stable
+        rep2 = bi.import_into(p, f, include_other=True)
+        assert not rep2["updated"] and not rep2["other_added"]
+        assert not Matcher(commands=p["commands"], activation_words=p["activation_words"]).duplicates
+
+
+def test_assign_vjoy_buttons_only_fills_empty_slots():
+    from voxpilot import binds_import as bi
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        f = d / "MyHotas.4.2.binds"
+        f.write_text(FULL_BINDS)
+        r = bi.assign_vjoy_buttons(f, ["ToggleCargoScoop", "SystemMapOpen", "UseShieldCell", "OrbitLinesToggle"],
+                                   "vJoy", max_button=32, backup_dir=d / "bk")
+        assert Path(r["backup"]).read_text() == FULL_BINDS                     # original kept
+        assert set(r["assigned"]) == {"ToggleCargoScoop", "SystemMapOpen", "OrbitLinesToggle"}
+        assert r["no_slot"] == ["UseShieldCell"]                                # both slots taken: untouched
+        assert 12 not in r["assigned"].values()                                # button 12 already used by Galaxy Map
+        parsed = bi.parse_binds_full(f)
+        assert parsed.usable["ToggleCargoScoop"].device == "vJoy"
+        assert bi.parse_binds_full(f).usable["LandingGearToggle"].key == "G"   # your binds untouched
+        root = __import__("xml.etree.ElementTree", fromlist=["x"]).parse(f).getroot()
+        assert root.get("PresetName") == "MyHotas" and root.find("ToggleCargoScoop/Primary").get("Key") == "Joy_3"
+        # after assigning, an import presses those vJoy buttons
+        p = elite_profile()
+        bi.import_into(p, f)
+        scoop = next(c for c in p["commands"] if c.get("ed_bind") == "ToggleCargoScoop")
+        assert scoop["enabled"] and scoop["actions"][0]["type"] == "joy"
+    assert bi.is_vjoy("vJoy") and bi.is_vjoy("1234BEAD") and bi.is_vjoy("12340FFB") and not bi.is_vjoy("231D0200")
 
 
 if __name__ == "__main__":

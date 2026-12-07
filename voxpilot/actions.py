@@ -2,6 +2,7 @@
 
 Action formats:
     {"type": "key",   "key": "L", "mods": ["LeftShift"], "hold_ms": 60, "times": 1, "gap_ms": 80}
+    {"type": "joy",   "button": 5, "mods": [], "hold_ms": 80, "times": 1, "gap_ms": 80}   (vJoy virtual joystick)
     {"type": "wait",  "ms": 500}
     {"type": "say",   "text": "Landing gear deployed"}
     {"type": "sound", "path": "C:/sounds/chirp.wav"}
@@ -30,6 +31,11 @@ def describe(action: dict) -> str:
         if hold >= 300:
             s += f"  (hold {hold / 1000:g}s)"
         return s
+    if t == "joy":
+        mods = action.get("mods") or []
+        s = "Press " + " + ".join([keys.label(m) for m in mods] + [f"vJoy button {action.get('button', '?')}"])
+        n = int(action.get("times", 1) or 1)
+        return s + (f"  ×{n}" if n > 1 else "")
     if t == "wait":
         return f"Wait {int(action.get('ms', 0)) / 1000:g}s"
     if t == "say":
@@ -133,8 +139,9 @@ def beep():
 class Executor:
     """Queues commands and runs them one after another so recognition never blocks."""
 
-    def __init__(self, keyboard: keys.KeyboardBackend, speaker: Speaker, log=None):
+    def __init__(self, keyboard: keys.KeyboardBackend, speaker: Speaker, log=None, joystick=None):
         self.kb = keyboard
+        self.joy = joystick
         self.speaker = speaker
         self.log = log or (lambda m: None)
         self.q: queue.Queue = queue.Queue()
@@ -178,6 +185,25 @@ class Executor:
             times = max(1, int(a.get("times", 1) or 1))
             for i in range(times):
                 self.kb.press(a["key"], a.get("mods") or [], int(a.get("hold_ms", 60) or 60))
+                if i < times - 1 and not self._sleep(int(a.get("gap_ms", 80) or 80)):
+                    return
+        elif t == "joy":
+            if self.joy is None:
+                raise RuntimeError("joystick support isn't available")
+            times = max(1, int(a.get("times", 1) or 1))
+            mods = a.get("mods") or []
+            for i in range(times):
+                for m in mods:
+                    self.kb.down(m)
+                    time.sleep(0.02)
+                try:
+                    self.joy.down(int(a["button"]))
+                    time.sleep(max(int(a.get("hold_ms", 80) or 80), 30) / 1000)
+                finally:
+                    self.joy.up(int(a["button"]))
+                    for m in reversed(mods):
+                        time.sleep(0.02)
+                        self.kb.up(m)
                 if i < times - 1 and not self._sleep(int(a.get("gap_ms", 80) or 80)):
                     return
         elif t == "wait":

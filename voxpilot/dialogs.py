@@ -1,6 +1,7 @@
 """Small modal dialogs for editing actions and capturing keys."""
 from __future__ import annotations
 
+import os
 import tkinter as tk
 from tkinter import filedialog, ttk
 
@@ -74,8 +75,8 @@ class KeyCapture(ttk.Frame):
         row.pack(fill="x", pady=(8, 0))
         ttk.Label(row, text="or pick:").pack(side="left")
         self.pick = ttk.Combobox(row, state="readonly", width=22,
-                                 values=[keys.label(k) for k in (keys.PTT_KEY_NAMES if allow_mouse else keys.KEY_NAMES)])
-        self._pick_names = keys.PTT_KEY_NAMES if allow_mouse else keys.KEY_NAMES
+                                 values=[keys.label(k) for k in (keys.PTT_KEY_NAMES if allow_mouse else keys.ACTION_KEY_NAMES)])
+        self._pick_names = keys.PTT_KEY_NAMES if allow_mouse else keys.ACTION_KEY_NAMES
         self.pick.pack(side="left", padx=6)
         self.pick.bind("<<ComboboxSelected>>", self._picked)
         self._render()
@@ -179,6 +180,43 @@ class KeyActionDialog(Modal):
                 "times": max(1, times), "gap_ms": max(20, gap)}
 
 
+class JoyActionDialog(Modal):
+    def __init__(self, parent, action=None):
+        super().__init__(parent, "Joystick button (vJoy)")
+        a = action or {"type": "joy", "button": 1, "mods": [], "hold_ms": 80, "times": 1, "gap_ms": 80}
+        ttk.Label(self.body, text="Press a button on the vJoy virtual joystick. Bind that button to an action in "
+                                  "Elite's controls (or let Import Elite keybinds do it).",
+                  style="Dim.TLabel", wraplength=380, justify="left").pack(anchor="w", pady=(0, 10))
+        g = ttk.Frame(self.body)
+        g.pack(fill="x")
+        self.btn = tk.IntVar(value=int(a.get("button", 1)))
+        self.hold = tk.IntVar(value=int(a.get("hold_ms", 80)))
+        self.times = tk.IntVar(value=int(a.get("times", 1)))
+        for r, (lbl, var, lo, hi, step) in enumerate([("Button number", self.btn, 1, 128, 1),
+                                                       ("Hold for (ms)", self.hold, 30, 10000, 10),
+                                                       ("Repeat", self.times, 1, 20, 1)]):
+            ttk.Label(g, text=lbl).grid(row=r, column=0, sticky="w", pady=3)
+            ttk.Spinbox(g, from_=lo, to=hi, increment=step, textvariable=var, width=8).grid(row=r, column=1, sticky="w", padx=8)
+        ttk.Label(self.body, text="Hold these keys too (only if Elite's binding uses a keyboard modifier)",
+                  style="H3.TLabel").pack(anchor="w", pady=(12, 4))
+        mf = ttk.Frame(self.body)
+        mf.pack(fill="x")
+        self.mod_vars = {}
+        for i, m in enumerate(keys.MODIFIERS):
+            v = tk.BooleanVar(value=m in (a.get("mods") or []))
+            self.mod_vars[m] = v
+            ttk.Checkbutton(mf, text=keys.label(m), variable=v).grid(row=i // 3, column=i % 3, sticky="w", padx=(0, 14))
+        self.buttons()
+
+    def collect(self):
+        try:
+            return {"type": "joy", "button": max(1, min(128, int(self.btn.get()))),
+                    "mods": [m for m in keys.MODIFIERS if self.mod_vars[m].get()],
+                    "hold_ms": max(30, int(self.hold.get())), "times": max(1, int(self.times.get())), "gap_ms": 80}
+        except (tk.TclError, ValueError):
+            return None
+
+
 class WaitDialog(Modal):
     def __init__(self, parent, action=None):
         super().__init__(parent, "Wait")
@@ -262,3 +300,131 @@ class PttDialog(Modal):
 
     def collect(self):
         return self.cap.key
+
+
+class ImportDialog(Modal):
+    """Choose what an Elite controls import should do."""
+
+    def __init__(self, parent, settings, found, why, vjoy, on_teach=None):
+        super().__init__(parent, "Import Elite controls")
+        self.path = tk.StringVar(value=str(found) if found else "")
+        ttk.Label(self.body, text="Use your Elite Dangerous controls for every command", style="H2.TLabel").pack(anchor="w")
+        ttk.Label(self.body, text="Each Elite command in this profile gets the key, mouse button or vJoy button you "
+                                  "bound in Elite, replacing VoxPilot's defaults. Commands with nothing bound are "
+                                  "switched off, so a wrong key is never pressed.",
+                  style="Dim.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(2, 10))
+        row = ttk.Frame(self.body)
+        row.pack(fill="x")
+        ttk.Label(row, text="Controls file:").pack(side="left")
+        self.file_lbl = ttk.Label(row, text="", style="H3.TLabel")
+        self.file_lbl.pack(side="left", padx=6)
+        ttk.Button(row, text="Choose another…", style="Small.TButton", command=self._browse).pack(side="right")
+        self.why_lbl = ttk.Label(self.body, text=why, style="Dim.TLabel", wraplength=520, justify="left")
+        self.why_lbl.pack(anchor="w", pady=(2, 10))
+        self.other = tk.BooleanVar(value=settings.get("binds_include_other", False))
+        self.sync = tk.BooleanVar(value=settings.get("binds_sync", True))
+        ttk.Checkbutton(self.body, text="Also add commands for every other action I've bound (they start switched off)",
+                        variable=self.other).pack(anchor="w")
+        ttk.Checkbutton(self.body, text="Keep VoxPilot in sync when I change my controls in Elite",
+                        variable=self.sync).pack(anchor="w", pady=(2, 0))
+
+        box = ttk.Frame(self.body, style="Card.TFrame", padding=12)
+        box.pack(fill="x", pady=(14, 0))
+        ttk.Label(box, text="Joystick buttons (vJoy)", style="CardH3.TLabel").pack(anchor="w")
+        ttk.Label(box, text="VoxPilot can't press your HOTAS buttons, but it can press buttons on vJoy, a free "
+                            "virtual joystick. vJoy binds you've made in Elite are imported automatically.",
+                  style="CardDim.TLabel", wraplength=500, justify="left").pack(anchor="w", pady=(2, 6))
+        ready = vjoy.ready()
+        ttk.Label(box, text=("✓ " if ready else "• ") + vjoy.describe(), style="Card.TLabel").pack(anchor="w")
+        self.assign = tk.BooleanVar(value=False)
+        cb = ttk.Checkbutton(box, text="Give vJoy buttons to Elite actions that have no keyboard, mouse or vJoy bind "
+                                       "(fills empty slots in this controls file only; a backup is made first)",
+                             variable=self.assign, style="Card.TCheckbutton")
+        cb.pack(anchor="w", pady=(6, 0))
+        if not ready:
+            cb.state(["disabled"])
+            ttk.Label(box, text="Install vJoy from github.com/BrunnerInnovation/vJoy/releases, then give device 1 "
+                                "at least 64 buttons in Configure vJoy.", style="CardDim.TLabel",
+                      wraplength=500, justify="left").pack(anchor="w", pady=(4, 0))
+        elif on_teach:
+            ttk.Button(box, text="Teach Elite my vJoy device…", style="Small.TButton",
+                       command=lambda: on_teach(self)).pack(anchor="w", pady=(8, 0))
+        self.err = ttk.Label(self.body, text="", style="Error.TLabel")
+        self.err.pack(anchor="w", pady=(6, 0))
+        self._render_path()
+        self.buttons("Import")
+
+    def _render_path(self):
+        p = self.path.get()
+        self.file_lbl.configure(text=os.path.basename(p) if p else "— not found —")
+
+    def _browse(self):
+        from .binds_import import default_binds_dir
+        d = default_binds_dir()
+        p = filedialog.askopenfilename(parent=self, title="Choose your Elite Dangerous .binds file",
+                                       initialdir=str(d) if d.is_dir() else os.path.expanduser("~"),
+                                       filetypes=[("Elite Dangerous controls", "*.binds"), ("All files", "*.*")])
+        if p:
+            self.path.set(p)
+            self.why_lbl.configure(text="Chosen by you")
+            self._render_path()
+
+    def collect(self):
+        if not self.path.get():
+            self.err.configure(text="Choose your controls file first.")
+            return None
+        return {"path": self.path.get(), "include_other": bool(self.other.get()), "sync": bool(self.sync.get()),
+                "assign_vjoy": bool(self.assign.get())}
+
+
+class ImportResults(Modal):
+    """What an import changed."""
+
+    def __init__(self, parent, rep: dict, vjoy_result: dict | None = None):
+        super().__init__(parent, "Elite controls imported")
+        self.resizable(True, True)
+        n = lambda k: len(rep.get(k, []))
+        head = (f"{n('updated')} commands now use your keys · {n('added')} added · "
+                f"{n('switched_off') + n('hotas_only')} switched off")
+        ttk.Label(self.body, text=head, style="H2.TLabel").pack(anchor="w")
+        ttk.Label(self.body, text=os.path.basename(rep.get("file", "")), style="Dim.TLabel").pack(anchor="w", pady=(0, 8))
+        t = tk.Text(self.body, width=88, height=22, bg=C["field"], fg=C["text"], relief="flat", wrap="word",
+                    font=("Segoe UI", 10), padx=10, pady=8)
+        t.pack(fill="both", expand=True)
+        t.tag_configure("h", foreground=C["accent"], font=("Segoe UI Semibold", 10))
+        t.tag_configure("dim", foreground=C["dim"])
+        t.tag_configure("good", foreground=C["good"])
+
+        def section(title, items, fmt, note=""):
+            if not items:
+                return
+            t.insert("end", f"{title} ({len(items)})\n", "h")
+            if note:
+                t.insert("end", note + "\n", "dim")
+            for e in items:
+                t.insert("end", "  " + fmt(e) + "\n")
+            t.insert("end", "\n")
+        if vjoy_result:
+            va = vjoy_result.get("assigned", {})
+            section("Given vJoy buttons in your Elite controls", sorted(va.items(), key=lambda x: x[1]),
+                    lambda e: f"{e[0]}  →  vJoy button {e[1]}",
+                    "Restart Elite, or re-select your preset in Options → Controls, so it loads them."
+                    + ("" if vjoy_result.get("confirmed") else
+                       " If Elite doesn't react to them, use \"Teach Elite my vJoy device\" and import again."))
+            section("No empty slot for a vJoy button", vjoy_result.get("no_slot", []), str,
+                    "Both slots are bound to other devices. Clear one in Elite if you want voice control.")
+            if vjoy_result.get("backup"):
+                t.insert("end", f"Backup of your controls: {vjoy_result['backup']}\n\n", "dim")
+        section("Now using your keys", rep.get("updated", []), lambda e: f"{e['label']}:  {e['old']}  →  {e['new']}")
+        section("Added from your controls", rep.get("added", []), lambda e: f"{e['label']}:  {e['new']}")
+        section("Switched off: only on a joystick/HOTAS", rep.get("hotas_only", []), lambda e: e["label"],
+                "VoxPilot can't press physical joystick buttons. Give these a keyboard key or a vJoy button in Elite.")
+        section("Switched off: not bound in Elite", rep.get("switched_off", []), lambda e: e["label"])
+        section("Other bound actions added (switched off)", rep.get("other_added", []),
+                lambda e: f"{e['label']}:  {e['new']}", "Turn on the ones you want in the Commands tab.")
+        section("Kept as they are (multi-step commands)", rep.get("kept_multi", []), lambda e: e["label"])
+        section("Already matched your controls", rep.get("unchanged", []), lambda e: f"{e['label']}:  {e['new']}")
+        t.configure(state="disabled")
+        bar = ttk.Frame(self, padding=(16, 0, 16, 16))
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Done", style="Accent.TButton", command=self.destroy).pack(side="right")

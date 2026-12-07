@@ -9,6 +9,10 @@
 
 The board never takes keyboard focus (key presses must keep going to the game).
 It can stay on top of borderless/windowed games. Right-click it for options.
+
+The look follows Elite Dangerous' cockpit menus: HUD orange on near-black, angular
+panels with cut corners, condensed upper-case lettering (Windows' Bahnschrift),
+selected rows as solid orange bars, segmented bars and faint scan lines.
 """
 from __future__ import annotations
 
@@ -22,8 +26,16 @@ from . import keys
 from .matcher import expand, normalize
 from .theme import C
 
-ROLE_COLORS = {"computer": "#5ad1ff", "navigator": "#ffd166", "tactical": "#ff6b6b", "fighter": "#7cf29a"}
-EXTRA_COLORS = ["#c792ea", "#f78c6c", "#89ddff", "#c3e88d", "#ffcb6b"]
+# Elite Dangerous HUD palette
+ED = {
+    "bg": "#030201", "panel": "#0c0704", "scan": "#0a0603",
+    "orange": "#ff7100", "bright": "#ff9a3c", "mid": "#c45700", "dim": "#7a3a0a", "faint": "#3a1d06",
+    "ink": "#050200",  # text on orange bars
+    "good": "#ff9a3c",
+}
+ROLE_COLORS = {}          # every crew member uses HUD orange, like the game
+EXTRA_COLORS = [ED["orange"]]
+FONT_PREFS = ["Bahnschrift SemiCondensed", "Bahnschrift", "Agency FB", "Segoe UI"]
 ANY_KEY, ALWAYS_KEY = "__any__", "__always__"
 
 
@@ -116,8 +128,11 @@ def board_data(profile: dict, matcher, settings: dict) -> list[dict]:
     mode = settings.get("mode", "activation")
 
     def entry(c):
-        presses = [a for a in c.get("actions", []) if a.get("type") == "key"]
-        key = keys.combo_label(presses[0]["key"], presses[0].get("mods")) if presses else ""
+        presses = [a for a in c.get("actions", []) if a.get("type") in ("key", "joy")]
+        if presses and presses[0]["type"] == "joy":
+            key = " + ".join([keys.label(m) for m in presses[0].get("mods") or []] + [f"vJoy {presses[0]['button']}"])
+        else:
+            key = keys.combo_label(presses[0]["key"], presses[0].get("mods")) if presses else ""
         if len(presses) > 1 or (presses and int(presses[0].get("times", 1) or 1) > 1):
             key += " …"
         label, alts = display_forms(c.get("phrases", []))
@@ -127,7 +142,7 @@ def board_data(profile: dict, matcher, settings: dict) -> list[dict]:
     cards = []
     if mode != "activation" or not words:
         cards.append({"key": ALWAYS_KEY, "title": "Commands", "subtitle": "Always listening",
-                      "color": C["accent"], "commands": [entry(c) for c in enabled]})
+                      "color": ED["orange"], "commands": [entry(c) for c in enabled]})
         return cards
     for i, w in enumerate(words):
         nw = normalize(w)
@@ -135,16 +150,16 @@ def board_data(profile: dict, matcher, settings: dict) -> list[dict]:
                and nw in [normalize(x) for x in c.get("activation", [])]]
         voice = (roles.get(w) or {}).get("voice_name", "")
         cards.append({"key": w, "title": w.title(), "subtitle": voice.split(" (")[0] if voice else "",
-                      "color": ROLE_COLORS.get(nw, EXTRA_COLORS[i % len(EXTRA_COLORS)]), "commands": own})
+                      "color": ED["orange"], "commands": own})
     anyw = [entry(c) for c in enabled if not c.get("no_activation")
             and not [x for x in c.get("activation", []) if normalize(x) in [normalize(w) for w in words]]]
     if anyw:
         cards.append({"key": ANY_KEY, "title": "Any crew member", "subtitle": "Answers to every activation word",
-                      "color": "#b0b8c8", "commands": anyw})
+                      "color": ED["orange"], "commands": anyw})
     always = [entry(c) for c in enabled if c.get("no_activation")]
     if always:
         cards.append({"key": ALWAYS_KEY, "title": "Always on", "subtitle": "No activation word needed",
-                      "color": C["accent"], "commands": always})
+                      "color": ED["orange"], "commands": always})
     return cards
 
 
@@ -158,15 +173,20 @@ class CrewBoard(tk.Toplevel):
         self.on_close_cb = on_close
         s = controller.settings
         self.title("VoxPilot · Crew board")
-        self.configure(bg=C["bg"])
+        self.configure(bg=ED["bg"])
         self.geometry(s.get("crew_geom") or "760x500")
         self.minsize(360, 260)
         self.protocol("WM_DELETE_WINDOW", self.close)
-        self.canvas = tk.Canvas(self, bg=C["bg"], highlightthickness=0, takefocus=0)
+        self.canvas = tk.Canvas(self, bg=ED["bg"], highlightthickness=0, takefocus=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self._request())
         self.canvas.bind("<Button-3>", self._menu)
         self.fonts: dict = {}
+        try:
+            fams = set(tkfont.families(self))
+        except Exception:
+            fams = set()
+        self.family = next((f for f in FONT_PREFS if f in fams), "Segoe UI")
         self.cards: list = []
         self.sig = None
         self.mode = "overview"     # overview | focus
@@ -225,7 +245,7 @@ class CrewBoard(tk.Toplevel):
     def font(self, size: int, bold=False):
         k = (int(size), bold)
         if k not in self.fonts:
-            self.fonts[k] = tkfont.Font(family="Segoe UI", size=max(6, int(size)),
+            self.fonts[k] = tkfont.Font(family=getattr(self, "family", "Segoe UI"), size=max(6, int(size)),
                                         weight="bold" if bold else "normal")
         return self.fonts[k]
 
@@ -344,23 +364,61 @@ class CrewBoard(tk.Toplevel):
         elif self.listening or self.mode == "focus":
             self._loop_job = self.after(66, self._frame)  # gentle 15 fps for pulses / countdown
 
-    # --- drawing
+    # --- drawing (Elite Dangerous HUD style)
     def _size(self):
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         return (w if w > 50 else 760), (h if h > 50 else 500)
+
+    @staticmethod
+    def _cut(x0, y0, x1, y1, c=12):
+        """Panel outline with the top-left and bottom-right corners cut off, like Elite's panels."""
+        c = min(c, (x1 - x0) / 4, (y1 - y0) / 4)
+        return [x0 + c, y0, x1, y0, x1, y1 - c, x1 - c, y1, x0, y1, x0, y0 + c]
+
+    def _poly(self, pts, fill, outline, width=1):
+        self.canvas.create_polygon(*pts, fill=fill, outline=outline, width=width)
+
+    def _brackets(self, x0, y0, x1, y1, col, n=14):
+        cv = self.canvas
+        for (x, y, dx, dy) in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+            cv.create_line(x, y + dy * n, x, y, x + dx * n, y, fill=col, width=2)
+
+    def _tab(self, x, y, text, size, fill, ink, pad=10):
+        """A solid orange title tab with an angled right edge (Elite's panel headers)."""
+        f = self.font(size, True)
+        try:
+            tw = f.measure(text)
+        except Exception:
+            tw = len(text) * size * 0.62
+        h = size * 1.9
+        self._poly([x, y, x + tw + pad * 2 + h * 0.5, y, x + tw + pad * 2, y + h, x, y + h], fill, "")
+        self.canvas.create_text(x + pad, y + h / 2, text=text, anchor="w", fill=ink, font=f)
+        return tw + pad * 2 + h * 0.5, h
+
+    def _segments(self, x0, y, x1, frac, col, off, h=6, n=24):
+        """Segmented bar, like Elite's capacitor/pip meters."""
+        gap = 3
+        w = (x1 - x0 - gap * (n - 1)) / n
+        lit = frac * n
+        for i in range(n):
+            sx = x0 + i * (w + gap)
+            on = i < lit
+            part = min(1.0, max(0.0, lit - i))
+            self.canvas.create_rectangle(sx, y, sx + w, y + h, fill=mix(off, col, part) if on else off, outline="")
 
     def draw(self):
         cv = self.canvas
         cv.delete("all")
         w, h = self._size()
         now = time.monotonic()
-        rects = grid_layout(len(self.cards), w, h)
-        focus_rect = (14, 14, w - 14, h - 14)
+        for y in range(0, int(h), 4):  # faint scan lines
+            cv.create_line(0, y, w, y, fill=ED["scan"])
+        rects = grid_layout(len(self.cards), w, h - 22)
+        focus_rect = (14, 14, w - 14, h - 30)
         if not self.cards:
-            cv.create_text(w / 2, h / 2, text="No activation words or commands yet.", fill=C["dim"],
-                           font=self.font(12))
+            cv.create_text(w / 2, h / 2, text="NO ACTIVATION WORDS OR COMMANDS YET", fill=ED["dim"],
+                           font=self.font(12, True))
             return
-        # animation progress: 0 = overview, 1 = focus
         if self.anim:
             t = (now - self.anim["t0"]) / self.anim["dur"]
             p = ease_out(t) if self.anim["kind"] == "zoom_in" else 1 - ease_in_out(t)
@@ -370,8 +428,7 @@ class CrewBoard(tk.Toplevel):
         for card, rect in zip(self.cards, rects):
             if card["key"] == fkey:
                 continue
-            fade = p if fkey else 0.0
-            self._draw_card(card, rect, fade=fade, shrink=0.06 * fade)
+            self._draw_card(card, rect, fade=p if fkey else 0.0, shrink=0.06 * p if fkey else 0.0)
         if fkey:
             idx = next((i for i, c in enumerate(self.cards) if c["key"] == fkey), None)
             if idx is not None:
@@ -382,9 +439,6 @@ class CrewBoard(tk.Toplevel):
                     self._draw_focus(self.cards[idx], r, now)
         self._draw_footer(w, h, now)
 
-    def _card_bg(self, card, fade):
-        return mix(C["panel"], C["bg"], fade)
-
     def _draw_card(self, card, rect, fade=0.0, shrink=0.0, grow=0.0):
         cv = self.canvas
         x0, y0, x1, y1 = rect
@@ -393,74 +447,68 @@ class CrewBoard(tk.Toplevel):
             x0, y0, x1, y1 = x0 + dx, y0 + dy, x1 - dx, y1 - dy
         if fade >= 0.98:
             return
-        bg = self._card_bg(card, fade)
-        col = mix(card["color"], C["bg"], fade)
-        txt = mix(C["text"], C["bg"], fade)
-        dim = mix(C["dim"], C["bg"], fade)
-        cv.create_rectangle(x0, y0, x1, y1, fill=bg, outline=mix(C["border"], C["bg"], fade), width=1)
-        cv.create_rectangle(x0, y0, x0 + 4, y1, fill=col, outline="")
-        size = 12 + 10 * grow
-        cv.create_text(x0 + 16, y0 + 12, text=card["title"], anchor="nw", fill=col, font=self.font(size, True))
+        bg = mix(ED["panel"], ED["bg"], fade)
+        org = mix(ED["orange"], ED["bg"], fade)
+        mid = mix(ED["mid"], ED["bg"], fade)
+        dim = mix(ED["dim"], ED["bg"], fade)
+        self._poly(self._cut(x0, y0, x1, y1), bg, mix(ED["mid"], ED["bg"], fade))
+        size = 11 + 9 * grow
+        tw, th = self._tab(x0 + 1, y0 + 1, card["title"].upper(), size, org, mix(ED["ink"], ED["bg"], fade))
         if card["subtitle"]:
-            cv.create_text(x0 + 16, y0 + 16 + size * 1.5, text=card["subtitle"], anchor="nw", fill=dim,
-                           font=self.font(9))
-        if self.listening and fade < 0.5:
+            cv.create_text(x0 + tw + 10, y0 + 1 + th / 2, text=card["subtitle"].upper(), anchor="w", fill=dim,
+                           font=self.font(8))
+        cv.create_line(x0 + 1, y0 + th + 4, x1 - 1, y0 + th + 4, fill=mix(ED["faint"], ED["bg"], fade))
+        if self.listening and fade < 0.5:  # pulsing diamond: listening
             pulse = 0.5 + 0.5 * math.sin(time.monotonic() * 3)
-            r = 4 + pulse * 1.5
-            cv.create_oval(x1 - 18 - r, y0 + 18 - r, x1 - 18 + r, y0 + 18 + r,
-                           fill=mix(C["good"], bg, 0.6 - 0.5 * pulse), outline="")
+            r = 3.5 + pulse * 1.5
+            cx, cy = x1 - 16, y0 + 1 + th / 2
+            cv.create_polygon(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy,
+                              fill=mix(ED["dim"], ED["bright"], pulse), outline="")
         if grow > 0.15:
-            return  # while zooming in, the rows slide in once the card has landed
+            return  # while zooming in, rows slide in once the panel has landed
         lh = 17
-        top = y0 + 50 + (14 if card["subtitle"] else 0)
+        top = y0 + th + 12
         avail = int((y1 - top - 8) // lh)
         cmds = card["commands"]
         for i, c in enumerate(cmds[:max(0, avail)]):
+            y = top + i * lh
             if i == avail - 1 and len(cmds) > avail:
-                cv.create_text(x0 + 16, top + i * lh, text=f"+{len(cmds) - i} more", anchor="nw", fill=dim,
-                               font=self.font(9))
+                cv.create_text(x0 + 14, y, text=f"+{len(cmds) - i} MORE", anchor="nw", fill=dim, font=self.font(8, True))
                 break
-            cv.create_text(x0 + 16, top + i * lh, text="• " + c["label"], anchor="nw", fill=txt,
-                           font=self.font(9), width=max(40, x1 - x0 - 90))
+            cv.create_text(x0 + 14, y, text=c["label"].upper(), anchor="nw", fill=org, font=self.font(9),
+                           width=max(40, x1 - x0 - 100))
             if c["key"]:
-                cv.create_text(x1 - 12, top + i * lh, text=c["key"], anchor="ne", fill=dim, font=self.font(8))
+                cv.create_text(x1 - 12, y, text=c["key"].upper(), anchor="ne", fill=mid, font=self.font(8))
         if not cmds:
-            cv.create_text(x0 + 16, top, text="No commands yet", anchor="nw", fill=dim, font=self.font(9))
+            cv.create_text(x0 + 14, top, text="NO COMMANDS YET", anchor="nw", fill=dim, font=self.font(9))
 
     def _draw_focus(self, card, rect, now):
         cv = self.canvas
         x0, y0, x1, y1 = rect
-        col = card["color"]
-        # prompt pulse: the border glows when the crew member asks "Sir?"
         pt = now - self.prompt_t0
         glow = max(0.0, 1 - pt / 1.2) * (0.5 + 0.5 * math.sin(pt * 12)) if pt < 1.2 else 0.0
-        cv.create_rectangle(x0, y0, x1, y1, fill=C["panel"], outline=mix(C["border"], col, 0.3 + 0.7 * glow),
-                            width=1 + 3 * glow)
-        cv.create_rectangle(x0, y0, x0 + 6, y1, fill=col, outline="")
-        cv.create_text(x0 + 24, y0 + 14, text=card["title"], anchor="nw", fill=col, font=self.font(22, True))
-        sub = card["subtitle"]
-        status = "Listening…" if self.secs_left > 0 else ("Command sent" if self.flash else "")
-        cv.create_text(x0 + 24, y0 + 54, text=" · ".join(x for x in (sub, status) if x), anchor="nw",
-                       fill=C["dim"], font=self.font(10))
-        # countdown bar
-        bx0, bx1, by = x0 + 24, x1 - 24, y0 + 80
+        self._poly(self._cut(x0, y0, x1, y1, 18), ED["panel"], mix(ED["mid"], ED["bright"], glow), 1 + 2 * glow)
+        self._brackets(x0 - 5, y0 - 5, x1 + 5, y1 + 5, mix(ED["dim"], ED["bright"], 0.4 + 0.6 * glow))
+        tw, th = self._tab(x0 + 1, y0 + 1, card["title"].upper(), 20, ED["orange"], ED["ink"], pad=16)
+        status = "LISTENING" if self.secs_left > 0 else ("COMMAND SENT" if self.flash else "")
+        sub = " // ".join(x for x in ((card["subtitle"] or "").upper(), status) if x)
+        cv.create_text(x0 + tw + 14, y0 + 1 + th / 2, text=sub, anchor="w", fill=ED["mid"], font=self.font(10, True))
+        # segmented countdown
+        by = y0 + th + 14
         frac = max(0.0, min(1.0, self.secs_left / self.window))
-        cv.create_rectangle(bx0, by, bx1, by + 4, fill=C["field"], outline="")
-        if frac > 0:
-            cv.create_rectangle(bx0, by, bx0 + (bx1 - bx0) * frac, by + 4,
-                                fill=mix(C["warn"], col, min(1.0, frac * 1.6)), outline="")
-            cv.create_text(bx1, by - 16, text=f"{self.secs_left:0.1f}s", anchor="ne", fill=C["dim"],
-                           font=self.font(9))
-        # commands, sliding in one after another
+        self._segments(x0 + 18, by, x1 - 90, frac, ED["orange"], ED["faint"])
+        cv.create_text(x1 - 18, by + 3, text=f"{self.secs_left:0.1f}S" if frac > 0 else "--", anchor="e",
+                       fill=ED["mid"], font=self.font(10, True))
+        cv.create_line(x0 + 1, by + 16, x1 - 1, by + 16, fill=ED["faint"])
+        # rows slide in one after another
         cmds = list(card["commands"])
         if card["key"] not in (ANY_KEY, ALWAYS_KEY):
             anyc = next((c["commands"] for c in self.cards if c["key"] == ANY_KEY), [])
             cmds += [dict(x, also=True) for x in anyc]
-        top = by + 18
-        body_h = y1 - top - 12
-        width = x1 - x0 - 48
-        # roomy two-line rows (phrase + other ways to say it) when they fit, compact rows otherwise
-        fs, lh, two = 13, 44, True
+        top = by + 26
+        body_h = y1 - top - 14
+        width = x1 - x0 - 36
+        fs, lh, two = 13, 42, True
         cols = fit_columns(len(cmds), body_h, lh, width)
         if math.ceil(len(cmds) / cols) * lh > body_h:
             fs, lh, two = 12, 26, False
@@ -478,29 +526,34 @@ class CrewBoard(tk.Toplevel):
             appear = ease_out((since - i * 0.025) / 0.2)
             if appear <= 0:
                 continue
-            x = x0 + 24 + col_i * colw + (1 - appear) * 30
+            x = x0 + 18 + col_i * colw + (1 - appear) * 30
             y = top + row * lh
-            fg = mix(C["panel"], C["dim"] if c.get("also") else C["text"], appear)
-            dim = mix(C["panel"], C["dim"], appear * 0.85)
+            fg = mix(ED["panel"], ED["mid"] if c.get("also") else ED["orange"], appear)
+            dim = mix(ED["panel"], ED["dim"], appear)
+            keyc = mix(ED["panel"], ED["bright"], appear)
             if self.flash and c["id"] == self.flash["id"]:
+                # selected row: a solid orange bar with dark text, like Elite's highlighted menu item
                 ft = now - self.flash["t0"]
-                f = max(0.0, 1 - ft / 0.9)
-                pulse = f * (0.6 + 0.4 * math.sin(ft * 18))
-                cv.create_rectangle(x - 10, y - 4, x + colw - 14, y + lh - 6,
-                                    fill=mix(C["panel"], C["good"], 0.25 + 0.6 * pulse), outline="")
-                fg = mix(fg, "#ffffff", pulse)
-                dim = mix(dim, "#e8ffe8", pulse)
-            cv.create_text(x, y, text=c["label"], anchor="nw", fill=fg, font=self.font(fs, two),
+                k = max(0.0, 1 - ft / 0.9)
+                blink = 1.0 if ft < 0.5 else (0.6 + 0.4 * math.sin(ft * 20)) * k
+                bar = mix(ED["panel"], ED["orange"], max(blink, 0.15))
+                self._poly(self._cut(x - 10, y - 4, x + colw - 12, y + lh - 6, 6), bar, "")
+                fg = dim = keyc = mix(ED["orange"], ED["ink"], max(blink, 0.15))
+            cv.create_text(x, y, text=c["label"].upper(), anchor="nw", fill=fg, font=self.font(fs, True),
                            width=max(60, colw - 100))
             if two and c.get("alts"):
-                cv.create_text(x, y + fs * 1.45 + 2, text="or: " + " · ".join(c["alts"]), anchor="nw", fill=dim,
-                               font=self.font(9), width=max(60, colw - 40))
+                cv.create_text(x, y + fs * 1.5 + 1, text="OR: " + "  ·  ".join(a.upper() for a in c["alts"]),
+                               anchor="nw", fill=dim, font=self.font(8), width=max(60, colw - 40))
             if c["key"]:
-                cv.create_text(x + colw - 22, y + (2 if two else 0), text=c["key"], anchor="ne",
-                               fill=mix(C["panel"], col, appear * 0.9), font=self.font(max(8, fs - 2), True))
+                cv.create_text(x + colw - 24, y + (1 if two else 0), text=f"[ {c['key'].upper()} ]", anchor="ne",
+                               fill=keyc, font=self.font(max(8, fs - 3), True))
 
     def _draw_footer(self, w, h, now):
+        cv = self.canvas
+        cv.create_line(14, h - 22, w - 14, h - 22, fill=ED["faint"])
+        cv.create_text(16, h - 11, text="VOXPILOT // CREW", anchor="w", fill=ED["dim"], font=self.font(8, True))
         if self.mode == "overview":
-            hint = "Say an activation word…" if self.listening else "Not listening"
-            self.canvas.create_text(w - 10, h - 6, text=hint + "   (right-click for options)", anchor="se",
-                                    fill=C["dim"], font=self.font(8))
+            hint = "SAY AN ACTIVATION WORD" if self.listening else "NOT LISTENING"
+            pulse = 0.5 + 0.5 * math.sin(now * 2) if self.listening else 0
+            cv.create_text(w - 16, h - 11, text=hint + "   ·   RIGHT-CLICK FOR OPTIONS", anchor="e",
+                           fill=mix(ED["dim"], ED["mid"], pulse), font=self.font(8, True))

@@ -40,6 +40,11 @@ DEFAULT_SETTINGS = {
     "crew_topmost": True,
     "crew_alpha": 0.94,
     "crew_geom": "",
+    "vjoy_device": 1,              # vJoy device number used for virtual joystick buttons
+    "binds_sync": True,            # re-import Elite controls automatically when they change
+    "binds_path": "",
+    "binds_mtime": 0,
+    "binds_include_other": False,
     "ack_text": "Yes?",
     "ptt_key": "Mouse4",
     "min_confidence": 0.55,
