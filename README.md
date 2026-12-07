@@ -14,7 +14,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 
 1. Install **Python 3.10 or newer** from python.org. During setup, tick **"Add python.exe to PATH"**.
 2. Unzip VoxPilot anywhere, for example `Documents\VoxPilot`.
-3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB).
+3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB). It then offers to install **vJoy**, a free virtual joystick that lets voice commands press joystick buttons. Say **Y** if you fly with a HOTAS; Windows will ask permission to install the driver.
    - For better accuracy, run `setup.bat --large` instead. This model is about 130 MB and uses more RAM, and VoxPilot will use it automatically.
 4. Double-click **`run.bat`** to start.
 
@@ -84,7 +84,7 @@ Pick one in **Settings → Speech engine**. You can switch at any time, even whi
 - **Keep in sync:** re-imports automatically when you change controls in Elite.
 
 **Joystick buttons.** Windows can't fake your physical HOTAS, but VoxPilot can press buttons on **vJoy**, a free virtual joystick that Elite treats like a real one.
-1. Install vJoy from [github.com/BrunnerInnovation/vJoy/releases](https://github.com/BrunnerInnovation/vJoy/releases). In *Configure vJoy*, give device 1 at least 64 buttons.
+1. Install vJoy: say **Y** when `setup.bat` offers it, or click **Settings → Virtual joystick → Install / set up vJoy**. It downloads the latest signed release from [github.com/BrunnerInnovation/vJoy](https://github.com/BrunnerInnovation/vJoy/releases), runs the installer and gives device 1 128 buttons. If the automatic setup can't configure the device, *Configure vJoy* opens with instructions.
 2. **Quit Elite**, then run the import with **Give vJoy buttons…** ticked. Actions with no keyboard, mouse or vJoy bind get a vJoy button in an *empty* slot of your controls file. Your own binds are never replaced, and a backup goes to `data\backups\elite_controls`.
 3. Start Elite. Voice commands for those actions now press the vJoy buttons.
 

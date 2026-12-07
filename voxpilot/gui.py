@@ -839,6 +839,18 @@ class App:
         self.launch_var = tk.BooleanVar(value=s.get("start_listening_on_launch", False))
         ttk.Checkbutton(g, text="Start listening when VoxPilot opens", variable=self.launch_var,
                         style="Panel.TCheckbutton", command=self.on_settings_change).grid(row=3, column=1, sticky="w", pady=4)
+        ttk.Label(g, text="Virtual joystick", style="Panel.TLabel").grid(row=4, column=0, sticky="w", pady=4)
+        vrow = ttk.Frame(g, style="Panel.TFrame")
+        vrow.grid(row=4, column=1, sticky="ew")
+        self.vjoy_lbl = ttk.Label(vrow, text="", style="Panel.TLabel")
+        self.vjoy_lbl.pack(side="left")
+        ttk.Button(vrow, text="Install / set up vJoy…", style="Small.TButton",
+                   command=self.setup_vjoy).pack(side="left", padx=6)
+        ttk.Label(vrow, text="Device", style="PanelDim.TLabel").pack(side="left", padx=(8, 2))
+        self.vjoy_dev = tk.IntVar(value=int(s.get("vjoy_device", 1) or 1))
+        vsp = ttk.Spinbox(vrow, from_=1, to=16, width=3, textvariable=self.vjoy_dev, command=self.on_vjoy_device)
+        vsp.pack(side="left")
+        vsp.bind("<FocusOut>", lambda e: self.on_vjoy_device())
         self.vocab_lbl = ttk.Label(left, text="", style="Warn.TLabel", wraplength=700, justify="left",
                                    background=C["panel"])
         self.vocab_lbl.pack(anchor="w", pady=(6, 0))
@@ -878,6 +890,44 @@ class App:
             ttk.Label(card, text=line, style="Card.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=2)
         self.refresh_mics()
         self.refresh_engines()
+        self.refresh_vjoy()
+
+    def refresh_vjoy(self):
+        from .joystick import VJoy
+        vj = VJoy(int(self.ctl.settings.get("vjoy_device", 1) or 1))
+        ok = vj.ready() and vj.buttons() >= 32
+        self.vjoy_lbl.configure(text=("✓ " if ok else "• ") + vj.describe())
+
+    def on_vjoy_device(self):
+        try:
+            self.ctl.settings["vjoy_device"] = max(1, min(16, int(self.vjoy_dev.get())))
+        except (tk.TclError, ValueError):
+            return
+        self.ctl.save_settings()
+        self.refresh_vjoy()
+
+    def setup_vjoy(self):
+        script = Path(__file__).resolve().parent.parent / "tools" / "install_vjoy.py"
+        if sys.platform != "win32":
+            self.ctl.log("vJoy is Windows only.", "warn")
+            return
+        if not messagebox.askyesno(
+                "vJoy virtual joystick",
+                "Download and install vJoy (free, signed driver) and set up device 1 with 128 buttons?\n\n"
+                "A setup window opens. Windows asks for permission to install the driver and to configure it.",
+                parent=self.root):
+            return
+        py = sys.executable.replace("pythonw.exe", "python.exe")
+        subprocess.Popen([py, str(script)], cwd=str(script.parent.parent), creationflags=0x00000010)  # new console
+        self.ctl.log("vJoy setup started in a new window. Come back here when it says it's ready.", "info")
+        self.root.after(15000, self._poll_vjoy)
+
+    def _poll_vjoy(self, tries=40):
+        self.refresh_vjoy()
+        if tries > 0 and not self.vjoy_lbl.cget("text").startswith("✓"):
+            self.root.after(15000, lambda: self._poll_vjoy(tries - 1))
+        elif self.vjoy_lbl.cget("text").startswith("✓"):
+            self.ctl.log("vJoy is ready. Use Import Elite keybinds and tick \"Give vJoy buttons…\".", "good")
 
     def refresh_engines(self):
         from .engines import is_installed

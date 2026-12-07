@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+- **vJoy in setup:** `setup.bat` now offers to install vJoy. It downloads the latest signed release from GitHub, runs the installer, and sets up device 1 with 128 buttons, checking the result with the vJoy driver. If vJoy is already set up, the step is skipped.
+- **Settings → Virtual joystick:** shows vJoy's status, has an **Install / set up vJoy** button, and lets you choose the vJoy device number.
+
 ## 1.4.0
 - **Elite controls import, rebuilt:** it finds your active preset automatically, using the newest version of its file. Every Elite command then uses your key, mouse button or vJoy button, replacing VoxPilot's defaults. Commands with nothing bound are switched off and lose their default key, so a wrong key is never pressed. A results window shows each change (old → new) and anything that's only on your HOTAS.
 - **Stays in sync:** VoxPilot re-imports automatically when you change your controls in Elite, including when Elite saves a new version of your preset.

@@ -343,8 +343,8 @@ class ImportDialog(Modal):
         cb.pack(anchor="w", pady=(6, 0))
         if not ready:
             cb.state(["disabled"])
-            ttk.Label(box, text="Install vJoy from github.com/BrunnerInnovation/vJoy/releases, then give device 1 "
-                                "at least 64 buttons in Configure vJoy.", style="CardDim.TLabel",
+            ttk.Label(box, text="Set it up with Settings → Virtual joystick → Install / set up vJoy (or run "
+                                "setup.bat again), then come back here.", style="CardDim.TLabel",
                       wraplength=500, justify="left").pack(anchor="w", pady=(4, 0))
         elif on_teach:
             ttk.Button(box, text="Teach Elite my vJoy device…", style="Small.TButton",
