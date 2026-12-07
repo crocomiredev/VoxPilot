@@ -1,0 +1,388 @@
+"""Run with:  python -m pytest tests   (or just: python tests/test_logic.py)"""
+import ast
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from voxpilot import binds_import, keys
+from voxpilot.matcher import Matcher, expand, normalize
+from voxpilot.profiles import Store
+from voxpilot.starter import elite_profile
+
+
+def cmd(phrases, words=(), no_act=False, name="x"):
+    return {"id": name, "phrases": phrases, "enabled": True, "activation": list(words),
+            "no_activation": no_act, "actions": [{"type": "key", "key": "L"}]}
+
+
+def test_expand():
+    assert expand("[deploy|lower] landing gear") == ["deploy landing gear", "lower landing gear"]
+    assert expand("[deploy|] landing gear") == ["deploy landing gear", "landing gear"]
+    assert expand("[a;b] c") == ["a c", "b c"]
+    assert normalize("4 pips to Engines!") == "four pips to engines"
+    assert normalize("throttle 75") == "throttle seventy five"
+
+
+def test_multiple_activation_words():
+    gear = cmd(["landing gear"], ["computer"], name="gear")
+    gal = cmd(["galaxy map"], ["navigator"], name="gal")
+    anyw = cmd(["lights"], [], name="lights")
+    panic = cmd(["emergency stop"], [], no_act=True, name="panic")
+    m = Matcher(commands=[gear, gal, anyw, panic], activation_words=["computer", "navigator"],
+                window_seconds=5, continuous=False)
+    t = 100.0
+    # asleep: plain command ignored
+    assert m.handle("landing gear", now=t).kind == "asleep"
+    # right word + command in one phrase
+    r = m.handle("computer landing gear", now=t)
+    assert r.kind == "command" and r.command is gear
+    # wrong word for that command
+    assert m.handle("navigator landing gear", now=t).kind == "wrong_word"
+    assert m.handle("navigator galaxy map", now=t).command is gal
+    # a command with no words listed accepts any activation word
+    assert m.handle("navigator lights", now=t).command is anyw
+    assert m.handle("computer lights", now=t).command is anyw
+    # no-activation command always works
+    assert m.handle("emergency stop", now=t).kind == "command"
+    # wake alone opens a window bound to that word
+    assert m.handle("navigator", now=t).kind == "wake"
+    assert m.handle("galaxy map", now=t + 1).command is gal
+    assert m.handle("landing gear", now=t + 1).kind == "wrong_word"
+    # window expires
+    assert m.handle("galaxy map", now=t + 10).kind == "asleep"
+    # sleep phrase
+    m.handle("computer", now=t + 20)
+    assert m.handle("that's all", now=t + 21).kind == "sleep"
+    assert m.handle("landing gear", now=t + 22).kind == "asleep"
+
+
+def test_continuous_window():
+    gear = cmd(["landing gear"], ["computer"])
+    m = Matcher(commands=[gear], activation_words=["computer"], window_seconds=5, continuous=True)
+    m.handle("computer", now=0)
+    assert m.handle("landing gear", now=4).kind == "command"
+    assert m.handle("landing gear", now=8).kind == "command"  # window was extended at t=4
+    assert m.handle("landing gear", now=20).kind == "asleep"
+
+
+def test_grammar_and_modes():
+    gear = cmd(["landing gear"], ["computer"])
+    gal = cmd(["galaxy map"], ["navigator"])
+    m = Matcher(commands=[gear, gal], activation_words=["computer", "navigator"])
+    g = m.grammar()
+    assert "computer landing gear" in g and "navigator galaxy map" in g
+    assert "navigator landing gear" not in g
+    assert g[-1] == "[unk]"
+    m.mode = "always"
+    m.rebuild()
+    assert m.handle("landing gear").kind == "command"
+    assert m.handle("computer landing gear").kind == "command"
+    # activation mode with no words falls back to always-listening
+    m2 = Matcher(commands=[gear], activation_words=[], mode="activation")
+    assert m2.handle("landing gear").kind == "command"
+
+
+def test_low_confidence_and_unk():
+    m = Matcher(commands=[cmd(["landing gear"])], activation_words=["computer"], min_confidence=0.6)
+    assert m.handle("computer landing gear", confidence=0.3).kind == "low_confidence"
+    assert m.handle("[unk]").kind == "unknown"
+
+
+def test_starter_profile_no_duplicates():
+    p = elite_profile()
+    m = Matcher(commands=p["commands"], activation_words=p["activation_words"])
+    assert not m.duplicates, m.duplicates
+    for c in p["commands"]:
+        for a in c["actions"]:
+            if a["type"] == "key":
+                assert a["key"] in keys.SCAN
+                assert all(x in keys.SCAN for x in a["mods"])
+
+
+BINDS = """<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="Custom" MajorVersion="4" MinorVersion="0">
+  <LandingGearToggle>
+    <Primary Device="Keyboard" Key="Key_G" />
+    <Secondary Device="{NoDevice}" Key="" />
+  </LandingGearToggle>
+  <GalaxyMapOpen>
+    <Primary Device="231D0200" Key="Joy_5" />
+    <Secondary Device="Keyboard" Key="Key_M">
+      <Modifier Device="Keyboard" Key="Key_LeftControl" />
+    </Secondary>
+  </GalaxyMapOpen>
+  <ResetPowerDistribution>
+    <Primary Device="Keyboard" Key="Key_Numpad_5" />
+  </ResetPowerDistribution>
+  <IncreaseEnginesPower>
+    <Primary Device="Keyboard" Key="Key_Numpad_8" />
+  </IncreaseEnginesPower>
+  <ToggleCargoScoop>
+    <Primary Device="231D0200" Key="Joy_3" />
+  </ToggleCargoScoop>
+</Root>"""
+
+
+def test_binds_import():
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "Custom.4.0.binds"
+        f.write_text(BINDS)
+        b = binds_import.parse_binds(f)
+        assert b["LandingGearToggle"] == ("G", [])
+        assert b["GalaxyMapOpen"] == ("M", ["LeftCtrl"])
+        assert "ToggleCargoScoop" not in b  # joystick only
+        p = elite_profile()
+        rep = binds_import.import_into(p, f)
+        gear = next(c for c in p["commands"] if c.get("ed_bind") == "LandingGearToggle")
+        assert gear["actions"][0]["key"] == "G"
+        assert "GalaxyMapOpen" in rep["added"]
+        scoop = next(c for c in p["commands"] if c.get("ed_bind") == "ToggleCargoScoop")
+        assert scoop["enabled"] is False
+        combo = next(c for c in p["commands"] if c.get("ed_combo"))
+        assert combo["actions"][0]["key"] == "Numpad5" and combo["actions"][2]["key"] == "Numpad8"
+
+
+def test_store_roundtrip():
+    with tempfile.TemporaryDirectory() as d:
+        s = Store(Path(d) / "profiles", Path(d) / "settings.json")
+        p = elite_profile()
+        s.save(p)
+        assert s.list_profiles() == ["Elite Dangerous"]
+        assert s.load("Elite Dangerous")["activation_words"] == ["computer", "navigator", "tactical", "fighter"]
+        assert s.unique_name("Elite Dangerous") == "Elite Dangerous 2"
+
+
+def test_privacy_no_audio_or_transcript_writing():
+    """No module may record audio, write audio/log files, or use the network, except:
+    profiles.py writes config JSON; voicegen.py sends *reply text* to ElevenLabs and caches clips;
+    updater.py downloads new versions from GitHub. Neither may touch the microphone or recognisers."""
+    banned_imports = {"wave", "soundfile", "scipy", "pydub", "logging", "requests", "urllib", "socket", "http"}
+    files = list((ROOT / "voxpilot").glob("*.py")) + list((ROOT / "voxpilot" / "engines").glob("*.py"))
+    assert len(files) > 15
+    for py in files:
+        tree = ast.parse(py.read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    imported.add("." + (node.module or ""))
+                else:
+                    imported.add((node.module or "").split(".")[0])
+        net_ok = py.name in ("voicegen.py", "updater.py")
+        allowed = {"urllib"} if net_ok else set()
+        assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
+        if net_ok:
+            assert not {"sounddevice", "vosk", "faster_whisper", ".engine", ".engines", ".controller"} & imported, (py.name, imported)
+        if py.name not in ("profiles.py", "voicegen.py", "updater.py"):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    f = node.func
+                    if isinstance(f, ast.Name) and f.id == "open":
+                        raise AssertionError(f"{py.name} opens a file")
+                    if isinstance(f, ast.Attribute) and f.attr in ("write_text", "write_bytes", "open"):
+                        raise AssertionError(f"{py.name} writes a file ({f.attr})")
+    # engines keep audio queues bounded and never log
+    eng = ROOT / "voxpilot" / "engines"
+    vosk_src = (eng / "vosk_engine.py").read_text(encoding="utf-8")
+    assert "Queue(maxsize=" in vosk_src and "SetLogLevel(-1)" in vosk_src
+    assert "Queue(maxsize=" in (eng / "whisper_engine.py").read_text(encoding="utf-8")
+    # Whisper's raw transcript must never be emitted, only the snapped command phrase
+    wsrc = (eng / "whisper_engine.py").read_text(encoding="utf-8")
+    assert '_emit("final", phrase' in wsrc and '_emit("final", text' not in wsrc
+
+
+def test_snap_to_grammar():
+    from voxpilot.engines.common import bias_prompt, snap_to_grammar
+    g = ["computer deploy landing gear", "computer retract landing gear", "tactical deploy heat sink",
+         "navigator open galaxy map", "computer", "[unk]"]
+    assert snap_to_grammar("Computer, deploy landing gear.", g)[0] == "computer deploy landing gear"
+    assert snap_to_grammar("computer deploy the landing gear", g)[0] == "computer deploy landing gear"
+    assert snap_to_grammar("tactical deploy heatsink", g)[0] == "tactical deploy heat sink"
+    assert snap_to_grammar("navigator open the galaxy map please", g)[0] == "navigator open galaxy map"
+    assert snap_to_grammar("what's for dinner tonight", g)[0] is None
+    assert snap_to_grammar("", g)[0] is None
+    assert "computer" in bias_prompt(g)
+
+
+def test_energy_vad():
+    import numpy as np
+    from voxpilot.engines.common import EnergyVAD
+    rate = 16000
+    vad = EnergyVAD(rate, end_silence=0.3)
+    block = rate // 20
+    quiet = np.zeros(block, dtype=np.float32) + 0.001
+    loud = (np.sin(np.arange(block) / 5.0) * 0.3).astype(np.float32)
+    out = None
+    for _ in range(10):
+        assert vad.feed(quiet) is None
+    for _ in range(10):
+        assert vad.feed(loud) is None
+    for _ in range(10):
+        r = vad.feed(quiet)
+        out = r if r is not None else out
+    assert out is not None and out.size >= 10 * block
+
+
+def test_engine_registry():
+    from voxpilot.engines import ENGINES, is_installed
+    assert set(ENGINES) == {"vosk", "windows", "whisper"}
+    for e in ENGINES:
+        ok, why = is_installed(e)
+        assert isinstance(ok, bool) and why
+
+
+def test_updater_versions_and_install():
+    import zipfile
+    from voxpilot import updater
+    assert updater.is_newer("1.2.0", "1.1.0") and updater.is_newer("v1.10", "1.9.9")
+    assert not updater.is_newer("1.1.0", "1.1.0") and not updater.is_newer("1.0.9", "1.1.0")
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        app = d / "app"
+        (app / "voxpilot").mkdir(parents=True)
+        (app / "voxpilot" / "old_module.py").write_text("x=1")
+        (app / "voxpilot" / "gui.py").write_text("old")
+        (app / "VoxPilot.pyw").write_text("old")
+        (app / "requirements.txt").write_text("vosk")
+        (app / "data").mkdir()
+        (app / "data" / "settings.json").write_text('{"mine": true}')
+        zp = d / "u.zip"
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("mbright313-VoxPilot-abc/VoxPilot.pyw", "new")
+            z.writestr("mbright313-VoxPilot-abc/voxpilot/gui.py", "new")
+            z.writestr("mbright313-VoxPilot-abc/requirements.txt", "vosk\nnumpy")
+            z.writestr("mbright313-VoxPilot-abc/data/settings.json", "{}")  # must be ignored
+        r = updater.install_from_zip(zp, app, app / "data")
+        assert (app / "VoxPilot.pyw").read_text() == "new"
+        assert (app / "voxpilot" / "gui.py").read_text() == "new"
+        assert not (app / "voxpilot" / "old_module.py").exists()
+        assert (app / "data" / "settings.json").read_text() == '{"mine": true}'
+        assert r["requirements_changed"]
+        assert (Path(r["backup"]) / "voxpilot" / "gui.py").read_text() == "old"
+        bad = d / "bad.zip"
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("../evil.py", "x")
+        try:
+            updater.install_from_zip(bad, app, app / "data")
+            raise AssertionError("unsafe zip accepted")
+        except ValueError:
+            pass
+
+
+def test_multiple_stop_phrases():
+    m = Matcher(commands=[cmd(["landing gear"], ["computer"])], activation_words=["computer"],
+                sleep_phrase="that's all, dismissed, [stand|] down")
+    assert m.sleep_norms == ["that's all", "dismissed", "stand down", "down"]
+    for p in ("dismissed", "stand down"):
+        m.handle("computer", now=0)
+        assert m.handle(p, now=1).kind == "sleep"
+    assert "dismissed" in m.grammar()
+
+
+def test_pause_prompt_and_timeout():
+    m = Matcher(commands=[cmd(["landing gear"], ["computer"])], activation_words=["computer"], window_seconds=6)
+    m.handle("computer", now=0)
+    assert m.tick(now=1, prompt_after=3) is None
+    assert m.tick(now=3.1, prompt_after=3) == ("prompt", "computer")
+    assert m.tick(now=4, prompt_after=3) is None           # only asks once
+    assert m.is_awake(now=8.5)                             # prompt gave you more time
+    assert m.tick(now=9.2, prompt_after=3) == ("timeout", "computer")
+    # one-breath commands don't trigger prompts or sign-offs
+    m.handle("computer landing gear", now=20)
+    assert m.tick(now=24, prompt_after=3) is None
+    assert m.tick(now=27, prompt_after=3) is None
+    # giving a command after waking means no "Sir?"
+    m.handle("computer", now=40)
+    m.handle("landing gear", now=41)
+    assert m.tick(now=44, prompt_after=3) is None
+
+
+def test_replies():
+    from voxpilot.replies import ReplyPicker, parse_lines, role_for
+    import random
+    c = {"id": "g", "activation": ["computer"],
+         "reply": {"mode": "custom", "lines": ["deploy|lower => Deploying landing gear, sir.",
+                                                "retract => Retracting landing gear, sir.", "Landing gear, sir."]}}
+    rp = ReplyPicker(random.Random(1))
+    assert rp.for_command(c, "computer lower landing gear", None) == "Deploying landing gear, sir."
+    assert rp.for_command(c, "retract landing gear", None) == "Retracting landing gear, sir."
+    assert rp.for_command(c, "landing gear", None) == "Landing gear, sir."
+    role = {"acks": ["Yes, sir.", "On it, sir."], "wake": ["Sir?"], "prompt": [], "timeout": ["Standing by."]}
+    a1 = rp.for_command({"id": "x", "reply": {"mode": "ack"}}, "x", role)
+    a2 = rp.for_command({"id": "x", "reply": {"mode": "ack"}}, "x", role)
+    assert {a1, a2} == {"Yes, sir.", "On it, sir."}          # no back-to-back repeats
+    assert rp.for_command({"reply": {"mode": "none"}}, "x", role) is None
+    assert rp.for_role(role, "prompt") is None               # emptied list = silent
+    assert parse_lines(["a|b => Hi", "Plain"]) == [(["a", "b"], "Hi"), (None, "Plain")]
+    prof = {"roles": {"computer": role, "fighter": {"acks": ["Wilco!"]}}, "activation_words": ["computer", "fighter"]}
+    assert role_for(prof, c, "fighter")[0] == "fighter"
+    assert role_for(prof, c, None)[0] == "computer"
+
+
+def test_profile_upgrade_adds_fighter_and_voices():
+    from voxpilot.starter import TEMPLATES, make_command, upgrade_profile
+    old = {"name": "Elite Dangerous", "version": 1, "activation_words": ["computer", "navigator", "tactical"],
+           "target_window": "", "commands": [make_command(t) for t in TEMPLATES if t[4] and t[2] != "fighter"]}
+    for c in old["commands"]:
+        c.pop("reply")
+    assert upgrade_profile(old)
+    assert "fighter" in old["activation_words"] and old["roles"]["fighter"]["voice_id"]
+    assert sum(c["category"] == "Fighter" for c in old["commands"]) >= 7
+    hp = next(c for c in old["commands"] if c["ed_bind"] == "DeployHardpointToggle")
+    assert any("Deploying hardpoints" in l for l in hp["reply"]["lines"])
+    assert not upgrade_profile(old)  # second run changes nothing
+    m = Matcher(commands=old["commands"], activation_words=old["activation_words"])
+    assert not m.duplicates
+
+
+def test_voice_cache_and_key_storage():
+    from voxpilot.voicegen import ClipCache, protect, unprotect
+    with tempfile.TemporaryDirectory() as d:
+        cc = ClipCache(Path(d))
+        p = cc.store("v1", "m", "Yes, sir.", b"\x00\x01" * 100)
+        assert p.exists() and p.read_bytes()[:4] == b"RIFF" and cc.has("v1", "m", "Yes, sir.")
+        assert not cc.has("v2", "m", "Yes, sir.")
+    assert unprotect(protect("sk_test_123")) == "sk_test_123"
+    assert "sk_test_123" not in protect("sk_test_123")
+
+
+def test_backup_voice_used_when_main_voice_unavailable():
+    from voxpilot import voicegen
+    calls = []
+
+    class FakeClient:
+        def tts_pcm(self, text, vid):
+            calls.append(vid)
+            if vid == "library_voice":
+                raise voicegen.ElevenLabsError("ElevenLabs error 404: voice_not_found")
+            return b"\x00\x00" * 50
+    with tempfile.TemporaryDirectory() as d:
+        bank = voicegen.VoiceBank({"elevenlabs_key": voicegen.protect("k"), "el_auto": True},
+                                  cache=voicegen.ClipCache(Path(d)))
+        bank.client = lambda: FakeClient()
+        p = bank.clip("Acknowledged.", ["library_voice", "backup"])
+        assert p and p.parent.name == "backup"
+        bank.clip("Executing.", ["library_voice", "backup"])
+        assert calls == ["library_voice", "backup", "backup"]  # bad voice remembered for the session
+        assert bank.cached("Acknowledged.", ["library_voice", "backup"]) == p
+        # without auto-generate, nothing is fetched
+        bank.settings["el_auto"] = False
+        assert bank.clip("New line.", ["backup"]) is None
+
+if __name__ == "__main__":
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print("PASS", name)
+            except Exception as e:
+                fails += 1
+                print("FAIL", name, repr(e))
+    sys.exit(1 if fails else 0)

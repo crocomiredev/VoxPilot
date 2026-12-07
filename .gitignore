@@ -1,0 +1,9 @@
+# local environment and downloads
+.venv/
+models/*/
+__pycache__/
+*.pyc
+
+# personal data: profiles, settings (encrypted API key), voice clips, backups
+data/*
+!data/README.txt

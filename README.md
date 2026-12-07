@@ -1,0 +1,162 @@
+# VoxPilot
+
+Free, offline voice commands for games, with Elite Dangerous support built in.
+Say a phrase, and VoxPilot presses the keys for you.
+
+- **Free speech recognition, your choice of engine.** Vosk (default), Windows Speech Recognition (built in) or Whisper (most accurate). All run entirely on your PC with no account or licence, and you can switch between them in Settings.
+- **Multiple activation words per profile.** For example, "Computer" can handle ship systems, "Navigator" maps and panels, "Tactical" combat, and "Fighter" your ship-launched fighter. Each command can be tied to one or more of these words.
+- **A crew that talks back.** Each activation word has its own ElevenLabs voice and personality: a ship's AI, a navigator, a gruff tactical officer and a fighter pilot. They reply to commands ("Deploying hardpoints, sir!"), prompt you if you pause ("Sir?"), and sign off when they stop listening.
+- **Imports your Elite keybinds.** Point it at your `.binds` file and every command uses *your* keys.
+- **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
+- **Updates itself.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles.
+
+## Setup (Windows, one time)
+
+1. Install **Python 3.10 or newer** from python.org. During setup, tick **"Add python.exe to PATH"**.
+2. Unzip VoxPilot anywhere, for example `Documents\VoxPilot`.
+3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB).
+   - For better accuracy, run `setup.bat --large` instead. This model is about 130 MB and uses more RAM, and VoxPilot will use it automatically.
+4. Double-click **`run.bat`** to start.
+
+## Five-minute tour
+
+1. **Import your keys.** Click **⇩ Import Elite keybinds** and choose your `.binds` file. Elite keeps these in `%LOCALAPPDATA%\Frontier Developments\Elite Dangerous\Options\Bindings`. Only *keyboard* bindings can be pressed. If an action is only on your HOTAS, give it a keyboard key as the **Secondary** binding in Elite, then import again.
+2. **Click ▶ Start listening.**
+3. Optional: open **Voices & replies**, paste your ElevenLabs API key and click **Save & connect**, then **Generate voice lines**.
+4. Switch to Elite and say **"Computer, deploy landing gear."** You can also say **"Navigator"** on its own, wait for the beep, then say **"galaxy map"**, **"comms panel"** and so on. The listening window stays open while you keep giving commands. Say **"that's all"**, **"dismissed"** or **"stand down"** to close it early.
+5. Before going in-game, you can type a phrase into **Try a phrase** at the bottom. It tells you exactly what would happen, without pressing anything.
+
+## Activation words
+
+Activation words are set per profile, under **Activation words & listening**.
+
+| You say | What happens |
+|---|---|
+| "Computer, landing gear" | Runs the command straight away, if it's allowed for "Computer" |
+| "Computer" … "landing gear" | The first word opens a listening window (6 s by default). Commands are then accepted without repeating the word |
+| "Navigator, landing gear" | Ignored, because landing gear belongs to "Computer". The log says which word it needs |
+| "landing gear" with no word | Ignored, unless the command is set to *Works without an activation word* |
+| "Navigator" … *(silence)* | After 3 s the navigator asks "Sir? Where to?". When the window ends, they sign off ("Navigator standing by.") |
+| "Fighter, attack my target" | Orders your ship-launched fighter (import your Elite keybinds first, so the fighter order keys are known) |
+
+**Stop phrases:** list several, separated by commas, e.g. `that's all, dismissed, stand down`.
+**Pause prompt:** set how long to wait before asking "Sir?" (0 turns it off), and whether to sign off when the window ends.
+
+In the **Commands** tab, tick which activation word(s) unlock each command. If no word is ticked, the command responds to *any* of the profile's words. The filter above the list shows the commands for one word at a time.
+
+Other listening modes:
+
+- **Always listening:** every command works immediately, with no activation word.
+- **Push-to-talk:** hold a key or mouse button (Mouse 4 by default) while you speak.
+
+## Writing phrases
+
+One phrase per line. Use brackets to cover different ways of saying the same thing:
+
+```
+[deploy|lower|retract] landing gear     → "deploy landing gear", "lower landing gear", …
+[deploy|] cargo scoop                   → "deploy cargo scoop" or just "cargo scoop"
+4 pips to engines                       → digits are fine; they're read as "four"
+```
+
+The editor shows every phrasing it will accept. It also warns you about duplicates and about words the speech model doesn't know.
+
+## Speech engines
+
+Pick one in **Settings → Speech engine**. You can switch at any time, even while listening.
+
+| Engine | Best for | Notes |
+|---|---|---|
+| **Vosk** (default) | Any PC, quick responses | Only listens for your command phrases. Needs the ~40 MB model from `setup.bat`. |
+| **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Only listens for your commands. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
+| **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU if you pick it. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
+
+## Voices & replies
+
+The starter profile's roles:
+
+| Activation word | Personality | ElevenLabs voice |
+|---|---|---|
+| Computer | Ship's AI: "Acknowledged.", "Landing gear deploying." | Sigma Centauri – AI Robot (backup: River) |
+| Navigator | Calm British navigator: "Aye, sir.", "Opening galaxy map." | Daniel |
+| Tactical | Gruff commander: "Copy that!", "Heat sink away!" | Jerry B. – Military Commander |
+| Fighter | Energetic pilot: "Wilco!", "Engaging your target!" | Charlie |
+
+In **Voices & replies**, pick each role's voice (from your own ElevenLabs voices) and edit its lines: acknowledgements, what it says when woken, the pause prompt and the sign-off.
+
+**Sigma Centauri** is a Voice Library voice. If ElevenLabs says it isn't available, add it to *My Voices* on elevenlabs.io (Voice Library → search "Sigma Centauri" → Add). Until then, Computer uses its backup voice. Sigma sounds best with the **v3** model, which you can choose in the Model list.
+
+Each command has a reply setting:
+- **Random acknowledgement:** uses the role's lines ("Yes, sir.", "On it, sir.").
+- **Custom lines:** your own lines, picked at random. To match what you said, start a line with words and `=>`:
+  ```
+  deploy|lower => Deploying landing gear, sir.
+  retract|raise => Retracting landing gear, sir.
+  Landing gear, sir.
+  ```
+- **Silent.**
+
+**▶ Hear it** plays a reply. **Generate voice lines** makes every line in one go (the full starter set is about 2,000 characters, well inside ElevenLabs' free monthly allowance). Clips are saved in `data\voice_cache` and replayed from there, so replies are instant and offline. Without an API key, replies use Windows' built-in voice.
+
+## Actions
+
+Each command can run a sequence of actions:
+
+- **⌨ Key press:** click the box and press the key or combination. You can set a hold time (use 500 ms or more for Elite's "hold" bindings) and a repeat count.
+- **⏱ Wait:** pauses between steps.
+- **🗣 Spoken reply:** uses Windows' built-in voices.
+- **♪ Sound:** plays a `.wav` file.
+
+**Test in 3 s** runs the actions after a short delay, so you can switch to the game first.
+
+Keys are sent as hardware scan codes, which DirectInput games like Elite pick up. The **Only press keys while this window is active** setting (on by default for "Elite - Dangerous") stops keys from going to the wrong window.
+
+## Privacy
+
+- Every speech engine runs offline on your PC. VoxPilot only goes online for:
+  - the one-time model downloads (Vosk in `setup.bat`, Whisper on first use)
+  - the update check, which is a single request to GitHub
+  - ElevenLabs, if you add a key
+- ElevenLabs only ever receives the *reply text* ("Deploying hardpoints, sir."), once per line, to make a clip. Your microphone audio is never sent. The code that talks to ElevenLabs can't access the microphone (a test enforces this).
+- Your ElevenLabs API key is stored encrypted with Windows DPAPI, so only your Windows account can read it.
+- Microphone audio sits in memory for a fraction of a second while it's being recognised, then it's discarded. Nothing records it, saves it to disk or sends it anywhere.
+- Vosk and Windows Speech run in *grammar mode*: they only know your command phrases, so anything else you say comes out as "unknown" and your conversations are never turned into text. Whisper does transcribe, but only in memory. Its text is immediately matched to a command and discarded, and never shown, logged or saved.
+- The activity log is kept in memory only (the last 300 lines) and disappears when you close the app.
+- Only your profiles, settings and generated reply clips are saved, all in `data\`.
+- `tests\test_logic.py` includes a check that fails if any part of the app ever imports audio-file, logging or networking libraries, or writes files other than profiles and settings.
+
+## Updates
+
+VoxPilot checks [github.com/mbright313/VoxPilot](https://github.com/mbright313/VoxPilot) for a newer version each time it starts. You can turn that off in **Settings**, which also has a **Check for updates** button.
+
+When you update:
+- Your `data` folder (profiles, settings, voice clips), `models` and `.venv` are kept.
+- The current version is backed up to `data\backups\<version>` first.
+- New packages are installed if needed, and VoxPilot restarts.
+
+Choosing "No" in the update prompt skips that version.
+
+## Troubleshooting
+
+- **"Speech model not found":** run `setup.bat`, or put any Vosk model folder in `models\`.
+- **Commands are heard but nothing happens in-game:**
+  - Check the key in Elite's controls.
+  - Make sure the "Only press keys while…" title matches your game window (or clear it).
+  - If the game runs as administrator, VoxPilot must too.
+- **Commands fire by accident:** raise *Strictness*, use Activation word mode, or pick longer phrases.
+- **You have to repeat yourself:** lower *Strictness*, choose your headset in **Microphone & privacy**, or install the large model.
+- **A word isn't recognised:** the editor flags words missing from the model's vocabulary. Rephrase using common words. For example, spell out "e c m" or use "electronic countermeasures".
+- **Seeing errors:** start with `run_with_console.bat` to see them.
+
+## Files
+
+```
+VoxPilot.pyw          app entry point
+voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
+voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
+data\profiles\        your profiles (JSON)
+models\               speech model(s)
+tests\test_logic.py   python tests\test_logic.py
+```
+
+Compared to VoiceAttack, VoxPilot is deliberately simpler: it has no variables, conditions or plugins. In exchange, it's free, offline and quick to set up.

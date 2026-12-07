@@ -1,0 +1,225 @@
+"""Key names, DirectInput scan codes and the Windows SendInput backend.
+
+Games like Elite Dangerous read the keyboard through DirectInput, which ignores
+virtual-key events sent by most automation libraries. We send hardware *scan
+codes* through SendInput instead, which games see as a real key press.
+"""
+from __future__ import annotations
+
+import sys
+import time
+
+IS_WINDOWS = sys.platform == "win32"
+
+# name -> (scan code, extended?)
+SCAN = {
+    "Escape": (0x01, False), "1": (0x02, False), "2": (0x03, False), "3": (0x04, False),
+    "4": (0x05, False), "5": (0x06, False), "6": (0x07, False), "7": (0x08, False),
+    "8": (0x09, False), "9": (0x0A, False), "0": (0x0B, False), "Minus": (0x0C, False),
+    "Equals": (0x0D, False), "Backspace": (0x0E, False), "Tab": (0x0F, False),
+    "Q": (0x10, False), "W": (0x11, False), "E": (0x12, False), "R": (0x13, False),
+    "T": (0x14, False), "Y": (0x15, False), "U": (0x16, False), "I": (0x17, False),
+    "O": (0x18, False), "P": (0x19, False), "LeftBracket": (0x1A, False),
+    "RightBracket": (0x1B, False), "Enter": (0x1C, False), "LeftCtrl": (0x1D, False),
+    "A": (0x1E, False), "S": (0x1F, False), "D": (0x20, False), "F": (0x21, False),
+    "G": (0x22, False), "H": (0x23, False), "J": (0x24, False), "K": (0x25, False),
+    "L": (0x26, False), "Semicolon": (0x27, False), "Apostrophe": (0x28, False),
+    "Grave": (0x29, False), "LeftShift": (0x2A, False), "Backslash": (0x2B, False),
+    "Z": (0x2C, False), "X": (0x2D, False), "C": (0x2E, False), "V": (0x2F, False),
+    "B": (0x30, False), "N": (0x31, False), "M": (0x32, False), "Comma": (0x33, False),
+    "Period": (0x34, False), "Slash": (0x35, False), "RightShift": (0x36, False),
+    "NumpadMultiply": (0x37, False), "LeftAlt": (0x38, False), "Space": (0x39, False),
+    "CapsLock": (0x3A, False), "F1": (0x3B, False), "F2": (0x3C, False),
+    "F3": (0x3D, False), "F4": (0x3E, False), "F5": (0x3F, False), "F6": (0x40, False),
+    "F7": (0x41, False), "F8": (0x42, False), "F9": (0x43, False), "F10": (0x44, False),
+    "NumLock": (0x45, False), "ScrollLock": (0x46, False), "Numpad7": (0x47, False),
+    "Numpad8": (0x48, False), "Numpad9": (0x49, False), "NumpadSubtract": (0x4A, False),
+    "Numpad4": (0x4B, False), "Numpad5": (0x4C, False), "Numpad6": (0x4D, False),
+    "NumpadAdd": (0x4E, False), "Numpad1": (0x4F, False), "Numpad2": (0x50, False),
+    "Numpad3": (0x51, False), "Numpad0": (0x52, False), "NumpadDecimal": (0x53, False),
+    "F11": (0x57, False), "F12": (0x58, False),
+    # extended keys (0xE0 prefix)
+    "NumpadEnter": (0x1C, True), "RightCtrl": (0x1D, True), "NumpadDivide": (0x35, True),
+    "RightAlt": (0x38, True), "Home": (0x47, True), "Up": (0x48, True),
+    "PageUp": (0x49, True), "Left": (0x4B, True), "Right": (0x4D, True),
+    "End": (0x4F, True), "Down": (0x50, True), "PageDown": (0x51, True),
+    "Insert": (0x52, True), "Delete": (0x53, True),
+}
+
+# name -> Windows virtual-key code (used for push-to-talk polling and key capture)
+VK = {
+    **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
+    **{str(d): 0x30 + d for d in range(10)},
+    **{f"F{i}": 0x6F + i for i in range(1, 13)},
+    **{f"Numpad{d}": 0x60 + d for d in range(10)},
+    "NumpadMultiply": 0x6A, "NumpadAdd": 0x6B, "NumpadSubtract": 0x6D,
+    "NumpadDecimal": 0x6E, "NumpadDivide": 0x6F, "NumpadEnter": 0x0D,
+    "LeftShift": 0xA0, "RightShift": 0xA1, "LeftCtrl": 0xA2, "RightCtrl": 0xA3,
+    "LeftAlt": 0xA4, "RightAlt": 0xA5, "Space": 0x20, "Enter": 0x0D,
+    "Backspace": 0x08, "Tab": 0x09, "Escape": 0x1B, "CapsLock": 0x14,
+    "Insert": 0x2D, "Delete": 0x2E, "Home": 0x24, "End": 0x23, "PageUp": 0x21,
+    "PageDown": 0x22, "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28,
+    "Minus": 0xBD, "Equals": 0xBB, "LeftBracket": 0xDB, "RightBracket": 0xDD,
+    "Backslash": 0xDC, "Semicolon": 0xBA, "Apostrophe": 0xDE, "Comma": 0xBC,
+    "Period": 0xBE, "Slash": 0xBF, "Grave": 0xC0, "NumLock": 0x90, "ScrollLock": 0x91,
+    # mouse buttons: push-to-talk only
+    "MouseMiddle": 0x04, "Mouse4": 0x05, "Mouse5": 0x06,
+}
+
+KEY_NAMES = list(SCAN.keys())
+PTT_KEY_NAMES = KEY_NAMES + ["MouseMiddle", "Mouse4", "Mouse5"]
+MODIFIERS = ["LeftShift", "RightShift", "LeftCtrl", "RightCtrl", "LeftAlt", "RightAlt"]
+
+# Friendly labels shown in the UI
+LABELS = {
+    "LeftShift": "L-Shift", "RightShift": "R-Shift", "LeftCtrl": "L-Ctrl",
+    "RightCtrl": "R-Ctrl", "LeftAlt": "L-Alt", "RightAlt": "R-Alt",
+    "Mouse4": "Mouse Back (X1)", "Mouse5": "Mouse Forward (X2)",
+    "MouseMiddle": "Mouse Middle",
+}
+
+
+def label(name: str) -> str:
+    return LABELS.get(name, name)
+
+
+def combo_label(key: str, mods: list[str] | None) -> str:
+    parts = [label(m) for m in (mods or [])] + [label(key)]
+    return " + ".join(parts)
+
+
+# ---- Tk key capture -------------------------------------------------------
+_TK_KEYSYM = {
+    "Shift_L": "LeftShift", "Shift_R": "RightShift", "Control_L": "LeftCtrl",
+    "Control_R": "RightCtrl", "Alt_L": "LeftAlt", "Alt_R": "RightAlt",
+    "Return": "Enter", "KP_Enter": "NumpadEnter", "BackSpace": "Backspace",
+    "Escape": "Escape", "Tab": "Tab", "space": "Space", "Caps_Lock": "CapsLock",
+    "Prior": "PageUp", "Next": "PageDown", "Insert": "Insert", "Delete": "Delete",
+    "Home": "Home", "End": "End", "Up": "Up", "Down": "Down", "Left": "Left",
+    "Right": "Right", "minus": "Minus", "equal": "Equals", "bracketleft": "LeftBracket",
+    "bracketright": "RightBracket", "semicolon": "Semicolon", "apostrophe": "Apostrophe",
+    "comma": "Comma", "period": "Period", "slash": "Slash", "backslash": "Backslash",
+    "grave": "Grave", "KP_Add": "NumpadAdd", "KP_Subtract": "NumpadSubtract",
+    "KP_Multiply": "NumpadMultiply", "KP_Divide": "NumpadDivide",
+    "KP_Decimal": "NumpadDecimal", "KP_Delete": "NumpadDecimal",
+    "KP_Insert": "Numpad0", "KP_End": "Numpad1", "KP_Down": "Numpad2",
+    "KP_Next": "Numpad3", "KP_Left": "Numpad4", "KP_Begin": "Numpad5",
+    "KP_Right": "Numpad6", "KP_Home": "Numpad7", "KP_Up": "Numpad8", "KP_Prior": "Numpad9",
+    "Num_Lock": "NumLock", "Scroll_Lock": "ScrollLock",
+    **{f"KP_{d}": f"Numpad{d}" for d in range(10)},
+    **{f"F{i}": f"F{i}" for i in range(1, 13)},
+}
+_VK_REVERSE = {}
+for _n, _v in VK.items():
+    _VK_REVERSE.setdefault(_v, _n)
+
+
+def from_tk_event(keysym: str, keycode: int) -> str | None:
+    """Translate a Tk key event to one of our key names."""
+    if keysym in _TK_KEYSYM:
+        return _TK_KEYSYM[keysym]
+    if len(keysym) == 1 and keysym.isalnum():
+        return keysym.upper()
+    if IS_WINDOWS:  # on Windows Tk's keycode is the virtual-key code
+        name = _VK_REVERSE.get(keycode)
+        if name and name not in ("Enter",):
+            return name
+    return None
+
+
+# ---- Output backend -------------------------------------------------------
+class KeyboardBackend:
+    """Presses keys. Uses SendInput on Windows; logs only elsewhere."""
+
+    def __init__(self, log=None):
+        self.log = log or (lambda msg: None)
+        self._send = None
+        if IS_WINDOWS:
+            self._send = _make_sendinput()
+
+    def _event(self, name: str, up: bool):
+        if name not in SCAN:
+            raise ValueError(f"Unknown key: {name}")
+        scan, ext = SCAN[name]
+        if self._send:
+            self._send(scan, ext, up)
+        else:
+            self.log(f"[dry-run] {'up  ' if up else 'down'} {name}")
+
+    def down(self, name: str):
+        self._event(name, False)
+
+    def up(self, name: str):
+        self._event(name, True)
+
+    def press(self, key: str, mods: list[str] | None = None, hold_ms: int = 60):
+        mods = mods or []
+        for m in mods:
+            self.down(m)
+            time.sleep(0.02)
+        self.down(key)
+        time.sleep(max(hold_ms, 20) / 1000)
+        self.up(key)
+        for m in reversed(mods):
+            time.sleep(0.02)
+            self.up(m)
+
+
+def _make_sendinput():
+    import ctypes
+    from ctypes import wintypes
+
+    ULONG_PTR = ctypes.c_size_t
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                    ("dwExtraInfo", ULONG_PTR)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG),
+                    ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    SendInput = ctypes.windll.user32.SendInput
+    SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    SendInput.restype = wintypes.UINT
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x1, 0x2, 0x8
+
+    def send(scan: int, ext: bool, up: bool):
+        flags = KEYEVENTF_SCANCODE
+        if ext:
+            flags |= KEYEVENTF_EXTENDEDKEY
+        if up:
+            flags |= KEYEVENTF_KEYUP
+        inp = INPUT(type=1, ki=KEYBDINPUT(0, scan, flags, 0, 0))
+        SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+    return send
+
+
+def is_key_down(name: str) -> bool:
+    """True while the named key / mouse button is physically held (Windows only)."""
+    if not IS_WINDOWS or name not in VK:
+        return False
+    import ctypes
+    return bool(ctypes.windll.user32.GetAsyncKeyState(VK[name]) & 0x8000)
+
+
+def foreground_window_title() -> str:
+    if not IS_WINDOWS:
+        return ""
+    import ctypes
+    user32 = ctypes.windll.user32
+    hwnd = user32.GetForegroundWindow()
+    length = user32.GetWindowTextLengthW(hwnd)
+    buf = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buf, length + 1)
+    return buf.value
