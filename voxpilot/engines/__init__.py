@@ -116,3 +116,12 @@ def _install_whisper(log=None) -> bool:
         return False
     _pip(["--upgrade", "--only-binary=:all:", "onnxruntime"], log, quiet_fail=True)  # optional (unused VAD)
     return True
+
+
+GPU_PACKAGES = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
+
+
+def install_gpu_support(log=None) -> bool:
+    """NVIDIA's CUDA 12 cuBLAS + cuDNN 9 as pip packages, so Whisper can use the GPU
+    without a full CUDA Toolkit install. About 1 GB."""
+    return _pip(["--upgrade", "--only-binary=:all:", *GPU_PACKAGES], log)

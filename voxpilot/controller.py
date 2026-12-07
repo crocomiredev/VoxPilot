@@ -149,6 +149,8 @@ class Controller:
                 self.log(f"Listening on {ev[1]}", "good")
             elif kind == "status":
                 self.log(ev[1])
+            elif kind == "warn":
+                self.log(ev[1], "warn")
             elif kind == "grammar":
                 self.missing_words = ev[2]
                 if ev[2]:

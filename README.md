@@ -69,7 +69,7 @@ Pick one in **Settings → Speech engine**. You can switch at any time, even whi
 |---|---|---|
 | **Vosk** (default) | Any PC, quick responses | Only listens for your command phrases. Needs the ~40 MB model from `setup.bat`. |
 | **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Only listens for your commands. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
-| **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU if you pick it. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
+| **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU after you click **Install GPU support** (about 1 GB); otherwise it runs on the CPU automatically. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
 
 ## Voices & replies
 

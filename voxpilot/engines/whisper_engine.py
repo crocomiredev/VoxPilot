@@ -28,6 +28,34 @@ SIZES = [
 RATE = 16000
 
 
+def gpu_lib_error(e: Exception) -> bool:
+    m = str(e).lower()
+    return any(k in m for k in ("cublas", "cudnn", "cuda", "cudart", "nvrtc"))
+
+
+def add_nvidia_dll_dirs():
+    """GPU support installs NVIDIA's DLLs as pip packages (site-packages/nvidia/*/bin).
+    Windows only finds them if we add those folders to the DLL search path."""
+    import os
+    import site
+    import sys
+    from pathlib import Path
+    if sys.platform != "win32":
+        return
+    bases = list(site.getsitepackages())
+    try:
+        bases.append(site.getusersitepackages())
+    except Exception:
+        pass
+    for base in bases:
+        for b in (Path(base) / "nvidia").glob("*/bin"):
+            try:
+                os.add_dll_directory(str(b))
+            except (OSError, AttributeError):
+                pass
+            os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+
+
 def _import_whisper():
     """Import faster-whisper. If PyAV couldn't be installed (no build for this Python), put a
     stand-in in its place: PyAV is only used to decode audio *files*, and we pass live audio."""
@@ -42,6 +70,7 @@ def _import_whisper():
             raise ImportError("PyAV isn't installed (only needed for audio files)")
         stub.__getattr__ = _missing
         sys.modules["av"] = stub
+    add_nvidia_dll_dirs()
     from faster_whisper import WhisperModel  # type: ignore
     return WhisperModel
 
@@ -57,22 +86,14 @@ class WhisperListener(BaseListener):
             return
         size = self.options.get("whisper_model", "base.en")
         device = self.options.get("whisper_device", "auto")
+        self._WhisperModel, self._size = WhisperModel, size
         self._emit("status", f"Loading Whisper ({size})… the first time this downloads the model.")
         try:
-            compute = "int8" if device in ("cpu", "auto") else "float16"
-            model = WhisperModel(size, device=device, compute_type=compute,
-                                 download_root=str(MODELS_DIR / "whisper"))
+            model, used = self._load(device)
         except Exception as e:
-            if device != "cpu":
-                try:
-                    model = WhisperModel(size, device="cpu", compute_type="int8",
-                                         download_root=str(MODELS_DIR / "whisper"))
-                except Exception as e2:
-                    self._emit("error", f"Could not load Whisper model {size}: {e2}")
-                    return
-            else:
-                self._emit("error", f"Could not load Whisper model {size}: {e}")
-                return
+            self._emit("error", f"Could not load Whisper model {size}: {e}")
+            return
+        self._device_used = used
 
         audio_q: queue.Queue = queue.Queue(maxsize=50)  # ~2.5 s of blocks, never more
 
@@ -91,7 +112,7 @@ class WhisperListener(BaseListener):
         try:
             with sd.InputStream(samplerate=RATE, blocksize=RATE // 20, device=self.device,
                                 dtype="float32", channels=1, callback=callback):
-                self._emit("ready", "Whisper " + size)
+                self._emit("ready", f"Whisper {size} ({'GPU' if self._device_used == 'cuda' else 'CPU'})")
                 while not self._stop.is_set():
                     g = self._take_grammar()
                     if g is not None:
@@ -125,25 +146,74 @@ class WhisperListener(BaseListener):
                         utterance = vad.feed(block)
                     del block
                     if utterance is not None and utterance.size > RATE * 0.25:
-                        self._recognise(model, utterance, grammar, prompt)
+                        model = self._recognise(model, utterance, grammar, prompt)
                     utterance = None  # drop the audio
         except Exception as e:
             self._emit("error", f"Audio error: {e}")
         finally:
             self._emit("stopped")
 
+    def _make(self, device):
+        import numpy as np
+        compute = "float16" if device == "cuda" else "int8"
+        m = self._WhisperModel(self._size, device=device, compute_type=compute,
+                               download_root=str(MODELS_DIR / "whisper"))
+        # warm up: this forces the GPU libraries to load now rather than on your first command
+        segs, _ = m.transcribe(np.zeros(RATE // 2, dtype=np.float32), language="en", beam_size=1,
+                               without_timestamps=True, condition_on_previous_text=False)
+        list(segs)
+        return m
+
+    def _cuda_devices(self) -> int:
+        try:
+            import ctranslate2  # type: ignore
+            return ctranslate2.get_cuda_device_count()
+        except Exception:
+            return 0
+
+    def _load(self, device):
+        if device == "cpu" or (device == "auto" and self._cuda_devices() == 0):
+            return self._make("cpu"), "cpu"
+        try:
+            return self._make("cuda"), "cuda"
+        except Exception as e:
+            if gpu_lib_error(e) or device == "auto":
+                self._gpu_fallback_notice(e)
+            else:
+                self._emit("status", f"GPU didn't work ({e}). Using the CPU instead.")
+            return self._make("cpu"), "cpu"
+
+    def _gpu_fallback_notice(self, e):
+        self._emit("warn", "Your NVIDIA GPU was found, but Windows is missing the CUDA libraries Whisper needs "
+                           f"({str(e).split(':')[0][:80]}). Whisper is running on the CPU instead. For faster "
+                           "recognition, click \"Install GPU support\" under Whisper in Settings.")
+
     def _recognise(self, model, audio, grammar, prompt):
         try:
-            segments, _info = model.transcribe(
-                audio, language="en", beam_size=int(self.options.get("whisper_beam", 3)),
-                without_timestamps=True, condition_on_previous_text=False,
-                initial_prompt=("Voice commands: " + prompt) if prompt else None,
-                vad_filter=False, temperature=0.0)
-            text = " ".join(s.text for s in segments)
+            text = self._transcribe(model, audio, prompt)
         except Exception as e:
-            self._emit("error", f"Whisper failed: {e}")
-            return
+            if gpu_lib_error(e) and getattr(self, "_device_used", "") == "cuda":
+                self._gpu_fallback_notice(e)
+                try:
+                    model = self._make("cpu")
+                    self._device_used = "cpu"
+                    text = self._transcribe(model, audio, prompt)
+                except Exception as e2:
+                    self._emit("error", f"Whisper failed: {e2}")
+                    return model
+            else:
+                self._emit("error", f"Whisper failed: {e}")
+                return model
         phrase, score = snap_to_grammar(text, grammar, float(self.options.get("snap_score", 0.72)))
         text = None  # raw transcript discarded here
         if phrase:
             self._emit("final", phrase, round(score, 3))
+        return model
+
+    def _transcribe(self, model, audio, prompt) -> str:
+        segments, _info = model.transcribe(
+            audio, language="en", beam_size=int(self.options.get("whisper_beam", 3)),
+            without_timestamps=True, condition_on_previous_text=False,
+            initial_prompt=("Voice commands: " + prompt) if prompt else None,
+            vad_filter=False, temperature=0.0)
+        return " ".join(s.text for s in segments)

@@ -798,6 +798,9 @@ class App:
                 self.wdev_box.current({"auto": 0, "cpu": 1, "cuda": 2}.get(s.get("whisper_device", "auto"), 0))
                 self.wdev_box.pack(side="left", padx=6)
                 self.wdev_box.bind("<<ComboboxSelected>>", lambda e: self.on_engine_change())
+                self.gpu_btn = ttk.Button(wrow, text="Install GPU support", style="Small.TButton",
+                                          command=self.install_gpu)
+                self.gpu_btn.pack(side="left", padx=(8, 0))
 
         g = ttk.Frame(left, style="Panel.TFrame")
         g.pack(fill="x", pady=(10, 0))
@@ -905,6 +908,25 @@ class App:
             ok = install_engine(eid, log=self.ctl.log)
             self.ctl.log(f"{info.name} installed." if ok else f"{info.name} didn't install.", "good" if ok else "error")
             self.ctl.ui_events.append(("engines", ok))
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+
+    def install_gpu(self):
+        from .engines import install_gpu_support
+        if not messagebox.askyesno(
+                "GPU support for Whisper",
+                "Download NVIDIA's CUDA libraries (cuBLAS and cuDNN, about 1 GB) so Whisper can run on your "
+                "NVIDIA graphics card?\n\nYou need an NVIDIA GPU with a recent driver. Whisper works on the CPU "
+                "without this, just a little slower.", parent=self.root):
+            return
+        self.gpu_btn.configure(state="disabled", text="Installing…")
+        self.ctl.log("Installing GPU support for Whisper (about 1 GB)…")
+
+        def work():
+            ok = install_gpu_support(log=self.ctl.log)
+            self.ctl.log("GPU support installed. Restart listening to use the GPU." if ok
+                         else "GPU support didn't install.", "good" if ok else "error")
+            self.ctl.ui_events.append(("gpu_done", ok))
         import threading
         threading.Thread(target=work, daemon=True).start()
 
@@ -1715,6 +1737,10 @@ class App:
                 self._voices_loaded(data)
             elif kind == "engines":
                 self.refresh_engines()
+            elif kind == "gpu_done":
+                self.gpu_btn.configure(state="normal", text="Reinstall GPU support" if data else "Install GPU support")
+                if data:
+                    self._restart_if_listening()
             elif kind == "update":
                 self._update_result(data)
             elif kind == "update_progress":

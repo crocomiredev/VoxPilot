@@ -430,6 +430,46 @@ def test_whisper_installer_falls_back_without_pyav():
     assert any("PyAV" in m for m in logs)
 
 
+def test_whisper_falls_back_to_cpu_when_cuda_libs_missing():
+    import queue as q
+    from voxpilot.engines import whisper_engine as we
+
+    class Seg:
+        text = " computer deploy landing gear"
+
+    class FakeModel:
+        made = []
+
+        def __init__(self, size, device, compute_type, download_root):
+            self.device = device
+            FakeModel.made.append(device)
+
+        def transcribe(self, audio, **kw):
+            if self.device == "cuda":
+                raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+            return [Seg()], None
+    ev = q.Queue()
+    L = we.WhisperListener(ev, options={"whisper_model": "base.en"})
+    L._WhisperModel, L._size = FakeModel, "base.en"
+    L._cuda_devices = lambda: 1
+    model, used = L._load("auto")
+    assert used == "cpu" and FakeModel.made == ["cuda", "cpu"]
+    kinds = [e[0] for e in list(ev.queue)]
+    assert "warn" in kinds  # user is told about GPU support
+    # explicit GPU choice also falls back
+    FakeModel.made.clear()
+    assert L._load("cuda")[1] == "cpu"
+    # a CUDA failure mid-session switches to CPU and still recognises the command
+    import numpy as np
+    L._device_used = "cuda"
+    cuda_model = FakeModel("base.en", "cuda", "float16", "")
+    new_model = L._recognise(cuda_model, np.zeros(16000, np.float32), ["computer deploy landing gear", "[unk]"], "")
+    assert new_model.device == "cpu" and L._device_used == "cpu"
+    finals = [e for e in list(ev.queue) if e[0] == "final"]
+    assert finals and finals[-1][1] == "computer deploy landing gear"
+    assert we.gpu_lib_error(RuntimeError("Library cublas64_12.dll is not found"))
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):
