@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- **Crew board:** a separate, animated window showing every activation word and its commands. Open it with the **▣ Crew board** button.
+  - Say an activation word and that crew member's card zooms to fill the board, with their commands sliding in and a countdown bar for the listening window.
+  - The card pulses when they prompt you ("Sir?"). When a command fires, its row flashes and the board zooms back out. It also zooms back out when the window ends.
+  - It stays on top of borderless or windowed games without taking keyboard focus. Right-click it for always-on-top and opacity. It reopens where you left it.
+
 ## 1.2.0
 - **New VoxPilot Smart engine (now the default):** Vosk writes down what you actually said, a strict recogniser checks it against your commands, and a new intent matcher works out which command you meant. "Navigator, open the left panel" opens the left panel instead of whatever phrase was nearest. When it isn't sure, it presses nothing and tells you why.
 - **Intent matcher:** ignores filler words, weights distinctive words (like "left" or "galaxy") over common ones (like "open" or "panel"), tolerates small mis-hearings and allows for a mis-heard activation word. Whisper now uses it too.

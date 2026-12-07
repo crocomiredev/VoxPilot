@@ -73,6 +73,16 @@ Pick one in **Settings → Speech engine**. You can switch at any time, even whi
 | **Windows Speech Recognition** | Zero setup | Built into Windows (it's what VoiceAttack uses). Can also use Windows' offline dictation (on by default) to understand natural phrasing. Uses the Windows default microphone and needs an English speech pack (Windows Settings → Time & language → Speech). |
 | **Whisper** (faster-whisper) | Best accuracy, accents, noisy rooms | Click **Install** next to it (about 150 MB of components). The model downloads the first time you listen: Tiny 75 MB, Base 145 MB (recommended), Small 480 MB. Uses your NVIDIA GPU after you click **Install GPU support** (about 1 GB); otherwise it runs on the CPU automatically. Whisper transcribes freely, so VoxPilot snaps what it hears onto your closest command and discards the raw text. |
 
+## Crew board
+
+Click **▣ Crew board** for a separate window showing each activation word and its commands. Put it on a second monitor, or over the game.
+
+- **Say an activation word:** that crew member's card zooms in. It shows every command they handle, other ways to say each one, and its key, plus a countdown for the listening window.
+- **A command fires:** its row flashes, then the board zooms back out. It also zooms back out when the listening window ends.
+- **The game keeps working:** the board never takes keyboard focus, so key presses still go to the game.
+- **On top of the game:** it can stay above games in *borderless* or *windowed* mode. Exclusive fullscreen hides other windows, so in that case use a second monitor.
+- **Options:** right-click it for always on top and opacity. It remembers its size and position, and reopens if you left it open.
+
 ## Voices & replies
 
 The starter profile's roles:

@@ -592,6 +592,60 @@ def test_profile_v3_upgrade_adds_open_phrases():
     assert not upgrade_profile(p)
 
 
+def test_crew_board_helpers():
+    import importlib
+    import types
+    if "tkinter" not in sys.modules:  # the board module imports tkinter; logic below doesn't need a display
+        fake = types.ModuleType("tkinter")
+        fake.Toplevel = object
+        fake.TclError = Exception
+        fake.font = types.ModuleType("tkinter.font")
+        sys.modules["tkinter"], sys.modules["tkinter.font"] = fake, fake.font
+    cb = importlib.import_module("voxpilot.crewboard")
+    assert cb.mix("#000000", "#ffffff", 0.5) == "#808080" and cb.mix("#123456", "#abcdef", 0) == "#123456"
+    assert cb.ease_out(0) == 0 and cb.ease_out(1) == 1 and 0.5 < cb.ease_out(0.5) < 1
+    assert cb.ease_in_out(0.5) == 0.5
+    assert cb.display_forms(["[open|show|focus|] [the|] [navigation panel|nav panel|left panel]"]) == \
+        ("navigation panel", ["nav panel", "left panel"])
+    assert cb.display_forms(["[deploy|lower] landing gear", "landing gear"])[0] == "landing gear"
+    assert cb.display_forms(["[engage|charge|] frame shift drive", "[punch it|engage]"])[0] == "frame shift drive"
+    rects = cb.grid_layout(4, 760, 500)
+    assert len(rects) == 4 and all(r[2] <= 760 and r[3] <= 500 for r in rects)
+    assert len({(r[0], r[1]) for r in rects}) == 4  # no overlaps
+    assert cb.grid_layout(3, 380, 600)[1][0] == cb.grid_layout(3, 380, 600)[0][0]  # narrow: one column
+    assert cb.fit_columns(12, 300, 44, 700) == 2 and cb.fit_columns(5, 400, 44, 700) == 1
+    p = elite_profile()
+    m = Matcher(commands=p["commands"], activation_words=p["activation_words"])
+    cards = cb.board_data(p, m, {"mode": "activation"})
+    assert [c["title"] for c in cards][:4] == ["Computer", "Navigator", "Tactical", "Fighter"]
+    nav = next(c for c in cards if c["key"] == "navigator")
+    assert any(x["label"] == "navigation panel" and x["key"] == "1" for x in nav["commands"])
+    comp = next(c for c in cards if c["key"] == "computer")
+    assert any(x["key"] == "Down …" for x in comp["commands"])  # multi-step command
+    assert cb.board_data(p, m, {"mode": "always"})[0]["title"] == "Commands"
+
+
+def test_controller_sends_crew_board_events():
+    with tempfile.TemporaryDirectory() as d:
+        from voxpilot.controller import Controller
+        ctl = Controller(Store(Path(d) / "p", Path(d) / "s.json"))
+        ctl.listening = True
+        ctl.poll()
+        ctl.heard("navigator", 0.9, simulated=True)
+        ctl.heard("comms panel", 0.9, simulated=True)
+        ev = [e for e in ctl.poll() if e[0] == "crew"]
+        assert ev[0] == ("crew", ("wake", "navigator"))
+        assert ev[1][1][0] == "command" and ev[1][1][1] == "navigator"
+        ctl.heard("tactical", 0.9)
+        ctl.matcher.awake_until = 0  # let the window run out
+        ctl.poll()
+        ev = [e for e in ctl.poll() if e[0] == "crew"]
+        ctl.matcher.awake_word, ctl.matcher.awake_until, ctl.matcher.explicit = "tactical", 1.0, True
+        ev += [e for e in ctl.poll() if e[0] == "crew"]
+        assert ("crew", ("idle",)) in ev
+        ctl.shutdown()
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

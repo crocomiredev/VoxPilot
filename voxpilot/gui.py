@@ -49,6 +49,7 @@ class App:
         self.nb.add(self.tab_voices, text="  Voices & replies  ")
         self.nb.add(self.tab_setup, text="  Settings  ")
         self.el_voices: list[dict] = []
+        self.board = None
         self._commands_tab()
         self._listen_tab()
         self._voices_tab()
@@ -61,6 +62,8 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.bind_all("<Control-s>", lambda e: self.save_now())
         self._ready = True
+        if self.ctl.settings.get("crew_open"):
+            self.root.after(300, self.toggle_board)
         if self.ctl.settings.get("elevenlabs_key"):
             self.connect_elevenlabs()  # loads your voice list in the background
         if self.ctl.settings.get("check_updates", True):
@@ -88,6 +91,8 @@ class App:
         self._profile_btn = mb
         ttk.Button(h, text="⇩ Import Elite keybinds", style="Ghost.TButton",
                    command=self.import_binds).pack(side="left", padx=(2, 0))
+        self.board_btn = ttk.Button(h, text="▣ Crew board", style="Ghost.TButton", command=self.toggle_board)
+        self.board_btn.pack(side="left", padx=(8, 0))
 
         self.listen_btn = ttk.Button(h, text="▶  Start listening", style="Big.TButton",
                                      command=self.toggle_listening)
@@ -1757,6 +1762,8 @@ class App:
                     self._update_voice_stats()
             elif kind == "voices":
                 self._voices_loaded(data)
+            elif kind == "crew":
+                self._crew_event(data)
             elif kind == "engines":
                 self.refresh_engines()
             elif kind == "gpu_done":
@@ -1779,9 +1786,51 @@ class App:
             self.refresh_tree()
             self._phrase_info()
         self._refresh_status()
+        if self.board is not None:
+            self.board.tick(self.ctl.matcher.seconds_left(), self.ctl.matcher.window_seconds)
         self.root.after(80, self.tick)
 
+    # =====================================================================
+    # Crew board
+    # =====================================================================
+    def toggle_board(self):
+        from .crewboard import CrewBoard
+        if self.board is not None:
+            self.board.close()
+            return
+        self.board = CrewBoard(self.root, self.ctl, on_close=self._board_closed)
+        self.board.set_listening(self.ctl.listening)
+        self.ctl.settings["crew_open"] = True
+        self.ctl.save_settings()
+        self.board_btn.configure(text="▣ Hide crew board")
+
+    def _board_closed(self):
+        self.board = None
+        if getattr(self, "_closing", False):
+            return
+        self.ctl.settings["crew_open"] = False
+        self.ctl.save_settings()
+        self.board_btn.configure(text="▣ Crew board")
+
+    def _crew_event(self, data):
+        if self.board is None:
+            return
+        kind = data[0]
+        if kind == "wake":
+            self.board.on_wake(data[1])
+        elif kind == "prompt":
+            self.board.on_prompt(data[1])
+        elif kind == "command":
+            self.board.on_command(data[1], data[2])
+        elif kind == "idle":
+            self.board.on_idle()
+        elif kind == "listening":
+            self.board.set_listening(data[1])
+
     def on_close(self):
+        self._closing = True
+        if self.board is not None:
+            self.board.close()  # remembers its position; stays "open" for next launch
         self._flush_phrases()
         self.on_target_change()
         self.save_now()

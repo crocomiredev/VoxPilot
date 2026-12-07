@@ -36,6 +36,10 @@ DEFAULT_SETTINGS = {
     "windows_dictation": True,     # Windows engine: also understand natural phrasing
     "check_updates": True,         # check GitHub for a new version on startup
     "skip_version": "",
+    "crew_open": False,            # reopen the crew board on start
+    "crew_topmost": True,
+    "crew_alpha": 0.94,
+    "crew_geom": "",
     "ack_text": "Yes?",
     "ptt_key": "Mouse4",
     "min_confidence": 0.55,

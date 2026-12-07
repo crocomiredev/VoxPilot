@@ -117,6 +117,7 @@ class Controller:
             options=self._engine_options())
         self.listener.start()
         self.listening = True
+        self.ui_events.append(("crew", ("listening", True)))
         self.log(f"Speech engine: {ENGINES[eng].name}", "info")
         self.ui_events.append(("state", None))
         return True
@@ -150,6 +151,7 @@ class Controller:
             self.listener = None
         self.listening = False
         self.matcher.sleep()
+        self.ui_events.append(("crew", ("listening", False)))
         self.ui_events.append(("state", None))
 
     # ---- event pump (call often from the GUI thread) ---------------------
@@ -198,6 +200,7 @@ class Controller:
                 self.ui_events.append(("state", None))
             elif kind == "error":
                 self.log(ev[1], "error")
+                self.ui_events.append(("crew", ("listening", False)))
                 self.listening = False
                 self.listener = None
                 self.ui_events.append(("state", None))
@@ -208,9 +211,11 @@ class Controller:
             if ev:
                 kind, word = ev
                 if kind == "prompt":
+                    self.ui_events.append(("crew", ("prompt", word)))
                     line = self.role_line(word, "prompt")
                     self.log(f'Waiting for a command for "{word}"…' + (f'  🗣 "{line}"' if line else ""), "wake")
                 elif kind == "timeout":
+                    self.ui_events.append(("crew", ("idle",)))
                     line = self.role_line(word, "timeout") if self.settings.get("say_timeout", True) else None
                     self.log(f'Listening window for "{word}" closed.' + (f'  🗣 "{line}"' if line else ""), "dim")
                 self.ui_events.append(("state", None))
@@ -230,6 +235,8 @@ class Controller:
                     self.log(f'"{r.text}" ignored, because "{target}" isn\'t the active window', "warn")
                     return r
             self.executor.run(r.command)
+            board_word = r.wake_word or (role_for(self.profile, r.command, None)[0])
+            self.ui_events.append(("crew", ("command", board_word, r.command["id"])))
             line = None
             if self.settings.get("replies", True):
                 word, role = role_for(self.profile, r.command, r.wake_word)
@@ -239,6 +246,7 @@ class Controller:
             said = f'  🗣 "{line}"' if line else ""
             self.log(f'✓ "{r.text}" → {actions.summarize(r.command["actions"])}{said}{tag}', "good")
         elif r.kind == "wake":
+            self.ui_events.append(("crew", ("wake", r.wake_word)))
             self.log(f'Activation word "{r.wake_word}". Listening for '
                      f'{self.matcher.window_seconds:g}s…{tag}', "wake")
             ack = self.settings.get("ack", "voice")
@@ -247,6 +255,7 @@ class Controller:
             elif ack == "voice":
                 self.role_line(r.wake_word, "wake")
         elif r.kind == "sleep":
+            self.ui_events.append(("crew", ("idle",)))
             self.log("Stopped listening for commands until the next activation word.", "info")
             if self.settings.get("say_timeout", True):
                 self.role_line(r.wake_word, "timeout")
