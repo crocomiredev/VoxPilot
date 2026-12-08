@@ -242,3 +242,60 @@ def foreground_window_title() -> str:
     buf = ctypes.create_unicode_buffer(length + 1)
     user32.GetWindowTextW(hwnd, buf, length + 1)
     return buf.value
+
+
+def set_clipboard(text: str) -> bool:
+    """Put text on the Windows clipboard (used to paste a system name into the galaxy map)."""
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    k.GlobalAlloc.restype = wintypes.HGLOBAL
+    k.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k.GlobalLock.restype = wintypes.LPVOID
+    k.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    data = (text + "\0").encode("utf-16-le")
+    for _ in range(10):          # another app may have the clipboard open for a moment
+        if u.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return False
+    try:
+        u.EmptyClipboard()
+        h = k.GlobalAlloc(0x0002, len(data))   # GMEM_MOVEABLE
+        p = k.GlobalLock(h)
+        ctypes.memmove(p, data, len(data))
+        k.GlobalUnlock(h)
+        return bool(u.SetClipboardData(13, h))  # CF_UNICODETEXT
+    finally:
+        u.CloseClipboard()
+
+
+ELITE_WINDOW_CLASS = "FrontierDevelopmentsAppWinClass"
+
+
+def focus_elite() -> bool:
+    """Bring Elite's window to the front (works when VoxPilot is the active app, e.g. after a click)."""
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    u = ctypes.windll.user32
+    hwnd = u.FindWindowW(ELITE_WINDOW_CLASS, None)
+    if not hwnd:
+        return False
+    u.ShowWindow(hwnd, 9)          # SW_RESTORE if minimised
+    return bool(u.SetForegroundWindow(hwnd))
+
+
+def elite_is_active() -> bool:
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    u = ctypes.windll.user32
+    buf = ctypes.create_unicode_buffer(64)
+    u.GetClassNameW(u.GetForegroundWindow(), buf, 64)
+    return buf.value == ELITE_WINDOW_CLASS

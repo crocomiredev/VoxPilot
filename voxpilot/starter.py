@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 3
+PROFILE_VERSION = 4
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -180,6 +180,112 @@ TEMPLATES = [
 ]
 
 
+# 1.5.0: more (and more natural) ways to say each command. New profiles get them built in;
+# saved Elite profiles get any that are missing added once (your own phrases are never removed).
+EXTRA_PHRASES = {
+    # computer
+    "LandingGearToggle": ["[put|drop|get|bring] [the|] [landing gear|gear] [down|up]", "gear [down|up]",
+                          "[deploy|lower|raise|retract] [the|] gear", "prepare for landing"],
+    "ToggleCargoScoop": ["[open|close|deploy|retract] [the|] [cargo hatch|hatch|cargo scoop]",
+                         "cargo scoop [open|closed|out|in]", "get ready to scoop [cargo|]"],
+    "ShipSpotLightToggle": ["[turn|switch] [the|] lights [on|off]", "[turn|switch] [on|off] [the|] lights",
+                            "[headlights|spotlights|spotlight] [on|off|]"],
+    "NightVisionToggle": ["[turn|switch] [on|off] night vision", "night vision [on|off]", "i can't see"],
+    "ToggleFlightAssist": ["[turn|switch] flight assist [on|off]", "[turn|switch] [on|off] flight assist",
+                           "[disable|enable|kill] flight assist", "f a [off|on]", "manual flight"],
+    "HyperSuperCombination": ["get us out of here", "let's get out of here", "[spool up|charge] [the|] [f s d|frame shift]",
+                              "[engage|charge|start] [the|] f s d", "make the jump"],
+    "Supercruise": ["[go|drop|jump] to supercruise", "take us into supercruise", "supercruise [now|]"],
+    "Hyperspace": ["jump to the next system", "[engage|start] [the|] jump", "hyperspace [now|]"],
+    "UseBoostJuice": ["[hit|punch|use] [the|] boost", "boost [it|now]", "full boost"],
+    "SetSpeedZero": ["stop the ship", "[cut|kill] [the|] [throttle|engines]", "[throttle|speed] to zero", "stop"],
+    "SetSpeed25": ["[throttle|speed] to twenty five [percent|]", "quarter speed", "slow down"],
+    "SetSpeed50": ["[throttle|speed] to [fifty|half] [percent|]", "half speed"],
+    "SetSpeed75": ["[throttle|speed] to seventy five [percent|]", "three quarter [throttle|speed]",
+                   "[blue zone|optimal speed]"],
+    "SetSpeed100": ["[throttle|speed] to [max|maximum|full|one hundred] [percent|]", "full speed [ahead|]",
+                    "[max|top] speed"],
+    "SetSpeedMinus100": ["back [us|it|] up", "[go|reverse] backwards"],
+    "IncreaseEnginesPower": ["[divert|route|transfer|send|more] power to [the|] engines", "engines priority"],
+    "IncreaseWeaponsPower": ["[divert|route|transfer|send|more] power to [the|] [weapons|guns]", "weapons priority"],
+    "IncreaseSystemsPower": ["[divert|route|transfer|send|more] power to [the|] [systems|shields]",
+                             "[reinforce|shore up] [the|] shields", "shields priority"],
+    "ResetPowerDistribution": ["[balance|reset|even out|equalise] [the|] [pips|power distribution|distributor]",
+                               "[balanced|even] power"],
+    "ToggleButtonUpInput": ["go [dark|quiet|silent]", "rig for silent running", "silent running [on|off]",
+                            "[turn|switch] [on|off] silent running"],
+    "PhotoCameraToggle": ["[open|close|enter|exit] camera [mode|]", "photo mode"],
+    "PlayerHUDModeToggle": ["switch to [analysis|combat] mode", "[analysis|combat] [hud|] please"],
+    "ExplorationFSSEnter": ["[open|start|use|enter] [the|] [f s s|scanner]", "scan [the|this] system",
+                            "let's scan [the|this] system"],
+    "RecallDismissShip": ["[call|bring] [the|my] ship [back|in|down]", "[send|dismiss] [the|my] ship away",
+                          "[dismiss|send away] [the|my] ship"],
+    "EjectAllCargo": ["[jettison|dump] [the|our|my] cargo"],
+    "OrbitLinesToggle": ["orbit lines [on|off]"],
+    "HeadLookToggle": ["[enable|disable] head [look|tracking]"],
+    "HMDReset": ["[recenter|re center|reset] [my|the] [vr|headset|view|seat]", "center [my|the] view"],
+    "MicrophoneMute": ["[mute|unmute] [me|my mic|my microphone]"],
+    # navigator
+    "GalaxyMapOpen": ["[bring up|pull up|show me] [the|] [galaxy map|gal map|galaxy]", "[exit|leave] [the|] galaxy map",
+                      "let's [see|look at] the galaxy [map|]"],
+    "SystemMapOpen": ["[bring up|pull up|show me] [the|] [system map|sys map]", "[exit|leave] [the|] system map",
+                      "let's [see|look at] the system map"],
+    "TargetNextRouteSystem": ["[target|select|lock] [the|] next [system|jump|star] [on the route|]",
+                              "where's [the|our] next jump", "next [stop|waypoint]"],
+    "FocusLeftPanel": ["[bring up|pull up|show me] [the|] [left panel|navigation panel|nav panel|target panel]",
+                       "[show me|list] [the|] [destinations|contacts]"],
+    "FocusCommsPanel": ["[bring up|pull up|show me] [the|] [comms|comms panel|messages|inbox]",
+                        "[check|open] [my|the] [messages|inbox]"],
+    "FocusRadarPanel": ["[bring up|pull up|show me] [the|] [role panel|bottom panel|crew panel]"],
+    "FocusRightPanel": ["[bring up|pull up|show me] [the|] [right panel|systems panel|ship panel]",
+                        "[show me|check] [the|] [modules|inventory|ship status]"],
+    "QuickCommsPanel": ["[open|bring up] [the|] chat [box|window]", "[send|write] a message"],
+    "OpenCodexGoToDiscovery": ["[bring up|pull up] [the|] codex"],
+    "FriendsMenu": ["[show|check] [my|the] friends [list|]"],
+    # tactical
+    "DeployHardpointToggle": ["[deploy|extend|retract|stow|put away] [the|our] [weapons|guns|hard points]",
+                              "[weapons|guns] [out|away|up]", "[arm|disarm] [the|] weapons", "battle stations"],
+    "DeployHeatSink": ["[pop|drop|dump|use] [a|the] heat sink", "[we're|i'm|we are] overheating",
+                       "cool [us|it] down"],
+    "FireChaffLauncher": ["[pop|drop|use|launch|throw] [some|the] chaff"],
+    "UseShieldCell": ["[pop|use|fire] [a|the] [shield cell|cell|s c b]", "[recharge|restore] [the|our] shields",
+                      "[our|the] shields are down"],
+    "ChargeECM": ["[pop|use|fire] [the|] e c m", "[jam|shake] [the|those] missiles", "countermeasures"],
+    "SelectTarget": ["[lock on|lock it|target that|lock that]", "[target|lock] [that ship|him|them]"],
+    "SelectHighestThreat": ["[target|lock] [the|] [biggest|highest|main] threat", "who's shooting at [us|me]"],
+    "CycleNextTarget": ["[target|select] [the|] next [one|ship|contact]", "next [one|contact]"],
+    "CyclePreviousTarget": ["[target|select] [the|] [previous|last] [one|ship|contact]"],
+    "CycleFireGroupNext": ["[switch|change|cycle] [to the|] next fire group", "[switch|change|cycle] fire groups"],
+    "CycleFireGroupPrevious": ["[switch|change|go back] [to the|] previous fire group"],
+    "CycleNextSubsystem": ["[target|select] [the|] next subsystem", "next [sub system|module]"],
+    "CyclePreviousSubsystem": ["[target|select] [the|] previous subsystem"],
+    "CycleNextHostileTarget": ["[target|select] [the|] next [hostile|enemy]", "next enemy"],
+    "CyclePreviousHostileTarget": ["[target|select] [the|] previous [hostile|enemy]", "previous enemy"],
+    "TargetWingman0": ["[target|select] [wingmate|wing mate] one", "[target|select] [the|] first wingman"],
+    "TargetWingman1": ["[target|select] [wingmate|wing mate] two", "[target|select] [the|] second wingman"],
+    "TargetWingman2": ["[target|select] [wingmate|wing mate] three", "[target|select] [the|] third wingman"],
+    "WingNavLock": ["[lock on to|follow] [my|the] wingman", "[engage|toggle] [wing|] nav lock"],
+    "SelectTargetsTarget": ["[target|lock] [whoever|what] [they're|he's|she's] [targeting|shooting]"],
+    "TriggerFieldNeutraliser": ["[use|fire|pop] [the|] [neutraliser|neutralizer|shutdown field neutralizer]"],
+    # fighter
+    "OrderAggressiveBehaviour": ["[go|get] [get|] them", "go get [them|em]", "[take them out|have at them|free fire]",
+                                 "[attack|engage] [everything|all hostiles]"],
+    "OrderDefensiveBehaviour": ["[watch|cover|guard] [my|our] [back|six|ship]", "[stay|keep] close",
+                                "[protect|defend] me"],
+    "OrderFocusTarget": ["[go after|take out|hit] [my|that|the] target", "[take|knock] [it|him|that] out",
+                         "[engage|attack] that [ship|one]"],
+    "OrderHoldFire": ["[stop|quit] [firing|shooting]", "weapons tight", "[don't|do not] [shoot|fire]"],
+    "OrderHoldPosition": ["[stay|wait] [there|right there|put]", "[hold|stay at] [your|this] position"],
+    "OrderFollow": ["[follow|stay with|stick with] me", "[form|fall] [up|in] [on me|]"],
+    "OrderRequestDock": ["[return|come back|head back|get back] to [the|] ship", "[r t b|return to base]",
+                         "[come|get] [back|home] [aboard|now]", "[land|dock] now"],
+    "OpenOrders": ["[show|bring up] [the|] [orders|fighter orders]"],
+}
+TEMPLATES = [(t[0], t[1], t[2], list(t[3]) + [p for p in EXTRA_PHRASES.get(t[0], []) if p not in t[3]], *t[4:])
+             for t in TEMPLATES]
+EXTRA_FOUR_PIPS = ["[all|everything|every pip] to engines", "[all|maximum] power to [the|] engines"]
+
+
 # phrase lists as shipped before 1.2.0 (used to upgrade untouched commands)
 OLD_PHRASES_V2 = {
     "FocusLeftPanel": ["[navigation panel|nav panel|left panel|target panel]"],
@@ -221,7 +327,7 @@ def elite_profile() -> dict:
 def four_pips_command() -> dict:
     # a multi-step example: 4 pips to engines (Down resets to 2-2-2, then Up twice -> 1-4-1)
     return {
-        "id": new_id(), "phrases": ["[four|max|maximum] pips to engines", "[full|max] power to engines"],
+        "id": new_id(), "phrases": ["[four|max|maximum] pips to engines", "[full|max] power to engines"] + EXTRA_FOUR_PIPS,
         "category": "Power", "enabled": True, "activation": ["computer"], "no_activation": False,
         "ed_combo": "four_pips_engines",
         "reply": {"mode": "custom", "lines": ["Maximum power to engines.", "Engine capacitors at maximum."]},
@@ -250,6 +356,14 @@ def upgrade_profile(p: dict) -> bool:
     if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
+    if is_elite and v < 4:
+        # 1.5.0: more natural phrases (only adds; your own phrases stay)
+        for c in p["commands"]:
+            extra = EXTRA_PHRASES.get(c.get("ed_bind"), []) + (EXTRA_FOUR_PIPS if c.get("ed_combo") ==
+                                                                "four_pips_engines" else [])
+            for ph in extra:
+                if ph not in c["phrases"]:
+                    c["phrases"].append(ph)
     if is_elite and v < 3:
         # 1.2.0: panels also accept "open/show/focus (the) …"; fighter "come back"
         tpl_by_bind = {t[0]: t for t in TEMPLATES}

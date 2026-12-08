@@ -40,6 +40,11 @@ class Controller:
         self.matcher = Matcher()
         self.missing_words: list[str] = []
         self.ptt_active = False
+        self.last_command = ""           # shown on the hub's listener panel (memory only)
+        self.finder_result = None        # last station search
+        self.finder_busy = False
+        self.journal = None              # journal.JournalWatcher, made on first poll
+        self._journal_next = 0.0
         self._ensure_profile()
 
     # ---- logging (memory only) ------------------------------------------
@@ -139,6 +144,7 @@ class Controller:
             from .starter import TEMPLATES
             opts["disabled"] += [x for t in TEMPLATES if t[0] not in binds for raw in t[3] for x in expand(raw)]
         opts["windows_dictation"] = bool(s.get("windows_dictation", True))
+        opts["finder"] = bool(s.get("finder_voice", True))
         return opts
 
     def intent(self):
@@ -208,6 +214,13 @@ class Controller:
                 self.ui_events.append(("state", None))
             elif kind == "stopped":
                 pass
+            elif kind == "query":
+                self.voice_search(ev[1], ev[2])
+            elif kind == "plot":
+                self.voice_plot(ev[1], ev[2])
+        if time.monotonic() >= self._journal_next:
+            self._journal_next = time.monotonic() + 3.0
+            self.poll_journal()
         if self.listening:
             ev = self.matcher.tick(prompt_after=float(self.settings.get("prompt_after", 3.0) or 0))
             if ev:
@@ -246,6 +259,7 @@ class Controller:
                 if line:
                     self.say_as(word, line)
             said = f'  🗣 "{line}"' if line else ""
+            self.last_command = r.text
             self.log(f'✓ "{r.text}" → {actions.summarize(r.command["actions"])}{said}{tag}', "good")
         elif r.kind == "wake":
             self.ui_events.append(("crew", ("wake", r.wake_word)))
@@ -286,8 +300,9 @@ class Controller:
         role = role or {}
         return [v for v in (role.get("voice_id"), role.get("fallback_voice_id")) if v]
 
-    def say_as(self, word: str | None, line: str, force: bool = False):
-        self.speaker.say(line, self.voice_ids(self.role(word)), force=force)
+    def say_as(self, word: str | None, line: str, force: bool = False, generate: bool | None = None):
+        self.speaker.say(line, self.voice_ids(self.role(word)), force=force, generate=generate,
+                         stale_after=30 if generate else None)
 
     def role_line(self, word: str | None, kind: str) -> str | None:
         line = self.replies.for_role(self.role(word), kind)
@@ -401,6 +416,191 @@ class Controller:
         self.save_profile()
         self.rebuild()
         self.log(f"Your Elite controls changed, so VoxPilot updated its keys: {bi.summary(rep)}.", "good")
+        return True
+
+    # ---- journal: ship changes (HUD themes) and where you are (station finder) ---------
+    def poll_journal(self):
+        try:
+            if self.journal is None:
+                from .journal import JournalWatcher
+                self.journal = JournalWatcher()
+                if self.journal.current:
+                    self.ui_events.append(("ship", self.journal.current))
+                    from .binds_import import elite_running
+                    if not elite_running():
+                        self.apply_ship_hud(self.journal.current, startup=True)
+                return
+            for kind, data in self.journal.poll():
+                if kind == "ship":
+                    self.ui_events.append(("ship", data))
+                    self.apply_ship_hud(data)
+                elif kind == "location":
+                    self.ui_events.append(("location", data))
+        except Exception as e:     # the journal is a nice-to-have; never break listening
+            self.log(f"Couldn't read Elite's journal: {e}", "dim")
+
+    def current_ship(self):
+        return self.journal.current if self.journal else None
+
+    def whereabouts(self):
+        if self.journal is None:
+            self.poll_journal()
+        if self.journal is not None:
+            return self.journal.where
+        from .finder import Whereabouts
+        return Whereabouts()
+
+    def apply_ship_hud(self, ship, startup: bool = False):
+        """Save the HUD theme for this ship (Elite shows it next time it starts)."""
+        from . import hudcolor as hc
+        store = hc.ThemeStore()
+        if not (store.data.get("auto", True) and self.settings.get("hud_auto_apply", True)):
+            return
+        name = store.theme_for(ship)
+        m = store.theme(name) if name else None
+        if not m:
+            return
+        cur = hc.read_matrix()
+        if all(abs(a - b) < 1e-6 for ra, rb in zip(cur, m) for a, b in zip(ra, rb)):
+            return
+        try:
+            hc.write_matrix(m)
+        except Exception as e:
+            self.log(f"Couldn't save the HUD theme for your {ship.type_name}: {e}", "warn")
+            return
+        store.data["applied"] = name
+        store.save()
+        when = "It's ready for when you start Elite." if startup else "You'll see it next time Elite starts."
+        self.log(f'HUD theme "{name}" saved for your {ship.label}. {when}', "good")
+
+    # ---- station finder ------------------------------------------------------------
+    def _finder_word(self, word):
+        """Which crew member answers: the one you called, else the one awake, else the finder role."""
+        if word:
+            return word
+        if self.matcher.awake_word:
+            return self.matcher.awake_word
+        want = self.settings.get("finder_role") or "navigator"
+        return want if self.role(want) else None
+
+    def voice_search(self, word, text):
+        if self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake():
+            self.log("Heard a search, but no activation word. Say e.g. \"navigator, find ...\".", "dim")
+            return
+        word = self._finder_word(word)
+        self.matcher.sleep()
+        self.ui_events.append(("crew", ("idle",)))
+        self.last_command = "find " + text.split(" ", 1)[-1] if text else "find"
+        self.find(text, word=word, spoken=True)
+
+    def find(self, text, word=None, spoken=False, on_done=None):
+        """Run a station search in the background. Results arrive as a ("finder", SearchResult) UI event."""
+        from . import finder
+        q = finder.parse(text)
+        if q.empty():
+            msg = "I didn't catch what to look for. Try a module, ship, commodity or service."
+            self.log(f'Station finder: {msg} (heard "{text}")', "warn")
+            if spoken and self.settings.get("finder_speak", True):
+                self.say_as(word, "Sorry sir, what should I look for?", generate=True)
+            return None
+        where = self.whereabouts()
+        ref = where.system or "Sol"
+        need = finder.pad_for_ship(where.ship_kind)
+        self.log(f"🔎 Searching for {q.describe()} near {ref}"
+                 + (f" (your ship needs a {dict(S='small', M='medium', L='large')[need]} pad)" if need else "")
+                 + "…", "info")
+        if spoken and self.settings.get("finder_speak", True):
+            self.say_as(word, self.replies._choose("finder_search", ["Searching, sir.", "One moment, sir.", "Checking now, sir.",
+                                                      "Looking that up, sir."]), generate=True)
+        self.finder_busy = True
+        self.ui_events.append(("finder_busy", q))
+
+        def work():
+            try:
+                res = finder.search(q, ref_system=ref, ref_coords=where.coords, need_pad=need)
+            except Exception as e:
+                res = finder.SearchResult(q, [], ref, f"Search failed: {e}")
+            res.word = word
+            self.finder_result = res
+            self.finder_busy = False
+            if res.error:
+                self.log(f"Station finder: {res.error}", "warn")
+            elif res.stations:
+                s = res.stations[0]
+                self.log(f"🔎 {len(res.stations)} stations. Nearest: {s.name}, {s.system} ({s.distance:.1f} ly).",
+                         "good")
+            else:
+                self.log(f"🔎 No stations found with {q.describe()}.", "warn")
+            for n in q.notes:
+                self.log(n, "dim")
+            if spoken and self.settings.get("finder_speak", True):
+                self.say_as(word, finder.speak_summary(res), generate=True)
+            self.ui_events.append(("finder", (res, spoken)))
+            if on_done:
+                on_done(res)
+        threading.Thread(target=work, daemon=True, name="finder").start()
+        return q
+
+    def voice_plot(self, word, n):
+        if self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake():
+            return
+        word = self._finder_word(word)
+        self.matcher.sleep()
+        self.ui_events.append(("crew", ("idle",)))
+        res = self.finder_result
+        if not res or not res.stations:
+            self.say_as(word, "There's nothing to plot a course to yet, sir. Ask me to find something first.",
+                        generate=True)
+            self.log("Plot a course: search for a station first.", "warn")
+            return
+        idx = len(res.stations) - 1 if n == -1 else n - 1
+        if not 0 <= idx < len(res.stations):
+            self.say_as(word, f"I only have {len(res.stations)} results, sir.", generate=True)
+            return
+        self.last_command = f"plot a course ({res.stations[idx].system})"
+        self.plot_course(res.stations[idx], word=word)
+
+    def elite_binds(self) -> dict:
+        """{EliteBind: action} from your active Elite controls file, plus the profile's own keys."""
+        out = {}
+        for c in self.profile.get("commands", []):
+            if c.get("ed_bind") and c.get("actions"):
+                a = c["actions"][0]
+                if a.get("type") in ("key", "joy"):
+                    out[c["ed_bind"]] = dict(a, times=1)
+        try:
+            from . import binds_import as bi
+            path = self.settings.get("binds_path") or bi.find_active_binds()[0]
+            if path:
+                for name, b in bi.parse_binds_full(path).usable.items():
+                    out.setdefault(name, b.action())
+        except Exception:
+            pass
+        return out
+
+    def plot_course(self, station, word=None, from_click=False):
+        """Copy the system name and drive Elite's galaxy map to plot a route to it."""
+        from . import finder
+        system = station.system if hasattr(station, "system") else str(station)
+        copied = keys.set_clipboard(system)
+        steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
+        acts, problems = finder.plot_actions(steps, self.elite_binds())
+        for p in problems:
+            self.log(p, "warn")
+        if from_click and keys.IS_WINDOWS:
+            if not keys.focus_elite():
+                self.log(f"Elite isn't running. {system} is copied: paste it into the galaxy map search.", "warn")
+                return False
+        elif keys.IS_WINDOWS and not keys.elite_is_active():
+            self.log(f"Elite isn't the active window, so I didn't press anything. {system} is copied "
+                     "(Ctrl+V in the galaxy map search).", "warn")
+            return False
+        self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
+        line = f"Plotting a course to {system}, sir."
+        if self.settings.get("finder_speak", True):
+            self.say_as(word or self._finder_word(None), line, generate=True)
+        self.log(f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
+                 + ".", "good")
         return True
 
     def shutdown(self):

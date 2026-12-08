@@ -1,0 +1,753 @@
+"""Station finder: "navigator, find the nearest station with size 4 multi-cannons".
+
+Searches Spansh (https://spansh.co.uk, the free galaxy database most Elite tools use),
+sorted by distance from where you are now (read from Elite's journal on this PC).
+
+PRIVACY: no audio ever reaches this module. What leaves your PC is only the search itself:
+the item names/sizes you asked for and your current system name (or its coordinates).
+Nothing is saved.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+
+SPANSH_URL = "https://spansh.co.uk/api/stations/search"
+USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/mbright313/VoxPilot)"
+
+# ---- what you can ask for -----------------------------------------------------
+# name -> (Spansh spellings, spoken synonyms, kind, sizes)
+#   kind: "weapon" (hardpoint), "utility", "core", "optional"
+MODULES = {
+    "Multi-Cannon": (["Multi-Cannon", "Multi-cannon"],
+                     ["multi cannon", "multicannon", "multi cannons", "gatling", "gatling gun", "gatlin", "gattling",
+                      "minigun", "mini gun", "chain gun", "mc"], "weapon", (1, 4)),
+    "Pulse Laser": (["Pulse Laser"], ["pulse laser", "pulse"], "weapon", (1, 4)),
+    "Burst Laser": (["Burst Laser"], ["burst laser", "burst"], "weapon", (1, 4)),
+    "Beam Laser": (["Beam Laser"], ["beam laser", "beam"], "weapon", (1, 4)),
+    "Cannon": (["Cannon"], ["cannon", "cannons"], "weapon", (1, 4)),
+    "Fragment Cannon": (["Fragment Cannon"], ["fragment cannon", "frag cannon", "frag", "shotgun"], "weapon", (1, 3)),
+    "Plasma Accelerator": (["Plasma Accelerator"], ["plasma accelerator", "plasma"], "weapon", (2, 4)),
+    "Rail Gun": (["Rail Gun", "Railgun"], ["rail gun", "railgun", "rails"], "weapon", (1, 2)),
+    "Missile Rack": (["Missile Rack"], ["missile rack", "missiles", "dumbfire"], "weapon", (1, 3)),
+    "Seeker Missile Rack": (["Seeker Missile Rack"], ["seeker missile", "seekers", "seeker"], "weapon", (1, 3)),
+    "Torpedo Pylon": (["Torpedo Pylon"], ["torpedo", "torpedoes", "torpedo pylon"], "weapon", (1, 3)),
+    "Mine Launcher": (["Mine Launcher"], ["mine launcher", "mines"], "weapon", (1, 2)),
+    "Mining Laser": (["Mining Laser"], ["mining laser"], "weapon", (1, 2)),
+    "Abrasion Blaster": (["Abrasion Blaster"], ["abrasion blaster"], "weapon", (1, 1)),
+    "Seismic Charge Launcher": (["Seismic Charge Launcher"], ["seismic charge", "seismic"], "weapon", (2, 2)),
+    "Sub-Surface Displacement Missile": (["Sub-Surface Displacement Missile"], ["displacement missile", "sub surface"],
+                                         "weapon", (1, 2)),
+    "Frame Shift Drive": (["Frame Shift Drive"], ["frame shift drive", "frame shift", "fsd", "jump drive"],
+                          "core", (2, 8)),
+    "Power Plant": (["Power Plant"], ["power plant", "powerplant", "reactor"], "core", (2, 8)),
+    "Thrusters": (["Thrusters"], ["thrusters", "thruster", "engines"], "core", (2, 8)),
+    "Power Distributor": (["Power Distributor"], ["power distributor", "distributor"], "core", (1, 8)),
+    "Life Support": (["Life Support"], ["life support"], "core", (1, 8)),
+    "Sensors": (["Sensors"], ["sensors", "sensor"], "core", (1, 8)),
+    "Fuel Tank": (["Fuel Tank"], ["fuel tank"], "core", (1, 8)),
+    "Fuel Scoop": (["Fuel Scoop"], ["fuel scoop", "scoop"], "optional", (1, 8)),
+    "Shield Generator": (["Shield Generator"], ["shield generator", "shields", "shield"], "optional", (1, 8)),
+    "Bi-Weave Shield Generator": (["Bi-Weave Shield Generator"], ["bi weave", "biweave", "bi weave shield"],
+                                  "optional", (1, 8)),
+    "Prismatic Shield Generator": (["Prismatic Shield Generator"], ["prismatic", "prismatic shield"], "optional",
+                                   (1, 8)),
+    "Shield Cell Bank": (["Shield Cell Bank"], ["shield cell bank", "shield cells", "scb"], "optional", (1, 8)),
+    "Cargo Rack": (["Cargo Rack"], ["cargo rack", "cargo racks"], "optional", (1, 8)),
+    "Hull Reinforcement Package": (["Hull Reinforcement Package"], ["hull reinforcement", "hull reinforcements",
+                                                                    "hrp"], "optional", (1, 5)),
+    "Module Reinforcement Package": (["Module Reinforcement Package"], ["module reinforcement", "mrp"], "optional",
+                                     (1, 5)),
+    "Auto Field-Maintenance Unit": (["Auto Field-Maintenance Unit"], ["auto field maintenance", "afmu",
+                                                                      "field maintenance"], "optional", (1, 8)),
+    "Detailed Surface Scanner": (["Detailed Surface Scanner"], ["detailed surface scanner", "surface scanner",
+                                                                "dss"], "optional", (1, 1)),
+    "Fighter Hangar": (["Fighter Hangar"], ["fighter hangar", "fighter bay"], "optional", (5, 7)),
+    "Planetary Vehicle Hangar": (["Planetary Vehicle Hangar"], ["vehicle hangar", "srv hangar", "srv bay"],
+                                 "optional", (2, 6)),
+    "Standard Docking Computer": (["Standard Docking Computer"], ["docking computer"], "optional", (1, 1)),
+    "Advanced Docking Computer": (["Advanced Docking Computer"], ["advanced docking computer",
+                                                                  "advanced docking"], "optional", (1, 1)),
+    "Supercruise Assist": (["Supercruise Assist"], ["supercruise assist"], "optional", (1, 1)),
+    "Refinery": (["Refinery"], ["refinery"], "optional", (1, 4)),
+    "Collector Limpet Controller": (["Collector Limpet Controller"], ["collector limpet", "collector limpets",
+                                                                      "collector"], "optional", (1, 7)),
+    "Prospector Limpet Controller": (["Prospector Limpet Controller"], ["prospector limpet", "prospector"],
+                                     "optional", (1, 7)),
+    "Repair Limpet Controller": (["Repair Limpet Controller"], ["repair limpet"], "optional", (1, 7)),
+    "Passenger Cabin": (["Economy Class Passenger Cabin", "Business Class Passenger Cabin",
+                         "First Class Passenger Cabin", "Luxury Class Passenger Cabin"],
+                        ["passenger cabin", "passenger cabins", "cabin"], "optional", (2, 6)),
+    "Shield Booster": (["Shield Booster"], ["shield booster", "shield boosters", "booster", "boosters"], "utility",
+                       (0, 0)),
+    "Heat Sink Launcher": (["Heat Sink Launcher"], ["heat sink", "heat sinks", "heatsink"], "utility", (0, 0)),
+    "Chaff Launcher": (["Chaff Launcher"], ["chaff"], "utility", (0, 0)),
+    "Point Defence": (["Point Defence", "Point Defense"], ["point defence", "point defense"], "utility", (0, 0)),
+    "Electronic Countermeasure": (["Electronic Countermeasure"], ["ecm", "electronic countermeasure"], "utility",
+                                  (0, 0)),
+    "Kill Warrant Scanner": (["Kill Warrant Scanner"], ["kill warrant scanner", "warrant scanner", "kws"], "utility",
+                             (0, 0)),
+    "Frame Shift Wake Scanner": (["Frame Shift Wake Scanner"], ["wake scanner"], "utility", (0, 0)),
+    "Manifest Scanner": (["Manifest Scanner"], ["manifest scanner", "cargo scanner"], "utility", (0, 0)),
+    "Pulse Wave Analyser": (["Pulse Wave Analyser"], ["pulse wave", "pulse wave analyser", "pulse wave analyzer"],
+                            "utility", (0, 0)),
+}
+
+SHIPS = {
+    "Sidewinder": ["sidewinder"], "Eagle": ["eagle"], "Hauler": ["hauler"], "Adder": ["adder"],
+    "Viper MkIII": ["viper", "viper mark three", "viper mark 3"], "Viper MkIV": ["viper mark four", "viper mark 4"],
+    "Cobra MkIII": ["cobra", "cobra mark three", "cobra mark 3"], "Cobra MkIV": ["cobra mark four", "cobra mark 4"],
+    "Cobra MkV": ["cobra mark five", "cobra mark 5"], "Diamondback Scout": ["diamondback scout"],
+    "Diamondback Explorer": ["diamondback explorer", "dbx", "diamondback"], "Imperial Courier": ["courier"],
+    "Imperial Eagle": ["imperial eagle"], "Imperial Clipper": ["clipper", "imperial clipper"],
+    "Imperial Cutter": ["cutter", "imperial cutter"], "Federal Dropship": ["dropship", "federal dropship"],
+    "Federal Assault Ship": ["assault ship", "federal assault ship"], "Federal Gunship": ["gunship"],
+    "Federal Corvette": ["corvette", "federal corvette"], "Asp Explorer": ["asp explorer", "asp"],
+    "Asp Scout": ["asp scout"], "Vulture": ["vulture"], "Keelback": ["keelback"], "Type-6 Transporter": ["type 6"],
+    "Type-7 Transporter": ["type 7"], "Type-8 Transporter": ["type 8"], "Type-9 Heavy": ["type 9"],
+    "Type-10 Defender": ["type 10"], "Dolphin": ["dolphin"], "Orca": ["orca"], "Beluga Liner": ["beluga"],
+    "Fer-de-Lance": ["fer de lance", "ferdelance", "fdl"], "Mamba": ["mamba"], "Krait MkII": ["krait",
+                                                                                              "krait mark two"],
+    "Krait Phantom": ["krait phantom", "phantom"], "Python": ["python"], "Python MkII": ["python mark two",
+                                                                                      "python mark 2"],
+    "Anaconda": ["anaconda", "conda"], "Alliance Chieftain": ["chieftain"], "Alliance Crusader": ["crusader"],
+    "Alliance Challenger": ["challenger"], "Mandalay": ["mandalay"], "Corsair": ["corsair"],
+    "Panther Clipper Mk II": ["panther clipper", "panther"], "Caspian Explorer": ["caspian"],
+}
+
+SERVICES = {
+    "Material Trader": ["material trader", "mat trader", "materials trader"],
+    "Technology Broker": ["technology broker", "tech broker"],
+    "Interstellar Factors Contact": ["interstellar factors", "factors"],
+    "Black Market": ["black market"],
+    "Universal Cartographics": ["universal cartographics", "cartographics", "cartography", "sell exploration data"],
+    "Shipyard": ["shipyard"], "Outfitting": ["outfitting"], "Market": ["market"],
+    "Refuel": ["refuel"], "Repair": ["repair", "repairs"], "Restock": ["restock", "rearm", "ammo"],
+    "Fleet Carrier Administration": ["carrier administration"],
+    "Vista Genomics": ["vista genomics", "genomics", "sell exobiology", "exobiology"],
+    "Pioneer Supplies": ["pioneer supplies"], "Bartender": ["bartender"],
+}
+TRADER_KINDS = {"raw": "Raw", "encoded": "Encoded", "manufactured": "Manufactured", "data": "Encoded"}
+BROKER_KINDS = {"guardian": "Guardian", "human": "Human"}
+
+COMMODITIES = [
+    "Tritium", "Gold", "Silver", "Palladium", "Platinum", "Painite", "Osmium", "Low Temperature Diamonds",
+    "Void Opal", "Agronomic Treatment", "Bertrandite", "Indite", "Gallite", "Coltan", "Lithium Hydroxide", "Bauxite",
+    "Water", "Food Cartridges", "Liquid oxygen", "Steel", "Aluminium", "Titanium", "Copper", "Polymers",
+    "Semiconductors", "Superconductors", "Ceramic Composites", "CMM Composite", "Insulating Membrane",
+    "Power Generators", "Water Purifiers", "Fruit and Vegetables", "Grain", "Biowaste", "Hydrogen Fuel", "Mineral Oil",
+    "Tea", "Coffee", "Wine", "Beer", "Liquor", "Tobacco", "Imperial Slaves", "Battle Weapons", "Combat Stabilisers",
+    "Narcotics", "Performance Enhancers", "Progenitor Cells", "Advanced Medicines", "Basic Medicines",
+    "Building Fabricators", "Emergency Power Cells", "Survival Equipment", "Thermal Cooling Units", "Rhodplumsite",
+    "Serendibite", "Monazite", "Musgravite", "Benitoite", "Grandidierite", "Alexandrite", "Bromellite", "Rutile",
+    "Uraninite", "Lepidolite", "Cobalt", "Samarium", "Praseodymium", "Bismuth", "Lanthanum", "Thallium", "Thorium",
+    "Hafnium 178", "Beryllium", "Gallium", "Indium", "Tantalum", "Uranium", "Lithium", "Methane Clathrate",
+    "Methanol Monohydrate Crystals", "Haematite", "Pyrophyllite", "Moissanite", "Taaffeite", "Jadeite", "Cryolite",
+    "Goslarite", "Steel", "Microbial Furnaces", "Robotics", "Auto-Fabricators", "Computer Components",
+    "Medical Diagnostic Equipment", "Land Enrichment Systems", "Heliostatic Furnaces", "Explosives", "Pesticides",
+]
+COMMODITY_SYN = {"ltd": "Low Temperature Diamonds", "ltds": "Low Temperature Diamonds",
+                 "low temp diamonds": "Low Temperature Diamonds", "void opals": "Void Opal", "opals": "Void Opal",
+                 "lox": "Liquid oxygen", "liquid oxygen": "Liquid oxygen", "cmm": "CMM Composite",
+                 "slaves": "Imperial Slaves", "fruit and veg": "Fruit and Vegetables", "hafnium": "Hafnium 178",
+                 "meth": "Methanol Monohydrate Crystals", "ag treatment": "Agronomic Treatment",
+                 "aluminum": "Aluminium", "fuel": "Hydrogen Fuel"}
+
+# ships -> landing pad they need
+LARGE_SHIPS = {"anaconda", "cutter", "federation_corvette", "type9", "type9_military", "belugaliner", "panthermkii",
+               "orca", "type7", "empire_trader", "explorer_nx"}
+SMALL_SHIPS = {"sidewinder", "eagle", "hauler", "adder", "viper", "viper_mkiv", "cobramkiii", "cobramkiv",
+               "cobramkv", "empire_courier", "empire_eagle", "dolphin", "diamondback", "diamondbackxl", "vulture"}
+
+
+def pad_for_ship(kind: str | None) -> str | None:
+    k = (kind or "").lower()
+    if not k:
+        return None
+    return "L" if k in LARGE_SHIPS else "S" if k in SMALL_SHIPS else "M"
+
+
+# ---- parsing what you said ----------------------------------------------------
+NUM_WORDS = {"zero": 0, "one": 1, "two": 2, "to": 2, "too": 2, "three": 3, "four": 4, "for": 4, "five": 5, "six": 6,
+             "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+             "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "thousand": 1000}
+SIZE_WORDS = {"small": 1, "medium": 2, "large": 3, "huge": 4}
+MOUNTS = {"fixed": "Fixed", "gimballed": "Gimballed", "gimbaled": "Gimballed", "gimbal": "Gimballed",
+          "gimbals": "Gimballed", "turret": "Turreted", "turreted": "Turreted", "turrets": "Turreted"}
+TRIGGER = re.compile(
+    r"^(?:please\s+)?(?:can you\s+|could you\s+)?(?:find|search(?:\s+for)?|locate|look\s+for|"
+    r"where\s+can\s+i\s+(?:buy|get|find|sell))\b")
+PLOT = re.compile(r"^(?:plot|set|lay\s+in|make)\s+(?:a\s+|the\s+)?(?:course|route)\b|^take\s+me\s+(?:there|to)\b"
+                  r"|^(?:go|let's\s+go)\s+(?:there|to)\b")
+ORDINALS = {"first": 1, "1st": 1, "one": 1, "top": 1, "nearest": 1, "closest": 1, "second": 2, "2nd": 2, "two": 2,
+            "third": 3, "3rd": 3, "three": 3, "fourth": 4, "4th": 4, "four": 4, "fifth": 5, "5th": 5, "five": 5,
+            "last": -1}
+
+
+def _norm(text: str) -> str:
+    t = (text or "").lower().replace("-", " ").replace(",", " ")
+    t = re.sub(r"[^a-z0-9' ]+", " ", t)
+    return " ".join(t.split())
+
+
+def _words_to_numbers(t: str) -> str:
+    """'four a' -> '4 a', 'fifty light years' -> '50 light years', 'one hundred' -> '100'.
+    'to'/'too'/'for' only count as numbers straight after size/class/slot/rated."""
+    out, acc = [], None
+    for w in t.split():
+        homophone = w in ("to", "too", "for")
+        if w in NUM_WORDS and (not homophone or (acc is None and out and out[-1] in ("size", "class", "slot",
+                                                                                     "rated", "grade"))):
+            v = NUM_WORDS[w]
+            acc = v if acc is None else (acc * v if v in (100, 1000) else acc + v)
+            continue
+        if acc is not None:
+            out.append(str(acc))
+            acc = None
+        out.append(w)
+    if acc is not None:
+        out.append(str(acc))
+    return " ".join(out)
+
+
+@dataclass
+class Query:
+    module: str | None = None          # MODULES key
+    size: int | None = None
+    rating: str | None = None
+    mount: str | None = None
+    ship: str | None = None            # SHIPS key (for sale)
+    services: list = field(default_factory=list)
+    trader: str | None = None          # Raw / Encoded / Manufactured
+    broker: str | None = None          # Guardian / Human
+    commodity: str | None = None
+    selling: bool = False              # you want to sell the commodity (needs demand)
+    max_ly: float | None = None
+    pad: str | None = None             # S/M/L you asked for (else from your ship)
+    carriers: bool = False             # include fleet carriers
+    notes: list = field(default_factory=list)
+
+    def empty(self) -> bool:
+        return not (self.module or self.ship or self.services or self.trader or self.broker or self.commodity)
+
+    def describe(self) -> str:
+        bits = []
+        if self.module:
+            size = f"size {self.size}" if self.size is not None and MODULES[self.module][2] != "utility" else ""
+            rating = self.rating or ""
+            cls = f"{self.size}{rating}" if self.size is not None and rating else (size or (f"{rating}-rated"
+                                                                                           if rating else ""))
+            bits.append(" ".join(x for x in (cls, (self.mount or "").lower(), self.module) if x))
+        if self.ship:
+            bits.append(("an " if self.ship[0] in "AEIOU" else "a ") + f"{self.ship} for sale")
+        if self.trader:
+            bits.append(("an " if self.trader[0] in "AEIOU" else "a ") + f"{self.trader.lower()} material trader")
+        if self.broker:
+            bits.append(f"a {self.broker.lower()} tech broker")
+        for s in self.services:
+            if s not in ("Material Trader", "Technology Broker") or not (self.trader or self.broker):
+                bits.append(s.lower() if s not in ("Interstellar Factors Contact",) else "interstellar factors")
+        if self.commodity:
+            bits.append(("a market buying " if self.selling else "") + self.commodity +
+                        ("" if self.selling else " for sale"))
+        return " and ".join(bits) or "anything"
+
+
+def is_search(rest: str) -> bool:
+    return bool(TRIGGER.match(_norm(rest)))
+
+
+def plot_request(rest: str) -> int | None:
+    """'plot a course to the second one' -> 2; 'plot a course' -> 1; not a plot request -> None."""
+    t = _norm(rest)
+    if not PLOT.match(t):
+        return None
+    for w in t.split():
+        if w in ORDINALS:
+            return ORDINALS[w]
+    m = re.search(r"\b(?:number|result|station)\s+(\d+)\b", _words_to_numbers(t))
+    return int(m.group(1)) if m else 1
+
+
+def _find_phrase(t: str, table: dict) -> tuple[str | None, str]:
+    """Longest synonym found in t. Returns (key, t with it removed)."""
+    best, best_len, best_syn = None, 0, ""
+    for key, syns in table.items():
+        for s in syns:
+            if len(s) > best_len and re.search(rf"\b{re.escape(s)}\b", t):
+                best, best_len, best_syn = key, len(s), s
+    if best:
+        t = re.sub(rf"\b{re.escape(best_syn)}\b", " ", t, count=1)
+    return best, " ".join(t.split())
+
+
+def parse(text: str) -> Query:
+    """Understand a spoken or typed search. Unknown words are ignored."""
+    import difflib
+    q = Query()
+    t = _words_to_numbers(_norm(text))
+    t = TRIGGER.sub("", t).strip()
+    selling = bool(re.search(r"\b(where can i sell|i want to sell|i need to sell|to sell|sell my|buys|buying|"
+                             r"demand for|high demand)\b", _norm(text)))
+    # distance limit
+    m = re.search(r"\bwithin (\d+(?:\.\d+)?) ?(?:light years?|ly|lightyears?)\b", t)
+    if m:
+        q.max_ly = float(m.group(1))
+        t = t.replace(m.group(0), " ")
+    # pads / carriers
+    if re.search(r"\blarge (landing )?pads?\b", t):
+        q.pad = "L"
+        t = re.sub(r"\blarge (landing )?pads?\b", " ", t)
+    elif re.search(r"\bmedium (landing )?pads?\b", t):
+        q.pad = "M"
+        t = re.sub(r"\bmedium (landing )?pads?\b", " ", t)
+    if re.search(r"\b(fleet )?carriers?\b", t) and not re.search(r"\bno (fleet )?carriers?\b|\bnot a carrier", t):
+        q.carriers = True
+    # services (before modules: "shipyard" vs ship names; traders)
+    m = re.search(r"\b(raw|encoded|manufactured|data)\b(?: material)? trader", t)
+    if m:
+        q.trader = TRADER_KINDS[m.group(1)]
+        q.services.append("Material Trader")
+        t = t.replace(m.group(0), " ")
+    m = re.search(r"\b(guardian|human)\b (?:tech(?:nology)?) broker", t)
+    if m:
+        q.broker = BROKER_KINDS[m.group(1)]
+        q.services.append("Technology Broker")
+        t = t.replace(m.group(0), " ")
+    while True:
+        svc, t2 = _find_phrase(t, SERVICES)
+        if not svc:
+            break
+        if svc not in q.services:
+            q.services.append(svc)
+        t = t2
+    # module
+    mod, t = _find_phrase(t, {k: v[1] for k, v in MODULES.items()})
+    if mod:
+        q.module = mod
+    # ship for sale (only when no module: "python" could also be noise)
+    if not mod:
+        ship, t2 = _find_phrase(t, SHIPS)
+        if ship and (re.search(r"\b(buy|sale|sells?|shipyard|selling)\b", _norm(text)) or not q.services):
+            q.ship = ship
+            t = t2
+            if "Shipyard" in q.services:
+                q.services.remove("Shipyard")
+    # commodity
+    if not (q.module or q.ship):
+        found = None
+        for syn, name in COMMODITY_SYN.items():
+            if re.search(rf"\b{re.escape(syn)}\b", t):
+                found = name
+                break
+        if not found:
+            for name in sorted(COMMODITIES, key=len, reverse=True):
+                if re.search(rf"\b{re.escape(name.lower())}s?\b", t):
+                    found = name
+                    break
+        if not found and t and not q.services:  # fuzzy, for mis-heard names
+            words = [w for w in t.split() if len(w) > 3 and w not in ("station", "nearest", "closest", "with",
+                                                                      "that", "sells", "where")]
+            lower = {c.lower(): c for c in COMMODITIES}
+            for w in words:
+                hit = difflib.get_close_matches(w, list(lower), n=1, cutoff=0.85)
+                if hit:
+                    found = lower[hit[0]]
+                    break
+        if found:
+            q.commodity = found
+            q.selling = selling
+    # mount, size, rating
+    for w, mount in MOUNTS.items():
+        if re.search(rf"\b{w}\b", t):
+            q.mount = mount
+            break
+    m = (re.search(r"\b(?:size|class|slot)\s*(\d)\b", t) or re.search(r"\b(\d)\s*(?:slot|size|class)\b", t)
+         or re.search(r"\b(\d)\s*([abcdefgi])\b", t) or re.search(r"\b(\d)([abcdefgi])\b", t)
+         or re.search(r"\b(\d)\b", t))
+    if m:
+        q.size = int(m.group(1))
+    else:
+        for w, v in SIZE_WORDS.items():
+            if re.search(rf"\b{w}\b", t) and not re.search(rf"\b{w} (landing )?pads?\b", t):
+                q.size = v
+                break
+    m = (re.search(r"\b\d\s*([abcde])\b(?!\s*(?:rated))", t) or re.search(r"\b\d([abcde])\b", t)
+         or re.search(r"\b(?:rated|rating|grade)\s+([abcde])\b", t) or re.search(r"\b([abcde])\s+(?:rated|grade)\b", t))
+    if m:
+        q.rating = m.group(1).upper()
+    _check_sizes(q)
+    return q
+
+
+def _check_sizes(q: Query):
+    if not q.module:
+        if q.size is not None and not q.commodity:
+            q.size = None
+        return
+    lo, hi = MODULES[q.module][3]
+    kind = MODULES[q.module][2]
+    if kind == "utility":
+        q.size = None
+        return
+    if q.size is not None and not lo <= q.size <= hi:
+        plural = q.module + ("s" if not q.module.endswith("s") else "")
+        nearest = min(max(q.size, lo), hi)
+        if kind == "weapon":
+            q.notes.append(f"{plural} only come in sizes {lo} to {hi}, so I searched for size {nearest}"
+                           + (", huge." if nearest == 4 else "."))
+        else:
+            q.notes.append(f"{plural} come in sizes {lo} to {hi}, so I searched for size {nearest}.")
+        q.size = nearest
+    if q.mount and kind != "weapon":
+        q.mount = None
+
+
+# ---- searching ------------------------------------------------------------------
+@dataclass
+class Station:
+    name: str
+    system: str
+    distance: float            # light years from you
+    arrival: float | None      # light seconds from the star
+    kind: str
+    pad: str                   # L / M / S / ?
+    updated: str = ""          # when this info was last reported
+    matched: list = field(default_factory=list)   # e.g. ["4A Gimballed Multi-Cannon", ...]
+    price: int | None = None
+    stock: int | None = None
+
+    @property
+    def age(self) -> str:
+        return _age(self.updated)
+
+
+def _age(stamp: str) -> str:
+    if not stamp:
+        return ""
+    try:
+        import datetime as dt
+        t = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00").replace(" ", "T").split("+")[0])
+        d = (dt.datetime.utcnow() - t).total_seconds()
+    except Exception:
+        return ""
+    if d < 3600:
+        return "just now"
+    if d < 86400:
+        return f"{int(d // 3600)} h ago"
+    if d < 86400 * 60:
+        return f"{int(d // 86400)} days ago"
+    return f"{int(d // (86400 * 30))} months ago"
+
+
+def build_request(q: Query, ref_system: str | None = None, ref_coords=None, size: int = 40,
+                  shape: int = 0, need_pad: str | None = None) -> dict:
+    """The Spansh request body. shape picks between the API's two known module/ship filter layouts."""
+    f: dict = {}
+    if q.module:
+        g: dict = {"name": list(MODULES[q.module][0])}
+        if q.size is not None:
+            g["class"] = [str(q.size)]
+        if q.rating:
+            g["rating"] = [q.rating]
+        f["modules"] = [g] if shape == 0 else [{k: {"value": v} for k, v in g.items()}]
+    if q.ship:
+        f["ships"] = {"value": [q.ship]} if shape == 0 else [{"name": [q.ship]}]
+    svcs = [s for s in q.services]
+    if svcs:
+        groups = [{"name": {"value": [s]}} for s in svcs]
+        f["services"] = groups[0] if len(groups) == 1 else groups
+    if q.trader:
+        f["material_trader"] = {"value": [q.trader]}
+    if q.broker:
+        f["technology_broker"] = {"value": [q.broker]}
+    if q.commodity:
+        key = "demand" if q.selling else "supply"
+        f["market"] = [{"name": q.commodity, key: {"value": ["1", "999999999"], "comparison": "<=>"}}]
+    pad = max((p for p in (q.pad, need_pad) if p), key=lambda p: "SML".index(p), default=None)
+    if pad == "L":
+        f["has_large_pad"] = {"value": True}
+    elif pad == "M":
+        f["medium_pads"] = {"value": ["1", "999"], "comparison": "<=>"}
+    if q.max_ly:
+        f["distance"] = {"min": "0", "max": str(q.max_ly)}
+    body = {"filters": f, "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": 0}
+    if ref_coords:
+        x, y, z = ref_coords
+        body["reference_coords"] = {"x": x, "y": y, "z": z}
+    else:
+        body["reference_system"] = ref_system or "Sol"
+    return body
+
+
+def _post(body: dict, timeout: float = 20) -> dict:
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(SPANSH_URL, data=data, method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _station_pad(row: dict) -> str:
+    if row.get("has_large_pad") or (row.get("large_pads") or 0) > 0:
+        return "L"
+    if (row.get("medium_pads") or 0) > 0:
+        return "M"
+    if (row.get("small_pads") or 0) > 0:
+        return "S"
+    return "?"
+
+
+def _fits(pad: str, need: str | None) -> bool:
+    if not need or pad == "?":
+        return True
+    order = {"S": 1, "M": 2, "L": 3}
+    return order.get(pad, 0) >= order[need]
+
+
+def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | None:
+    """Turn one Spansh result into a Station, double-checking it really has what you asked for."""
+    kind = str(row.get("type") or "")
+    if not q.carriers and "carrier" in kind.lower():
+        return None
+    pad = _station_pad(row)
+    if not _fits(pad, need_pad or q.pad):
+        return None
+    st = Station(name=row.get("name", "?"), system=row.get("system_name", "?"),
+                 distance=float(row.get("distance") or 0.0),
+                 arrival=row.get("distance_to_arrival"), kind=kind or "Station", pad=pad,
+                 updated=str(row.get("updated_at") or ""))
+    if q.module:
+        names = {n.lower() for n in MODULES[q.module][0]}
+        mods = row.get("modules")
+        if mods is not None:
+            hits = []
+            for mo in mods:
+                if str(mo.get("name", "")).lower() not in names:
+                    continue
+                if q.size is not None and str(mo.get("class")) != str(q.size):
+                    continue
+                if q.rating and str(mo.get("rating", "")).upper() != q.rating:
+                    continue
+                mode = mo.get("weapon_mode") or mo.get("mount") or ""
+                if q.mount and mode and q.mount.lower()[:5] not in str(mode).lower():
+                    continue
+                label = f"{mo.get('class', '')}{mo.get('rating', '')} " + (f"{mode} " if mode else "") + mo.get("name", "")
+                hits.append(label.strip())
+            if not hits:
+                return None
+            st.matched = sorted(set(hits))
+        st.updated = str(row.get("outfitting_updated_at") or st.updated)
+    if q.ship:
+        ships = row.get("ships")
+        if ships is not None:
+            hit = [s for s in ships if str(s.get("name", "")).lower() == q.ship.lower()]
+            if not hit:
+                return None
+            st.matched = [q.ship]
+            st.price = hit[0].get("price")
+        st.updated = str(row.get("shipyard_updated_at") or st.updated)
+    if q.commodity:
+        market = row.get("market")
+        if market is not None:
+            hit = [c for c in market if str(c.get("commodity", c.get("name", ""))).lower() == q.commodity.lower()]
+            if not hit:
+                return None
+            c = hit[0]
+            if q.selling:
+                if (c.get("demand") or 0) <= 0:
+                    return None
+                st.price, st.stock = c.get("sell_price"), c.get("demand")
+            else:
+                if (c.get("supply") or 0) <= 0:
+                    return None
+                st.price, st.stock = c.get("buy_price"), c.get("supply")
+            st.matched = [q.commodity]
+        st.updated = str(row.get("market_updated_at") or st.updated)
+    if q.services:
+        have = row.get("services")
+        if have is not None:
+            names = {str(s.get("name", s) if isinstance(s, dict) else s).lower() for s in have}
+            for s in q.services:
+                if s.lower() not in names and not any(s.lower() in n for n in names):
+                    return None
+    if q.trader and row.get("material_trader") and str(row["material_trader"]).lower() != q.trader.lower():
+        return None
+    if q.broker and row.get("technology_broker") and str(row["technology_broker"]).lower() != q.broker.lower():
+        return None
+    if q.max_ly is not None and st.distance > q.max_ly + 0.01:
+        return None
+    return st
+
+
+@dataclass
+class SearchResult:
+    query: Query
+    stations: list
+    reference: str
+    error: str = ""
+    count: int = 0
+
+
+def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: str | None = None,
+           post=_post, limit: int = 20) -> SearchResult:
+    """Ask Spansh, then keep only stations that really match. post is swappable for tests."""
+    ref = ref_system or "Sol"
+    if q.empty():
+        return SearchResult(q, [], ref, "I didn't catch what to look for. Try a module, ship, commodity or service.")
+    last_err = ""
+    for shape in (0, 1):
+        body = build_request(q, ref_system, ref_coords, size=max(limit * 2, 30), shape=shape, need_pad=need_pad)
+        try:
+            data = post(body)
+        except urllib.error.HTTPError as e:
+            last_err = f"Spansh said: HTTP {e.code}"
+            if e.code in (400, 422) and (q.module or q.ship):
+                continue         # try the other filter layout
+            break
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last_err = f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+            break
+        except ValueError:
+            last_err = "Spansh sent back something unexpected."
+            break
+        rows = data.get("results") or []
+        if data.get("error"):
+            last_err = str(data["error"])
+            if q.module or q.ship:
+                continue
+            break
+        stations = [s for s in (match_row(q, r, need_pad) for r in rows) if s]
+        if not stations and rows and shape == 0 and (q.module or q.ship):
+            continue   # filter layout probably ignored: results didn't contain the item. Try the other layout.
+        return SearchResult(q, stations[:limit], ref, "", int(data.get("count") or len(rows)))
+    return SearchResult(q, [], ref, last_err or "No stations found.")
+
+
+def speak_summary(res: SearchResult) -> str:
+    """What the crew member says about the results."""
+    notes = " ".join(res.query.notes)
+    if res.error:
+        return (notes + " " if notes else "") + ("I couldn't reach the galaxy database, sir."
+                                                  if "reach" in res.error else res.error)
+    if not res.stations:
+        return (notes + " " if notes else "") + f"No stations with {res.query.describe()} nearby, sir."
+    s = res.stations[0]
+    dist = "right here" if s.distance < 0.05 else f"{s.distance:.1f} light years away" if s.distance < 10 else \
+        f"{s.distance:.0f} light years away"
+    more = f" I found {len(res.stations)} options." if len(res.stations) > 1 else ""
+    say = f"Nearest is {s.name} in {s.system}, {dist}.{more}"
+    return (notes + " " if notes else "") + say
+
+
+# ---- where you are (journal) ------------------------------------------------------
+@dataclass
+class Whereabouts:
+    system: str | None = None
+    coords: tuple | None = None
+    ship_kind: str | None = None
+    docked_at: str | None = None
+
+
+def location_from_events(events, start: Whereabouts | None = None) -> Whereabouts:
+    w = start or Whereabouts()
+    for ev in events:
+        e = ev.get("event")
+        if e in ("Location", "FSDJump", "CarrierJump") and ev.get("StarSystem"):
+            w.system = ev["StarSystem"]
+            pos = ev.get("StarPos")
+            w.coords = tuple(pos) if isinstance(pos, list) and len(pos) == 3 else None
+            w.docked_at = ev.get("StationName") if ev.get("Docked") else None
+        elif e == "Docked":
+            w.docked_at = ev.get("StationName")
+            if ev.get("StarSystem") and ev["StarSystem"] != w.system:
+                w.system, w.coords = ev["StarSystem"], None
+        elif e == "Undocked":
+            w.docked_at = None
+        elif e in ("LoadGame", "Loadout") and ev.get("Ship"):
+            w.ship_kind = str(ev["Ship"]).lower()
+        elif e == "ShipyardSwap" and ev.get("ShipType"):
+            w.ship_kind = str(ev["ShipType"]).lower()
+    return w
+
+
+def whereabouts(d=None) -> Whereabouts:
+    """Your current system and ship, from the newest journals."""
+    from . import journal
+    files = journal.journals(d)
+    w = Whereabouts()
+    for p in files[-6:]:
+        try:
+            evs = journal.parse_lines(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+        except OSError:
+            continue
+        w = location_from_events(evs, w)
+    return w
+
+
+# ---- plotting a course in game ----------------------------------------------------
+DEFAULT_PLOT_STEPS = """\
+# Plot a course in Elite: opens the galaxy map, searches for the system and plots the route.
+# Edit this if your galaxy map needs different steps. One step per line:
+#   bind <EliteBind>      press the key you've bound to that Elite control
+#   hold <EliteBind> <s>  hold it for <s> seconds
+#   key <Key>             press a key (Enter, Space, ...)
+#   paste                 Ctrl+V the system name (VoxPilot copies it first)
+#   wait <seconds>
+bind GalaxyMapOpen
+wait 3
+bind UI_Up
+bind UI_Select
+wait 0.5
+paste
+wait 0.3
+key Enter
+wait 3
+bind UI_Right
+hold UI_Select 1.2
+"""
+
+DEFAULT_KEYS = {"UI_Up": "W", "UI_Down": "S", "UI_Left": "A", "UI_Right": "D", "UI_Select": "Space",
+                "UI_Back": "Backspace", "GalaxyMapOpen": "M"}
+
+
+def plot_actions(steps_text: str, binds: dict) -> tuple[list, list]:
+    """Turn the plot steps into executor actions. binds: {EliteBind: action dict}.
+    Returns (actions, problems)."""
+    out, problems = [], []
+    for raw in (steps_text or "").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        cmd, args = parts[0].lower(), parts[1:]
+        try:
+            if cmd == "wait":
+                out.append({"type": "wait", "ms": int(float(args[0]) * 1000)})
+            elif cmd == "paste":
+                out.append({"type": "key", "key": "V", "mods": ["LeftCtrl"], "hold_ms": 60})
+            elif cmd == "key":
+                out.append({"type": "key", "key": args[0], "mods": [], "hold_ms": 60})
+            elif cmd in ("bind", "hold"):
+                name = args[0]
+                a = binds.get(name)
+                if a is None and name in DEFAULT_KEYS:
+                    a = {"type": "key", "key": DEFAULT_KEYS[name], "mods": [], "hold_ms": 60}
+                    problems.append(f"{name} isn't bound in your Elite controls; using Elite's default "
+                                    f"key {DEFAULT_KEYS[name]}.")
+                if a is None:
+                    problems.append(f"{name} has no key in your Elite controls, so plotting can't press it.")
+                    continue
+                a = dict(a)
+                if cmd == "hold":
+                    a["hold_ms"] = int(float(args[1]) * 1000) if len(args) > 1 else 1000
+                out.append(a)
+            else:
+                problems.append(f'Unknown step "{line}".')
+        except (IndexError, ValueError):
+            problems.append(f'Couldn\'t read step "{line}".')
+    return out, list(dict.fromkeys(problems))

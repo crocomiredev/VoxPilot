@@ -7,6 +7,9 @@ Say a phrase, and VoxPilot presses the keys for you.
 - **Multiple activation words per profile.** For example, "Computer" can handle ship systems, "Navigator" maps and panels, "Tactical" combat, and "Fighter" your ship-launched fighter. Each command can be tied to one or more of these words.
 - **A crew that talks back.** Each activation word has its own ElevenLabs voice and personality: a ship's AI, a navigator, a gruff tactical officer and a fighter pilot. They reply to commands ("Deploying hardpoints, sir!"), prompt you if you pause ("Sir?"), and sign off when they stop listening.
 - **Imports your Elite keybinds.** Point it at your `.binds` file and every command uses *your* keys.
+- **Command hub.** VoxPilot opens on an Elite-style home screen that launches its tools, Elite, your companion apps and websites. Listening keeps running in the background, and a listener panel in the corner shows it's alive.
+- **Station finder.** Say **"Navigator, find the nearest station with a 4A gimballed multi-cannon"** and you get a list of stations near you. **"Plot a course to the first one"** sets the route in the galaxy map.
+- **Ship HUD colour.** 16 premade themes, your own saved themes and a different theme per ship. There's a preview on your own screenshot, and frame rate is unaffected.
 - **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
 - **Updates itself.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles.
 
@@ -16,7 +19,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 2. Unzip VoxPilot anywhere, for example `Documents\VoxPilot`.
 3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB). It then offers to install **vJoy**, a free virtual joystick that lets voice commands press joystick buttons. Say **Y** if you fly with a HOTAS; Windows will ask permission to install the driver.
    - For better accuracy, run `setup.bat --large` instead. This model is about 130 MB and uses more RAM, and VoxPilot will use it automatically.
-4. Double-click **`run.bat`** to start.
+4. Double-click **`run.bat`** to start. The **command hub** opens; the voice-commands window is the **Voice commands** tile. (Run `VoxPilot.pyw --classic` for the old single window.)
 
 ## Five-minute tour
 
@@ -102,6 +105,42 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 - **On top of the game:** it can stay above games in *borderless* or *windowed* mode. Exclusive fullscreen hides other windows, so in that case use a second monitor.
 - **Options:** right-click it for always on top and opacity. It remembers its size and position, and reopens if you left it open.
 
+## Command hub
+
+VoxPilot starts on a home screen styled like Elite's panels.
+
+- **VoxPilot tiles:** Voice commands, Crew board, Station finder, Ship HUD colour and Import Elite controls.
+- **Game & tools:** Elite Dangerous (through Steam, or EDLaunch for Frontier and Epic installs), plus companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
+- **Your apps:** **Add an app** puts any program, file, folder or website on the hub. Right-click one to edit or remove it.
+- **Websites:** Inara, Spansh, EDSM and Coriolis.
+- **Listener panel (bottom-right):** shows whether VoxPilot is listening, which crew member is awake, your mic level and the last command, with a Start/Stop button. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring the hub back.
+- Listening carries on whatever you open. Closing the voice-commands window just hides it, and closing the hub quits VoxPilot.
+
+## Station finder
+
+Ask your crew, or type into the **Station finder** tile:
+
+- "Navigator, **find** the nearest station with **5A frame shift drives**" / "…**huge gimballed multi-cannons**"
+- "Navigator, **where can I buy** a Python" / "…**where can I sell** tritium"
+- "Navigator, **find** a raw material trader / guardian tech broker / interstellar factors"
+- "Navigator, **find** low temperature diamonds **within 50 light years**"
+
+It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", "rated A"), mounts (fixed, gimballed, turreted), everyday names ("gatling guns" → multi-cannons, "FSD", "AFMU") and landing pads. If you ask for a size that doesn't exist (weapons stop at size 4), it searches the nearest size and says so.
+
+- **Near you:** your current system and ship come from Elite's journal. Stations whose pads are too small for your ship are left out, and so are fleet carriers unless you ask for them.
+- **The crew answers:** the navigator reads out the nearest result, and the finder window opens with the full list: distance, arrival distance, pads, what they stock and when the data was last updated.
+- **Plot a course:** say "Navigator, **plot a course to the first one**" (or "the second one"), or double-click a result. VoxPilot copies the system name, opens the galaxy map with *your* keys, pastes it into the search and plots the route. Elite must be the active window. Galaxy-map timing varies between PCs, so if it doesn't land on the right button, adjust **Plot steps…** in the finder window (longer waits usually fix it). **Copy system name** always works: paste it with Ctrl+V in the galaxy map search.
+- **Data:** [Spansh](https://spansh.co.uk), which collects players' game data, so stock can be a few days old. Voice searches work with the Smart, Windows and Whisper engines. Plain Vosk only knows your fixed phrases, so use the finder window with that one.
+
+## Ship HUD colour
+
+The **Ship HUD colour** tile changes your HUD's colours using Elite's own colour setting (`GraphicsConfigurationOverride.xml`).
+
+- **No performance cost:** nothing is injected into the game, no DLLs or shader mods are installed and nothing runs in Elite, so your frame rate is unaffected. (Shader-injection mods like EDHM are what can cost frames.) A test checks that only that settings file is changed, and the previous file is backed up first.
+- **Themes:** 16 premade themes (ice blue, blue with red enemies and green friends, purple, gold, military green, night amber and more), **Pick a colour…**, **Save as theme…** for your own, and **Reset to default** for standard orange.
+- **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours.
+- **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships. Elite only reads the colour when it starts, so the new ship's theme is saved straight away and shows the next time you launch.
+
 ## Voices & replies
 
 The starter profile's roles:
@@ -148,9 +187,12 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
   - the one-time model downloads (Vosk in `setup.bat`, Whisper on first use)
   - the update check, which is a single request to GitHub
   - ElevenLabs, if you add a key
+  - station searches: Spansh receives only what you asked for (e.g. "Multi-Cannon, size 4") and your current system
 - ElevenLabs only ever receives the *reply text* ("Deploying hardpoints, sir."), once per line, to make a clip. Your microphone audio is never sent. The code that talks to ElevenLabs can't access the microphone (a test enforces this).
 - Your ElevenLabs API key is stored encrypted with Windows DPAPI, so only your Windows account can read it.
 - Microphone audio sits in memory for a fraction of a second while it's being recognised, then it's discarded. Nothing records it, saves it to disk or sends it anywhere.
+- When you ask your crew to **find** something, the words after "find" are passed (in memory) to the station finder. Everything else you say is still matched and discarded.
+- VoxPilot *reads* Elite's journal (to know your ship and system) and, if you choose one, a screenshot for the HUD preview. Neither is uploaded or saved.
 - Vosk and Windows Speech run in *grammar mode*: they only know your command phrases, so anything else you say comes out as "unknown" and your conversations are never turned into text. Whisper does transcribe, but only in memory. Its text is immediately matched to a command and discarded, and never shown, logged or saved.
 - The activity log is kept in memory only (the last 300 lines) and disappears when you close the app.
 - Only your profiles, settings and generated reply clips are saved, all in `data\`.
@@ -184,6 +226,7 @@ Choosing "No" in the update prompt skips that version.
 ```
 VoxPilot.pyw          app entry point
 voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
+voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour
 voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
 data\profiles\        your profiles (JSON)
 models\               speech model(s)

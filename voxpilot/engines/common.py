@@ -52,6 +52,22 @@ class BaseListener(threading.Thread):
             return list(self._grammar)
 
 
+def finder_event(intent, text: str, enabled: bool = True):
+    """A station search ("navigator, find the nearest ...") or a course request ("plot a course to the
+    second one"). Returns ("query", word, words-after-the-activation-word), ("plot", word, n) or None.
+    Only these words are passed on (in memory) to the station finder; nothing else of the transcript."""
+    if not enabled or not text or intent is None:
+        return None
+    from ..finder import is_search, plot_request
+    word, rest = intent.split_word(text)
+    if is_search(rest):
+        return ("query", word, rest)
+    n = plot_request(rest)
+    if n is not None:
+        return ("plot", word, n)
+    return None
+
+
 def snap_to_grammar(text: str, grammar: list[str], min_score: float = 0.72) -> tuple[str | None, float]:
     """Map a free-form transcript onto the closest command phrase.
 

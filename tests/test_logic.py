@@ -1,3 +1,4 @@
+import pytest
 """Run with:  python -m pytest tests   (or just: python tests/test_logic.py)"""
 import ast
 import sys
@@ -174,7 +175,10 @@ def test_store_roundtrip():
 def test_privacy_no_audio_or_transcript_writing():
     """No module may record audio, write audio/log files, or use the network, except:
     profiles.py writes config JSON; voicegen.py sends *reply text* to ElevenLabs and caches clips;
-    updater.py downloads new versions from GitHub. Neither may touch the microphone or recognisers."""
+    updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh.
+    None of those may touch the microphone or recognisers. Reading files is allowed only where it's
+    needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
+    Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, binds backups)."""
     banned_imports = {"wave", "soundfile", "scipy", "pydub", "logging", "requests", "urllib", "socket", "http"}
     files = list((ROOT / "voxpilot").glob("*.py")) + list((ROOT / "voxpilot" / "engines").glob("*.py"))
     assert len(files) > 15
@@ -189,17 +193,21 @@ def test_privacy_no_audio_or_transcript_writing():
                     imported.add("." + (node.module or ""))
                 else:
                     imported.add((node.module or "").split(".")[0])
-        net_ok = py.name in ("voicegen.py", "updater.py")
+        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
             assert not {"sounddevice", "vosk", "faster_whisper", ".engine", ".engines", ".controller"} & imported, (py.name, imported)
-        if py.name not in ("profiles.py", "voicegen.py", "updater.py"):
+        if py.name not in ("profiles.py", "voicegen.py", "updater.py", "hudcolor.py", "binds_import.py",
+                           "journal.py"):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     f = node.func
                     if isinstance(f, ast.Name) and f.id == "open":
                         raise AssertionError(f"{py.name} opens a file")
+                    if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and \
+                            f.value.id in ("webbrowser", "Image"):
+                        continue   # opening a web page / reading an image you picked
                     if isinstance(f, ast.Attribute) and f.attr in ("write_text", "write_bytes", "open"):
                         raise AssertionError(f"{py.name} writes a file ({f.attr})")
     # engines keep audio queues bounded and never log
@@ -584,10 +592,13 @@ def test_profile_v3_upgrade_adds_open_phrases():
     right = next(c for c in p["commands"] if c["ed_bind"] == "FocusRightPanel")
     right["phrases"] = ["my custom right panel phrase"]           # user-edited: keep it, add the new forms
     right_reply = dict(right["reply"])
-    assert upgrade_profile(p) and p["version"] == 3
+    from voxpilot.starter import PROFILE_VERSION
+    assert upgrade_profile(p) and p["version"] == PROFILE_VERSION
     left = next(c for c in p["commands"] if c["ed_bind"] == "FocusLeftPanel")
     assert "navigator open left panel" in Matcher(commands=[left], activation_words=["navigator"]).grammar()
-    assert right["phrases"][0] == "my custom right panel phrase" and len(right["phrases"]) == 2
+    assert right["phrases"][0] == "my custom right panel phrase"
+    assert "[open|show|focus|] [the|] [systems panel|right panel|ship panel]" in right["phrases"]
+    assert len(right["phrases"]) == len(set(right["phrases"]))
     assert right["reply"] == right_reply                          # v1->v2 steps don't re-run
     assert not upgrade_profile(p)
 
@@ -753,3 +764,171 @@ if __name__ == "__main__":
                 fails += 1
                 print("FAIL", name, repr(e))
     sys.exit(1 if fails else 0)
+
+
+# ---------------------------------------------------------------- 1.5.0: station finder, hub, HUD
+def test_finder_parses_spoken_searches():
+    from voxpilot import finder as f
+    q = f.parse("find the nearest station with five slot gatling guns")
+    assert q.module == "Multi-Cannon" and q.size == 4 and q.notes          # weapons stop at size 4 (huge)
+    q = f.parse("find me a four a gimballed multi cannon within fifty light years")
+    assert (q.module, q.size, q.rating, q.mount, q.max_ly) == ("Multi-Cannon", 4, "A", "Gimballed", 50.0)
+    q = f.parse("search for a 5a frame shift drive")
+    assert (q.module, q.size, q.rating) == ("Frame Shift Drive", 5, "A")
+    q = f.parse("where can i buy a python")
+    assert q.ship == "Python" and not q.module
+    q = f.parse("where can i sell tritium")
+    assert q.commodity == "Tritium" and q.selling
+    q = f.parse("find a station with a large pad that sells gold")
+    assert q.commodity == "Gold" and not q.selling and q.pad == "L"
+    q = f.parse("find a raw material trader")
+    assert q.trader == "Raw" and "Material Trader" in q.services
+    q = f.parse("find shield boosters size 3")
+    assert q.module == "Shield Booster" and q.size is None                 # utilities have no size
+    assert f.parse("find something nice").empty()
+    assert f.plot_request("plot a course to the second one") == 2
+    assert f.plot_request("take me there") == 1 and f.plot_request("open galaxy map") is None
+    assert f.is_search("find gold") and not f.is_search("open the galaxy map")
+
+
+def test_finder_request_and_verification():
+    from voxpilot import finder as f
+    q = f.parse("find a 4a gimballed multi cannon")
+    body = f.build_request(q, ref_coords=(1, 2, 3), need_pad="L")
+    assert body["filters"]["modules"][0]["class"] == ["4"] and body["filters"]["modules"][0]["rating"] == ["A"]
+    assert body["filters"]["has_large_pad"] == {"value": True}
+    assert body["reference_coords"] == {"x": 1, "y": 2, "z": 3} and "reference_system" not in body
+    assert body["sort"] == [{"distance": {"direction": "asc"}}]
+    mc = lambda c, r, m: {"name": "Multi-Cannon", "class": c, "rating": r, "weapon_mode": m}
+    good = {"name": "A", "system_name": "S", "distance": 5, "type": "Coriolis Starport", "has_large_pad": True,
+            "modules": [mc("4", "A", "Gimballed")]}
+    assert f.match_row(q, good).matched == ["4A Gimballed Multi-Cannon"]
+    assert f.match_row(q, dict(good, modules=[mc("4", "A", "Fixed")])) is None        # wrong mount
+    assert f.match_row(q, dict(good, modules=[mc("3", "A", "Gimballed")])) is None    # wrong size
+    assert f.match_row(q, dict(good, type="Drake-Class Carrier")) is None             # carriers off by default
+    assert f.match_row(q, dict(good, has_large_pad=False, medium_pads=2), need_pad="L") is None
+
+
+def test_finder_search_retries_other_filter_layout():
+    import urllib.error
+    from voxpilot import finder as f
+    calls = []
+
+    def post(body):
+        calls.append(body)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError("u", 400, "bad", {}, None)
+        return {"count": 1, "results": [{"name": "Jameson Memorial", "system_name": "Shinrarta Dezhra",
+                                          "distance": 3.2, "type": "Orbis Starport", "has_large_pad": True,
+                                          "ships": [{"name": "Python", "price": 56000000}]}]}
+    res = f.search(f.parse("where can i buy a python"), ref_system="Sol", post=post)
+    assert len(calls) == 2 and res.stations[0].price == 56000000 and not res.error
+    assert "Jameson Memorial" in f.speak_summary(res)
+    bad = f.search(f.parse("find gold"), post=lambda b: (_ for _ in ()).throw(urllib.error.URLError("offline")))
+    assert "internet" in bad.error
+
+
+def test_finder_location_and_plot_steps():
+    from voxpilot import finder as f
+    w = f.location_from_events([
+        {"event": "LoadGame", "Ship": "Anaconda"},
+        {"event": "Location", "StarSystem": "Sol", "StarPos": [0, 0, 0], "Docked": True, "StationName": "Galileo"},
+        {"event": "Undocked"}, {"event": "FSDJump", "StarSystem": "Wolf 359", "StarPos": [3.9, 6.5, -1.7]}])
+    assert (w.system, w.coords, w.ship_kind, w.docked_at) == ("Wolf 359", (3.9, 6.5, -1.7), "anaconda", None)
+    assert f.pad_for_ship("anaconda") == "L" and f.pad_for_ship("python") == "M" and f.pad_for_ship("eagle") == "S"
+    acts, problems = f.plot_actions(f.DEFAULT_PLOT_STEPS, {"GalaxyMapOpen": {"type": "key", "key": "M", "mods": []},
+                                                          "UI_Select": {"type": "joy", "button": 7, "mods": []}})
+    kinds = [a["type"] for a in acts]
+    assert kinds[0] == "key" and "wait" in kinds and {"type": "key", "key": "V", "mods": ["LeftCtrl"],
+                                                       "hold_ms": 60} in acts
+    assert acts[-1] == {"type": "joy", "button": 7, "mods": [], "hold_ms": 1200}   # hold UI_Select on vJoy
+    assert any("UI_Up" in p for p in problems)                                    # fell back to a default key
+
+
+def test_engines_route_searches_but_not_commands():
+    from voxpilot.engines.common import finder_event
+    from voxpilot.engines.windows_engine import decide_windows
+    from voxpilot.intent import IntentMatcher
+    im = IntentMatcher.from_grammar(["navigator open galaxy map", "navigator galaxy map", "[unk]"], ["navigator"],
+                                    {}, [])
+    assert finder_event(im, "navigator find the nearest material trader")[0:2] == ("query", "navigator")
+    assert finder_event(im, "navigator plot a course to the third one") == ("plot", "navigator", 3)
+    assert finder_event(im, "navigator open galaxy map") is None
+    assert finder_event(im, "navigator find gold", enabled=False) is None
+    assert decide_windows(im, "dict", "navigator find gold", 0.9)[0][0] == "query"
+    assert decide_windows(im, "dict", "navigator open galaxy map", 0.9)[0][0] == "final"
+
+
+def test_hud_colour_only_touches_elites_settings_file(tmp_path):
+    """Performance & safety: the HUD feature edits one settings XML, never the game install or its DLLs."""
+    from voxpilot import hudcolor as hc
+    p = tmp_path / "Options" / "Graphics" / "GraphicsConfigurationOverride.xml"
+    p.parent.mkdir(parents=True)
+    p.write_text("<GraphicsConfig><Other>keep</Other></GraphicsConfig>")
+    hc.write_matrix(hc.PRESETS["Ice blue"], path=p, backup_dir=tmp_path / "bk")
+    assert hc.read_matrix(p) == hc.PRESETS["Ice blue"] and "<Other>keep</Other>" in p.read_text()
+    written = {q for q in tmp_path.rglob("*") if q.is_file()}
+    assert written <= {p} | set((tmp_path / "bk").rglob("*"))
+    assert "Options" in str(hc.override_path()) and "Graphics" in str(hc.override_path())
+    src = (ROOT / "voxpilot" / "hudcolor.py").read_text() + (ROOT / "voxpilot" / "hudeditor.py").read_text()
+    for bad in ("d3d11", "dxgi", "3dmigoto", ".dll", "Products", "steamapps"):
+        assert bad.lower() not in src.lower().replace("no dlls", "").replace("dlls into", ""), bad
+
+
+def test_hud_screenshot_recolour_matches_direct_colours():
+    np = pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+    from voxpilot import hudcolor as hc
+    cols = [hc.SAMPLES[k] for k in ("hud", "shield", "hostile", "friendly")]
+    def img(m):
+        a = np.zeros((8, 40, 3), dtype=np.uint8)
+        for i, c in enumerate(cols):
+            a[:, i * 10:(i + 1) * 10] = (np.array(hc.transform(c, m)) * 255).astype(np.uint8)
+        return Image.fromarray(a)
+    shot, want = img(hc.IDENTITY), img(hc.PRESETS["Ice blue"])
+    got = hc.recolour_image(shot, hc.PRESETS["Ice blue"], hc.IDENTITY)
+    assert np.abs(np.asarray(got, float) - np.asarray(want, float)).max() < 4
+
+
+def test_hub_layout_keeps_tiles_clear_of_listener():
+    pytest.importorskip("tkinter.filedialog")
+    from voxpilot.hub import hub_layout, _short
+    for w, h, secs in ((1080, 660, [5, 2, 1, 4]), (880, 600, [5, 5, 4, 4]), (1600, 900, [5, 1, 1, 4])):
+        rects, heads, lst = hub_layout(w, h, secs)
+        assert len(rects) == sum(secs) and len(heads) == len(secs)
+        for r in rects:
+            assert r[2] <= w and r[3] <= lst[1] - 10, (w, h, r, lst)
+    assert _short("https://inara.cz/elite/") == "inara.cz" and _short(r"C:\Games\EDMC.exe").endswith("EDMC.exe")
+
+
+def test_starter_phrases_never_collide():
+    """Every phrase variant of the Elite profile, said with its crew member's word, reaches its own command."""
+    from voxpilot.intent import IntentMatcher
+    from voxpilot.matcher import Matcher, expand
+    from voxpilot.starter import TEMPLATES, four_pips_command, make_command
+    cmds = [make_command(t, key=t[4] or "K") for t in TEMPLATES] + [four_pips_command()]
+    words = ["computer", "navigator", "tactical", "fighter"]
+    m = Matcher(commands=cmds, activation_words=words, mode="activation")
+    groups = {ph: c["id"] for ph, c in m.phrase_map.items()}
+    im = IntentMatcher.from_grammar(m.grammar(), words, groups, [])
+    n, bad = 0, []
+    for c in cmds:
+        for raw in c["phrases"]:
+            for ph in expand(raw):
+                n += 1
+                r = im.match(f"{c['activation'][0]} {ph}")
+                if not r.phrase or groups.get(im.split_word(r.phrase)[1]) != c["id"]:
+                    bad.append(ph)
+    assert n > 1200 and not bad, bad[:10]
+
+
+def test_profile_upgrade_adds_natural_phrases_and_keeps_yours():
+    from voxpilot.starter import EXTRA_PHRASES, PROFILE_VERSION, elite_profile, upgrade_profile
+    p = elite_profile()
+    gear = next(c for c in p["commands"] if c.get("ed_bind") == "LandingGearToggle")
+    gear["phrases"] = ["[deploy|lower|retract|raise|toggle] landing gear", "wheels please"]   # as saved in 1.4
+    p["version"] = 3
+    assert upgrade_profile(p) and p["version"] == PROFILE_VERSION
+    assert "wheels please" in gear["phrases"]
+    assert all(x in gear["phrases"] for x in EXTRA_PHRASES["LandingGearToggle"])
+    assert len(gear["phrases"]) == len(set(gear["phrases"]))

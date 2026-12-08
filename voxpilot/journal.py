@@ -1,0 +1,203 @@
+"""Detect which ship you're flying from Elite's journal (read-only, on this PC).
+
+Elite writes a journal to
+    %USERPROFILE%\\Saved Games\\Frontier Developments\\Elite Dangerous\\Journal.*.log
+with one JSON event per line. The ship is in these events:
+    LoadGame      {"Ship": "krait_mkii", "ShipID": 12, "ShipName": "Wanderer", "ShipIdent": "WN-01"}
+    Loadout       {"Ship": "krait_mkii", "ShipID": 12, "ShipName": "Wanderer", "ShipIdent": "WN-01", ...}
+    ShipyardSwap  {"ShipType": "python", "ShipID": 7, ...}
+    Shutdown      {}  (the game closed)
+VoxPilot only reads these files, and nothing leaves your PC.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+SHIP_NAMES = {
+    "sidewinder": "Sidewinder", "eagle": "Eagle", "hauler": "Hauler", "adder": "Adder",
+    "viper": "Viper Mk III", "viper_mkiv": "Viper Mk IV", "cobramkiii": "Cobra Mk III", "cobramkiv": "Cobra Mk IV",
+    "cobramkv": "Cobra Mk V", "type6": "Type-6", "type7": "Type-7", "type8": "Type-8", "type9": "Type-9",
+    "type9_military": "Type-10", "dolphin": "Dolphin", "asp": "Asp Explorer", "asp_scout": "Asp Scout",
+    "vulture": "Vulture", "empire_courier": "Imperial Courier", "empire_eagle": "Imperial Eagle",
+    "empire_trader": "Imperial Clipper", "federation_dropship": "Federal Dropship",
+    "federation_dropship_mkii": "Federal Assault Ship", "federation_gunship": "Federal Gunship",
+    "federation_corvette": "Federal Corvette", "diamondback": "Diamondback Scout",
+    "diamondbackxl": "Diamondback Explorer", "keelback": "Keelback", "independant_trader": "Keelback",
+    "krait_mkii": "Krait Mk II", "krait_light": "Krait Phantom", "mamba": "Mamba", "ferdelance": "Fer-de-Lance",
+    "python": "Python", "python_nx": "Python Mk II", "anaconda": "Anaconda", "orca": "Orca",
+    "belugaliner": "Beluga Liner", "cutter": "Imperial Cutter", "typex": "Alliance Chieftain",
+    "typex_2": "Alliance Crusader", "typex_3": "Alliance Challenger", "mandalay": "Mandalay",
+    "corsair": "Corsair", "panthermkii": "Panther Clipper Mk II", "explorer_nx": "Caspian Explorer",
+}
+
+
+@dataclass
+class Ship:
+    ship_id: int | None
+    kind: str          # internal type, e.g. "krait_mkii"
+    name: str = ""     # your name for it
+    ident: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"id:{self.ship_id}" if self.ship_id is not None else f"type:{self.kind}"
+
+    @property
+    def type_name(self) -> str:
+        return SHIP_NAMES.get(self.kind.lower(), self.kind.replace("_", " ").title())
+
+    @property
+    def label(self) -> str:
+        bits = [self.type_name]
+        if self.name:
+            bits.append(f'"{self.name}"')
+        if self.ident:
+            bits.append(f"[{self.ident}]")
+        return " ".join(bits)
+
+
+def journal_dir() -> Path:
+    return Path(os.path.expanduser("~")) / "Saved Games" / "Frontier Developments" / "Elite Dangerous"
+
+
+def journals(d: Path | None = None) -> list[Path]:
+    d = d or journal_dir()
+    if not d.is_dir():
+        return []
+    return sorted(d.glob("Journal.*.log"), key=lambda p: p.stat().st_mtime)
+
+
+def ship_from_event(ev: dict) -> Ship | None:
+    e = ev.get("event")
+    if e in ("LoadGame", "Loadout") and ev.get("Ship"):
+        return Ship(ev.get("ShipID"), str(ev["Ship"]).lower(), ev.get("ShipName", "") or "", ev.get("ShipIdent", "") or "")
+    if e == "ShipyardSwap" and ev.get("ShipType"):
+        return Ship(ev.get("ShipID"), str(ev["ShipType"]).lower())
+    if e == "ShipyardNew" and ev.get("ShipType"):
+        return Ship(ev.get("NewShipID"), str(ev["ShipType"]).lower())
+    return None
+
+
+def parse_lines(lines) -> list[dict]:
+    out = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def known_ships(d: Path | None = None, max_files: int = 60) -> dict[str, Ship]:
+    """Every ship seen in your recent journals (newest details win)."""
+    ships: dict[str, Ship] = {}
+    for p in journals(d)[-max_files:]:
+        try:
+            events = parse_lines(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+        except OSError:
+            continue
+        for ev in events:
+            s = ship_from_event(ev)
+            if s and s.ship_id is not None:
+                old = ships.get(s.key)
+                if old and not s.name:
+                    s.name, s.ident = old.name, old.ident
+                ships[s.key] = s
+    return ships
+
+
+class JournalWatcher:
+    """Call poll() every few seconds; it returns ("ship", Ship) / ("shutdown", None) events."""
+
+    def __init__(self, d: Path | None = None):
+        self.dir = d or journal_dir()
+        self.path: Path | None = None
+        self.pos = 0
+        self.current: Ship | None = None
+        from .finder import Whereabouts
+        self.where = Whereabouts()
+        self._prime()
+
+    def _prime(self):
+        files = journals(self.dir)
+        if not files:
+            return
+        self.path = files[-1]
+        try:
+            text = self.path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return
+        self.pos = len(text.encode("utf-8"))
+        from .finder import location_from_events
+        for p in files[-6:-1]:      # older sessions first, so the newest wins
+            try:
+                self.where = location_from_events(parse_lines(p.read_text(encoding="utf-8",
+                                                                         errors="ignore").splitlines()), self.where)
+            except OSError:
+                pass
+        self.where = location_from_events(parse_lines(text.splitlines()), self.where)
+        for ev in parse_lines(text.splitlines()):
+            s = ship_from_event(ev)
+            if s:
+                self.current = self._merge(s)
+        if self.current is None:  # newest journal has no ship yet: look at older ones
+            for p in reversed(files[:-1][-5:]):
+                try:
+                    evs = parse_lines(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+                except OSError:
+                    continue
+                ships = [s for s in map(ship_from_event, evs) if s]
+                if ships:
+                    self.current = ships[-1]
+                    break
+
+    def _merge(self, s: Ship) -> Ship:
+        if self.current and s.ship_id == self.current.ship_id and not s.name:
+            s.name, s.ident = self.current.name, self.current.ident
+        return s
+
+    def poll(self) -> list[tuple]:
+        events = []
+        files = journals(self.dir)
+        if not files:
+            return events
+        newest = files[-1]
+        if newest != self.path:
+            self.path, self.pos = newest, 0   # Elite started a new journal
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                chunk = f.read()
+        except OSError:
+            return events
+        if not chunk:
+            return events
+        cut = chunk.rfind(b"\n")
+        if cut < 0:
+            return events  # wait for a whole line
+        self.pos += cut + 1
+        from .finder import location_from_events
+        before = self.where.system
+        for ev in parse_lines(chunk[:cut + 1].decode("utf-8", errors="ignore").splitlines()):
+            self.where = location_from_events([ev], self.where)
+            if self.where.system != before:
+                before = self.where.system
+                events.append(("location", self.where.system))
+            if ev.get("event") == "Shutdown":
+                events.append(("shutdown", None))
+                continue
+            s = ship_from_event(ev)
+            if not s:
+                continue
+            s = self._merge(s)
+            changed = self.current is None or s.key != self.current.key
+            self.current = s
+            if changed:
+                events.append(("ship", s))
+        return events

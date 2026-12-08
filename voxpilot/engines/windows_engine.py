@@ -26,6 +26,7 @@ import time
 
 from .. import keys
 from ..intent import IntentMatcher
+from .common import finder_event
 from .common import BaseListener
 
 PS_SCRIPT = r"""
@@ -206,7 +207,8 @@ class WindowsSpeechListener(BaseListener):
             conf, alt_conf = float(conf_s), float(alt_c or 0)
         except ValueError:
             return
-        for kind, payload in decide_windows(self._intent, gname, text.strip(), conf, alt.strip(), alt_conf):
+        for kind, payload in decide_windows(self._intent, gname, text.strip(), conf, alt.strip(), alt_conf,
+                                              bool(self.options.get("finder", True))):
             self._emit(kind, *payload)
         text = None  # dictated text discarded here
 
@@ -226,11 +228,14 @@ class WindowsSpeechListener(BaseListener):
 
 
 def decide_windows(intent: IntentMatcher, grammar_name: str, text: str, conf: float,
-                   alt: str = "", alt_conf: float = 0.0) -> list:
+                   alt: str = "", alt_conf: float = 0.0, finder: bool = True) -> list:
     """Pure decision logic (unit-tested). Returns a list of (event, payload-tuple)."""
     if not text:
         return []
     if grammar_name == "dict":
+        fe = finder_event(intent, text, finder)
+        if fe:
+            return [(fe[0], fe[1:])]
         m = intent.match(text)
         if m.phrase:
             return [("final", (m.phrase, round(m.score, 3)))]

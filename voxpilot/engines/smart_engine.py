@@ -15,7 +15,9 @@ How it works on each utterance:
 
 PRIVACY: same as the other engines. Audio stays in a small in-memory queue and is
 dropped after recognition. The free transcript is matched and then discarded:
-it's never emitted, logged or saved. Only command phrases leave this module.
+it's never emitted, logged or saved. Only command phrases leave this module, plus,
+when you ask your crew to find something ("navigator, find ..."), the words of that
+search, which go to the station finder in memory.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ import time
 
 from .. import keys
 from ..intent import IntentMatcher
-from .common import BaseListener
+from .common import BaseListener, finder_event
 
 
 class SmartListener(BaseListener):
@@ -156,6 +158,11 @@ class SmartListener(BaseListener):
             return
         heard, _ = self._parse(free_raw)
         strict_phrase, strict_conf = self._parse(strict_raw)
+        fe = finder_event(intent, heard, bool(self.options.get("finder", True)))
+        if fe:
+            heard = None
+            self._emit(*fe)
+            return
         result = decide(intent, heard, strict_phrase, strict_conf)
         heard = None  # free transcript discarded here
         if result[0] == "final":

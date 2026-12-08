@@ -71,10 +71,12 @@ class Speaker:
         self.q: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True, name="tts").start()
 
-    def say(self, text: str, voice_ids=None, force: bool = False):
-        """voice_ids: ElevenLabs voice id or [preferred, backup]; empty = Windows voice."""
+    def say(self, text: str, voice_ids=None, force: bool = False, generate: bool | None = None,
+            stale_after: float | None = None):
+        """voice_ids: ElevenLabs voice id or [preferred, backup]; empty = Windows voice.
+        generate: make an ElevenLabs clip for a new line now (None = your auto-generate setting)."""
         if text and (force or not self.muted):
-            self.q.put((text, voice_ids, time.monotonic()))
+            self.q.put((text, voice_ids, time.monotonic(), generate, stale_after))
 
     def stop(self):
         self.q.put(None)
@@ -105,11 +107,11 @@ class Speaker:
             item = self.q.get()
             if item is None:
                 return
-            text, voice_ids, queued_at = item
-            if time.monotonic() - queued_at > self.STALE_AFTER:
+            text, voice_ids, queued_at, generate, stale = item
+            if time.monotonic() - queued_at > (stale or self.STALE_AFTER):
                 continue
             try:
-                clip = self.bank.clip(text, voice_ids) if (self.bank and voice_ids) else None
+                clip = self.bank.clip(text, voice_ids, generate) if (self.bank and voice_ids) else None
                 if clip is not None:
                     play_sound(str(clip), self.log, wait=True)
                 else:

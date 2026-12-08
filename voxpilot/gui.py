@@ -25,9 +25,13 @@ PRIVACY_NOTE = ("🔒 Your voice never leaves this PC and is never recorded or s
 
 
 class App:
-    def __init__(self, root: tk.Tk, ctl: Controller):
+    def __init__(self, root, ctl: Controller, hub=None):
+        """root: the Tk root (standalone) or a Toplevel when the program hub owns the app."""
         self.root = root
         self.ctl = ctl
+        self.hub = hub                    # program hub: this window then hides instead of quitting
+        self.finder_win = None
+        self.hud_win = None
         self.cur: dict | None = None      # command being edited
         self._loading = False
         self._save_job = None
@@ -1078,7 +1082,7 @@ class App:
         self.save_now()
         self.ctl.shutdown()
         updater.restart()
-        self.root.destroy()
+        self._destroy_all()
 
     # =====================================================================
     # Log panel
@@ -1839,6 +1843,23 @@ class App:
     def tick(self):
         missing_before = list(self.ctl.missing_words)
         for kind, data in self.ctl.poll():
+            if self.hub is not None:
+                try:
+                    self.hub.on_event(kind, data)
+                except Exception:
+                    pass
+            if kind == "finder_busy":
+                if self.finder_win is not None:
+                    self.finder_win.busy(data)
+            elif kind == "finder":
+                res, spoken = data
+                if self.finder_win is None and spoken and self.ctl.settings.get("finder_open", True):
+                    self.open_finder()
+                elif self.finder_win is not None:
+                    self.finder_win.show(res)
+            elif kind in ("ship", "location"):
+                if self.finder_win is not None:
+                    self.finder_win.refresh_where()
             if kind == "log":
                 self._append_log(data)
             elif kind == "level":
@@ -1896,7 +1917,7 @@ class App:
         if self.board is not None:
             self.board.close()
             return
-        self.board = CrewBoard(self.root, self.ctl, on_close=self._board_closed)
+        self.board = CrewBoard(self._toplevel_master(), self.ctl, on_close=self._board_closed)
         self.board.set_listening(self.ctl.listening)
         self.ctl.settings["crew_open"] = True
         self.ctl.save_settings()
@@ -1925,7 +1946,55 @@ class App:
         elif kind == "listening":
             self.board.set_listening(data[1])
 
+    # =====================================================================
+    # Station finder & HUD colour
+    # =====================================================================
+    def open_finder(self):
+        from .finderwin import FinderWindow
+        if self.finder_win is not None:
+            self.finder_win.deiconify()
+            self.finder_win.lift()
+            if self.ctl.finder_result is not None:
+                self.finder_win.show(self.ctl.finder_result)
+            return
+        self.finder_win = FinderWindow(self._toplevel_master(), self.ctl,
+                                       on_close=lambda: setattr(self, "finder_win", None))
+
+    def open_hud_editor(self):
+        from .hudeditor import HudEditor
+        if self.hud_win is not None:
+            try:
+                self.hud_win.deiconify()
+                self.hud_win.lift()
+                return
+            except tk.TclError:
+                self.hud_win = None
+        self.hud_win = HudEditor(self._toplevel_master(), log=self.ctl.log, current_ship=self.ctl.current_ship)
+        self.hud_win.bind("<Destroy>", lambda e: setattr(self, "hud_win", None) if e.widget is self.hud_win else None)
+
+    def _toplevel_master(self):
+        """Windows opened from here belong to the hub (if any), so hiding this window doesn't hide them."""
+        return self.hub.root if self.hub is not None else self.root
+
+    def show(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def _destroy_all(self):
+        top = self.hub.root if self.hub is not None else self.root
+        top.destroy()
+
     def on_close(self):
+        if self.hub is not None:      # in the hub: just hide. Listening keeps running.
+            self._flush_phrases()
+            self.on_target_change()
+            self.save_now()
+            self.root.withdraw()
+            return
+        self.quit_all()
+
+    def quit_all(self):
         self._closing = True
         if self.board is not None:
             self.board.close()  # remembers its position; stays "open" for next launch
@@ -1933,7 +2002,7 @@ class App:
         self.on_target_change()
         self.save_now()
         self.ctl.shutdown()
-        self.root.destroy()
+        self._destroy_all()
 
 
 def main():
@@ -1949,5 +2018,9 @@ def main():
     except Exception as e:
         messagebox.showerror("VoxPilot", f"Couldn't start:\n{e}")
         raise
-    App(root, ctl)
+    if "--classic" in sys.argv:       # the old single window, without the hub
+        App(root, ctl)
+    else:
+        from .hub import Hub
+        Hub(root, ctl)
     root.mainloop()

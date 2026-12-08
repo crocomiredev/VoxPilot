@@ -18,6 +18,7 @@ import time
 from .. import keys
 from ..profiles import MODELS_DIR
 from ..intent import IntentMatcher
+from .common import finder_event
 from .common import BaseListener, EnergyVAD, bias_prompt
 
 SIZES = [
@@ -210,6 +211,10 @@ class WhisperListener(BaseListener):
                 return model
         intent = getattr(self, "_intent", None) or IntentMatcher.from_grammar(
             grammar, self.options.get("activation_words", []), self.options.get("groups", {}))
+        fe = finder_event(intent, text, bool(self.options.get("finder", True)))
+        if fe:
+            self._emit(*fe)
+            return model
         m = intent.match(text)
         text = None  # raw transcript discarded here
         if m.phrase:

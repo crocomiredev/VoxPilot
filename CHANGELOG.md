@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0
+- **Command hub:** VoxPilot now opens on an Elite-style home screen.
+  - It launches the voice-commands window, crew board, station finder, HUD colour editor and controls import.
+  - It also launches Elite, the companion apps it finds (ED Market Connector, EDDiscovery, EDEngineer, EDCoPilot), Inara, Spansh, EDSM and Coriolis, plus any apps you add.
+  - Listening keeps running in the background. A listener panel in the corner shows status, the awake crew member, mic level and last command, and it pops out as an always-on-top mini widget.
+- **Station finder:**
+  - **Voice:** "Navigator, find the nearest station with 5A frame shift drives" searches Spansh from your current system (read from your journal). The navigator reads out the nearest result, and a list opens.
+  - **Understands everyday wording:** sizes, ratings, mounts and nicknames ("gatling guns" → multi-cannons), ships for sale, commodities to buy or sell, material traders, tech brokers, services and distance limits.
+  - **Filtered for you:** leaves out stations your ship can't land at and fleet carriers. Results are double-checked locally.
+- **Plot a course:** "Navigator, plot a course to the first one" (or a double-click in the finder) opens the galaxy map, pastes the system name and plots the route using your Elite keys. The steps can be edited, and copying the system name is the fallback.
+- **Ship HUD colour:**
+  - Uses Elite's own colour setting (no injection, so no frame-rate cost).
+  - 16 premade themes, your own saved themes, Reset to default and an advanced colour matrix.
+  - Per-ship themes with automatic ship-change detection.
+  - Preview on an Elite-style cockpit mock or recoloured on your own screenshot.
+- **Many more phrases:** every Elite command in the starter profile has natural ways to say it, such as "Computer, drop the gear", "get us out of here", "cut the engines", "Tactical, we're overheating", "pop some chaff", "who's shooting at us", "Fighter, watch my six" and "come back to the ship". Fillers like "could you … please" are ignored. Saved profiles get the new phrases added, and your own phrases are kept. A test checks that none of the 1,357 phrase variants reaches the wrong command.
+- Requires Pillow (installed by `setup.bat`) for the screenshot preview.
+
 ## 1.4.1
 - **vJoy in setup:** `setup.bat` now offers to install vJoy. It downloads the latest signed release from GitHub, runs the installer, and sets up device 1 with 128 buttons, checking the result with the vJoy driver. If vJoy is already set up, the step is skipped.
 - **Settings → Virtual joystick:** shows vJoy's status, has an **Install / set up vJoy** button, and lets you choose the vJoy device number.

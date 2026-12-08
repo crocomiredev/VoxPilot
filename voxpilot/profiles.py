@@ -29,6 +29,14 @@ DEFAULT_SETTINGS = {
     "elevenlabs_key": "",          # encrypted (DPAPI)
     "el_model": "eleven_multilingual_v2",
     "el_auto": True,               # make missing voice clips on first use
+    "finder_voice": True,          # "navigator, find the nearest ..." station searches by voice
+    "finder_speak": True,          # crew reads out the nearest result
+    "finder_open": True,           # open the Station finder window with the results
+    "finder_plot_steps": "",       # custom galaxy-map steps for "plot a course" (blank = default)
+    "finder_role": "navigator",    # who answers searches when you didn't say an activation word
+    "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
+    "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}
+    "hub_geometry": "",
     "settings_version": 4,
     "engine": "smart",             # smart | vosk | windows | whisper
     "whisper_model": "base.en",
