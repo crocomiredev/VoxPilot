@@ -899,6 +899,11 @@ class App:
             "• ElevenLabs (optional) only receives reply text. The update check only contacts GitHub.",
         ):
             ttk.Label(card, text=line, style="Card.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=2)
+        self.echo_var = tk.BooleanVar(value=bool(self.ctl.settings.get("ignore_while_speaking", True)))
+        ttk.Checkbutton(card, text="Ignore the mic while the crew is talking (stops them hearing themselves "
+                                   "through speakers; untick if you use headphones and want to talk over them)",
+                        variable=self.echo_var, style="Card.TCheckbutton",
+                        command=self._echo_changed).pack(anchor="w", pady=(8, 0))
         self.show_words_var = tk.BooleanVar(value=bool(self.ctl.settings.get("show_words", True)))
         ttk.Checkbutton(card, text="Show the words I say in the listener (on screen only; never saved or logged)",
                         variable=self.show_words_var, style="Card.TCheckbutton",
@@ -907,6 +912,10 @@ class App:
         self.refresh_mics()
         self.refresh_engines()
         self.refresh_vjoy()
+
+    def _echo_changed(self):
+        self.ctl.settings["ignore_while_speaking"] = bool(self.echo_var.get())
+        self.ctl.save_settings()
 
     def refresh_vjoy(self):
         from .joystick import VJoy

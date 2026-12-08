@@ -9,6 +9,7 @@ from __future__ import annotations
 import difflib
 import queue
 import threading
+import time
 
 from ..matcher import normalize
 
@@ -43,6 +44,11 @@ class BaseListener(threading.Thread):
             self.events.put_nowait(event)
         except queue.Full:
             pass
+
+    def _muted(self) -> bool:
+        """True while VoxPilot's crew is talking: the mic is ignored so the crew can't hear itself
+        (push-to-talk is never muted: holding the key means you're talking)."""
+        return not self.ptt_key and time.monotonic() < float(self.options.get("mute_until", 0) or 0)
 
     def _take_grammar(self):
         with self._lock:

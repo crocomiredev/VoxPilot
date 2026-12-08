@@ -197,13 +197,33 @@ class Controller:
         self.ui_events.append(("state", None))
 
     # ---- event pump (call often from the GUI thread) ---------------------
+    # the crew mustn't hear itself: while a line plays (and briefly after), what the mic picks up is ignored
+    CREW_ECHO_TAIL = 0.7
+    _HEARD_KINDS = ("final", "query", "query_plot", "plot", "followup", "said", "said_partial", "partial",
+                    "disabled", "unclear", "nomatch")
+
+    def crew_talking(self) -> bool:
+        if not self.settings.get("ignore_while_speaking", True) or self.settings.get("mode") == "ptt":
+            return False
+        sp = self.speaker
+        return bool(getattr(sp, "speaking", False)) or \
+            time.monotonic() - float(getattr(sp, "quiet_since", 0.0)) < self.CREW_ECHO_TAIL
+
     def poll(self) -> list:
+        talking = self.crew_talking()
+        if self.listener is not None:          # engines drop the audio itself while the crew talks
+            self.listener.options["mute_until"] = time.monotonic() + 0.35 if talking else 0.0
         while True:
             try:
                 ev = self.events.get_nowait()
             except queue.Empty:
                 break
             kind = ev[0]
+            if talking and kind in self._HEARD_KINDS:
+                continue                         # most likely the crew's own voice through your speakers
+            if talking and kind == "level":
+                self.ui_events.append(("level", ev[1]))
+                continue
             if kind == "final":
                 self.heard(ev[1], ev[2])
             elif kind == "level":

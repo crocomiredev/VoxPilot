@@ -68,6 +68,8 @@ class Speaker:
         self.log = log or (lambda m, lvl="info": None)
         self.bank = bank            # voicegen.VoiceBank or None
         self.muted = False
+        self.speaking = False        # True while a line is playing (VoxPilot ignores the mic meanwhile)
+        self.quiet_since = 0.0       # when the last line finished
         self.q: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True, name="tts").start()
 
@@ -112,12 +114,16 @@ class Speaker:
                 continue
             try:
                 clip = self.bank.clip(text, voice_ids, generate) if (self.bank and voice_ids) else None
+                self.speaking = True
                 if clip is not None:
                     play_sound(str(clip), self.log, wait=True)
                 else:
                     self._windows_tts(engine, text)
             except Exception as e:  # never let speech kill the app
                 self.log(f"Speech error: {e}", "warn")
+            finally:
+                self.speaking = False
+                self.quiet_since = time.monotonic()
 
 
 def play_sound(path: str, log=None, wait: bool = False):

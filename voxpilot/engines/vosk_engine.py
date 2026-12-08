@@ -79,6 +79,7 @@ class VoskListener(BaseListener):
 
         rec = None
         ptt_was_down = False
+        was_muted = False
         last_level = 0.0
         try:
             with sd.RawInputStream(samplerate=rate, blocksize=rate // 10, device=self.device,
@@ -105,6 +106,13 @@ class VoskListener(BaseListener):
                         level = float(np.sqrt(np.mean(samples * samples))) / 32768 if samples.size else 0.0
                         self._emit("level", min(1.0, level * 6))
                         last_level = now
+                    if self._muted():                 # the crew is talking: drop what the mic hears
+                        if not was_muted:
+                            rec.Reset()
+                            was_muted = True
+                        del data
+                        continue
+                    was_muted = False
 
                     if self.ptt_key:
                         down = keys.is_key_down(self.ptt_key)

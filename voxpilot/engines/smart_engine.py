@@ -91,6 +91,7 @@ class SmartListener(BaseListener):
         ptt_was_down = False
         last_level = 0.0
         last_partial = ""
+        was_muted = False
         try:
             with sd.RawInputStream(samplerate=rate, blocksize=rate // 10, device=self.device,
                                    dtype="int16", channels=1, callback=callback):
@@ -118,6 +119,14 @@ class SmartListener(BaseListener):
                         lvl = float(np.sqrt(np.mean(s * s))) / 32768 if s.size else 0.0
                         self._emit("level", min(1.0, lvl * 6))
                         last_level = now
+                    if self._muted():                 # the crew is talking: drop what the mic hears
+                        if not was_muted:
+                            free.Reset()
+                            strict.Reset()
+                            pending_strict, last_partial, was_muted = None, "", True
+                        del data
+                        continue
+                    was_muted = False
                     if self.ptt_key:
                         down = keys.is_key_down(self.ptt_key)
                         if down:

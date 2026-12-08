@@ -1146,3 +1146,34 @@ def test_test_mode_fires_commands_without_pressing(tmp_path):
     _t.sleep(0.3)
     assert pressed and pressed[0][0] == "L"
     assert "test_mode" not in ctl.settings                                        # never saved: off at next start
+
+
+def test_crew_doesnt_hear_itself(tmp_path):
+    """Through speakers the mic hears the crew; while a line plays (and just after) recognition is ignored,
+    so a reply can't trigger another search or wake a crew member and make two voices."""
+    import time as _t
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+
+    class L:
+        options = {}
+    ctl.listener, ctl.listening = L(), True
+    said = []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.finder_window = _t.monotonic() + 15
+    ctl.speaker.speaking = True
+    ctl.events.put(("followup", None, "nearest is big port i found five options gold"))
+    ctl.events.put(("final", "tactical", 1.0))
+    ctl.poll()
+    assert L.options["mute_until"] > _t.monotonic() and not ctl.matcher.is_awake() and said == []
+    assert ctl.finder_busy is False
+    ctl.speaker.speaking, ctl.speaker.quiet_since = False, _t.monotonic() - 1.0
+    ctl.events.put(("final", "computer deploy landing gear", 1.0))
+    ctl.poll()
+    assert said == ["Landing gear deploying."]
+    ctl.settings["ignore_while_speaking"] = False                               # headphones: talk over them
+    ctl.speaker.speaking = True
+    assert not ctl.crew_talking()
+    for name in ("smart_engine.py", "vosk_engine.py", "whisper_engine.py"):
+        assert "self._muted()" in (ROOT / "voxpilot" / "engines" / name).read_text(), name

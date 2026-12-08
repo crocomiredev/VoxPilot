@@ -134,6 +134,10 @@ class WhisperListener(BaseListener):
                         self._emit("level", min(1.0, lvl * 6))
                         last_level = now
                     utterance = None
+                    if self._muted():                 # the crew is talking: drop what the mic hears
+                        vad.reset()
+                        del block
+                        continue
                     if self.ptt_key:
                         down = keys.is_key_down(self.ptt_key)
                         if down:
