@@ -158,7 +158,8 @@ class SmartListener(BaseListener):
             return
         heard, _ = self._parse(free_raw)
         strict_phrase, strict_conf = self._parse(strict_raw)
-        fe = finder_event(intent, heard, bool(self.options.get("finder", True)))
+        fe = finder_event(intent, heard, bool(self.options.get("finder", True)),
+                          followup=time.monotonic() < float(self.options.get("finder_followup", 0) or 0))
         if fe:
             heard = None
             self._emit(*fe)

@@ -52,25 +52,41 @@ class BaseListener(threading.Thread):
             return list(self._grammar)
 
 
-def finder_event(intent, text: str, enabled: bool = True):
-    """A station search ("navigator, find the nearest ...") or a course request ("plot a course to the
-    second one"). Returns ("query", word, words-after-the-activation-word), ("plot", word, n) or None.
-    Only these words are passed on (in memory) to the station finder; nothing else of the transcript."""
+def finder_event(intent, text: str, enabled: bool = True, followup: bool = False):
+    """Station-finder speech, decided before command matching. Returns one of
+      ("query", word, words)        "navigator, find the nearest material trader"
+      ("query_plot", word, words)   "navigator, take me to the nearest material trader" (search, then plot)
+      ("plot", word, target)        "navigator, plot a course to the second one"
+      ("followup", word, words)     anything that isn't a command while the crew is waiting on you
+                                    (the rest of an unfinished search, or "the second one" after results)
+    or None. Only these words are passed on (in memory) to the station finder; nothing else of the transcript.
+    followup: True while the crew is waiting for the rest of a search or just read out results."""
     if not enabled or not text or intent is None:
         return None
-    from ..finder import is_search, plot_course_target
+    from ..finder import is_search, is_weak_search, plot_course_target
     word, rest = intent.split_word(text)
+    if not rest:
+        return None
     if is_search(rest):
         return ("query", word, rest)
-    r = plot_course_target(rest)
-    if r is None:
-        return None
-    target, strong = r
-    if not strong:            # "go to ..." could be one of your commands: let a clear command win
+
+    def clear_command():
         m = intent.match(text)
-        if m.phrase and m.score >= 0.8:
-            return None
-    return ("plot", word, target)
+        return bool(m.phrase and m.score >= 0.8)
+
+    r = plot_course_target(rest)
+    if r is not None:
+        target, strong = r
+        named = isinstance(target, str)
+        if (strong and not named) or not clear_command():   # "go to supercruise" stays a command
+            if isinstance(target, tuple):
+                return ("query_plot", word, target[1])
+            return ("plot", word, target)
+    if is_weak_search(rest) and not clear_command():
+        return ("query", word, rest)
+    if followup and not clear_command():
+        return ("followup", word, rest)
+    return None
 
 
 def snap_to_grammar(text: str, grammar: list[str], min_score: float = 0.72) -> tuple[str | None, float]:

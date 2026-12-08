@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.1
+- **Station searches no longer cut you off:**
+  - If you pause mid-sentence ("Navigator, find the nearest station with… five slot gatling guns"), VoxPilot waits and joins the two halves. The rest needs no activation word.
+  - The navigator only asks "What should I look for, sir?" once you've actually gone quiet, never while you're still speaking.
+- **More natural ways to search:**
+  - "Could you find me…", "I'm looking for…", "I need…", "Is there a… nearby", "Who sells…" and "nearest material trader".
+  - "Where can we offload/sell/buy…", "Where can I sell my exploration data" (Universal Cartographics) and "I need to pay off my bounty" (Interstellar Factors).
+- **Search and go in one step:** "Navigator, take me to the nearest material trader" (or "plot a course to the nearest interstellar factors") searches and plots a course to the nearest result.
+- **More ways to plot:**
+  - "Set course for…", "lay in a course to…", "route me to…", "plot it", "that one", "let's go with the third one" and "I'll take the second one".
+  - For 15 seconds after the results, you can just say "the second one" or "number three".
+- A test checks that none of the starter profile's 1,357 command phrasings are mistaken for a search or a course request.
+
 ## 1.5.0
 - **One window with a navigation bar:** Home, Voice commands, Crew board, Station finder and HUD colour are pages of the same window (Ctrl+1 to Ctrl+5).
   - The listener status (listening, awake crew member, mic level, Listen/Stop) sits in the navigation bar's corner on every page, and pops out as an always-on-top mini widget.

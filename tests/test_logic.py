@@ -969,3 +969,65 @@ def test_plot_course_to_nearest_ordinal_farthest_or_name():
     assert finder_event(im, "computer jump to the next system") is None
     assert finder_event(im, "navigator go to the closest one") == ("plot", "navigator", 1)
     assert finder_event(im, "navigator plot a course to the nearest station") == ("plot", "navigator", 1)
+
+
+def _elite_intent():
+    from voxpilot.intent import IntentMatcher
+    from voxpilot.matcher import Matcher
+    from voxpilot.starter import TEMPLATES, four_pips_command, make_command
+    cmds = [make_command(t, key=t[4] or "K") for t in TEMPLATES] + [four_pips_command()]
+    words = ["computer", "navigator", "tactical", "fighter"]
+    m = Matcher(commands=cmds, activation_words=words, mode="activation")
+    groups = {ph: c["id"] for ph, c in m.phrase_map.items()}
+    return cmds, IntentMatcher.from_grammar(m.grammar(), words, groups, [])
+
+
+def test_finder_never_takes_over_a_command():
+    """None of the starter profile's command phrasings may be treated as a search or a course request."""
+    from voxpilot.engines.common import finder_event
+    from voxpilot.matcher import expand
+    cmds, im = _elite_intent()
+    taken = [ph for c in cmds for raw in c["phrases"] for ph in expand(raw)
+             for fu in (False, True) if finder_event(im, f"{c['activation'][0]} {ph}", True, followup=fu)]
+    assert not taken, taken[:10]
+
+
+def test_finder_natural_phrasing():
+    from voxpilot import finder as f
+    from voxpilot.engines.common import finder_event
+    _cmds, im = _elite_intent()
+    kinds = {
+        "navigator could you find me a 4a frame shift drive": "query",
+        "navigator i'm looking for a raw material trader": "query",
+        "navigator where can we offload tritium": "query",
+        "navigator who sells low temperature diamonds": "query",
+        "navigator i need interstellar factors": "query",
+        "navigator nearest material trader": "query",
+        "navigator is there a shipyard with an anaconda nearby": "query",
+        "navigator take me to the nearest material trader": "query_plot",
+        "navigator plot a course to the nearest interstellar factors": "query_plot",
+        "navigator set course for the closest result": "plot",
+        "navigator i'll take the second one": "plot",
+        "navigator plot it": "plot",
+    }
+    for said, kind in kinds.items():
+        e = finder_event(im, said, True)
+        assert e and e[0] == kind, (said, e)
+    assert f.parse("where can we offload tritium").selling
+    assert f.parse("i need to pay off my bounty").services == ["Interstellar Factors Contact"]
+    assert f.parse("where can i sell my exploration data").services == ["Universal Cartographics"]
+    assert finder_event(im, "navigator show me the galaxy map", True) is None
+
+
+def test_finder_waits_for_the_rest_of_a_paused_search():
+    from voxpilot import finder as f
+    from voxpilot.engines.common import finder_event
+    _cmds, im = _elite_intent()
+    assert f.incomplete("find the nearest station with") and not f.incomplete("find the nearest station with "
+                                                                                "five slot gatling guns")
+    # while the crew waits, the rest of the sentence comes through without an activation word...
+    assert finder_event(im, "five slot gatling guns", True, followup=True) == ("followup", None,
+                                                                              "five slot gatling guns")
+    assert finder_event(im, "five slot gatling guns", True, followup=False) is None   # ...but only then
+    assert finder_event(im, "navigator open galaxy map", True, followup=True) is None  # commands still win
+    assert f.bare_plot("the second one") == 2 and f.bare_plot("number three") == 3 and f.bare_plot("gold") is None

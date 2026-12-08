@@ -128,6 +128,10 @@ Ask your crew, or type into the **Station finder** tile:
 - "Navigator, **where can I buy** a Python" / "…**where can I sell** tritium"
 - "Navigator, **find** a raw material trader / guardian tech broker / interstellar factors"
 - "Navigator, **find** low temperature diamonds **within 50 light years**"
+- "Navigator, **I'm looking for** a 5A fuel scoop" / "…**I need** interstellar factors" / "…**is there** a shipyard with an Anaconda nearby" / "…**who sells** gold" / "…**nearest** material trader"
+- "Navigator, **take me to** the nearest material trader" searches *and* plots a course to the nearest result in one go
+
+Pausing mid-sentence is fine. If you stop after "find the nearest station with…", the navigator waits for the rest, and you don't need to repeat the activation word. It only asks what to look for once you've gone quiet.
 
 It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", "rated A"), mounts (fixed, gimballed, turreted), everyday names ("gatling guns" → multi-cannons, "FSD", "AFMU") and landing pads. If you ask for a size that doesn't exist (weapons stop at size 4), it searches the nearest size and says so.
 

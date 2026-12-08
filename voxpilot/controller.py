@@ -43,6 +43,9 @@ class Controller:
         self.last_command = ""           # shown on the hub's listener panel (memory only)
         self.finder_result = None        # last station search
         self.finder_busy = False
+        self.finder_pending = None       # an unfinished spoken search waiting for the rest
+        self.finder_window = 0.0         # until when "the second one" etc. means a result (after a search)
+        self._last_voice = 0.0           # last time the mic heard you speaking (to never talk over you)
         self.journal = None              # journal.JournalWatcher, made on first poll
         self._journal_next = 0.0
         self._ensure_profile()
@@ -173,6 +176,8 @@ class Controller:
             if kind == "final":
                 self.heard(ev[1], ev[2])
             elif kind == "level":
+                if ev[1] > 0.12:
+                    self._last_voice = time.monotonic()
                 self.ui_events.append(("level", ev[1]))
             elif kind == "partial":
                 self.ui_events.append(("partial", ev[1]))
@@ -216,8 +221,25 @@ class Controller:
                 pass
             elif kind == "query":
                 self.voice_search(ev[1], ev[2])
+            elif kind == "query_plot":
+                self.voice_search(ev[1], ev[2], plot=True)
             elif kind == "plot":
                 self.voice_plot(ev[1], ev[2])
+            elif kind == "followup":
+                self.voice_followup(ev[1], ev[2])
+        self._finder_tick()
+        for i, e in enumerate(list(self.ui_events)):
+            if e[0] == "finder_plot":
+                st, w = e[1]
+                try:
+                    self.ui_events.remove(e)
+                except ValueError:
+                    pass
+                self.ui_events.append(("finder_pick", 0))
+                self.finder_window = 0.0
+                self._set_followup()
+                self.plot_course(st, word=w, line=f"Nearest is {st.name} in {st.system}. Plotting a course, sir.")
+                break
         if time.monotonic() >= self._journal_next:
             self._journal_next = time.monotonic() + 3.0
             self.poll_journal()
@@ -483,17 +505,91 @@ class Controller:
         want = self.settings.get("finder_role") or "navigator"
         return want if self.role(want) else None
 
-    def voice_search(self, word, text):
+    # spoken searches can arrive in pieces: people pause mid-sentence ("find the nearest station with ...
+    # five slot gatling guns") and the recogniser ends the utterance at the pause. An unfinished search is
+    # held, the next thing you say is joined on, and the crew only asks once you've actually gone quiet.
+    PENDING_PROMPT_AFTER = 2.2   # seconds of quiet before "What should I look for, sir?"
+    PENDING_GIVE_UP = 10.0       # seconds after the prompt
+    RESULTS_WINDOW = 15.0        # seconds after results when "the second one" plots a course
+
+    def _set_followup(self):
+        until = max(self.finder_window, self.finder_pending["until"] if self.finder_pending else 0.0)
+        if self.listener is not None:
+            self.listener.options["finder_followup"] = until
+
+    def voice_search(self, word, text, plot=False):
         if self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake():
             self.log("Heard a search, but no activation word. Say e.g. \"navigator, find ...\".", "dim")
             return
+        from . import finder
         word = self._finder_word(word)
         self.matcher.sleep()
         self.ui_events.append(("crew", ("idle",)))
-        self.last_command = "find " + text.split(" ", 1)[-1] if text else "find"
-        self.find(text, word=word, spoken=True)
+        if finder.incomplete(text):
+            now = time.monotonic()
+            self.finder_pending = {"text": text, "word": word, "plot": plot, "t0": now, "prompted": False,
+                                   "until": now + self.PENDING_PROMPT_AFTER + self.PENDING_GIVE_UP}
+            self._set_followup()
+            self.log(f'🔎 "{text}"… waiting for what to look for.', "wake")
+            self.ui_events.append(("crew", ("prompt", word)))
+            return
+        self._run_voice_search(word, text, plot)
 
-    def find(self, text, word=None, spoken=False, on_done=None):
+    def _run_voice_search(self, word, text, plot):
+        self.finder_pending = None
+        self._set_followup()
+        self.last_command = ("take me to " if plot else "find ") + text
+        self.find(text, word=word, spoken=True, plot=plot)
+
+    def voice_followup(self, word, text):
+        """Something said while the crew is waiting on you (no activation word needed)."""
+        from . import finder
+        p = self.finder_pending
+        if p is not None:
+            joined = (p["text"] + " " + text).strip()
+            if finder.incomplete(joined) and not p["prompted"]:
+                p["text"], p["t0"] = joined, time.monotonic()      # still going: keep waiting
+                return
+            if finder.incomplete(joined):
+                self.say_as(p["word"], "Sorry sir, I didn't catch an item. Try something like a 4A frame shift "
+                                       "drive or a material trader.", generate=True)
+                self.log(f'Station finder: nothing to look for in "{joined}".', "warn")
+                self.finder_pending = None
+                self._set_followup()
+                return
+            self._run_voice_search(word or p["word"], joined, p["plot"])
+            return
+        if time.monotonic() < self.finder_window:
+            n = finder.bare_plot(text)
+            if n is not None:
+                self.voice_plot(word or self._finder_word(None), n, need_word=False)
+            elif not finder.incomplete(text):          # "now look for gold" / "what about a python"
+                self._run_voice_search(word or self._finder_word(None), text, False)
+
+    def _finder_tick(self):
+        p = self.finder_pending
+        if p is None:
+            return
+        now = time.monotonic()
+        if not p["prompted"]:
+            # only ask once you've stopped talking
+            if now - p["t0"] > self.PENDING_PROMPT_AFTER and now - self._last_voice > 1.2:
+                p["prompted"] = True
+                p["until"] = now + self.PENDING_GIVE_UP
+                self._set_followup()
+                line = self.replies._choose("finder_what", ["What should I look for, sir?", "Find what, sir?",
+                                                            "Go ahead, sir. What do you need?",
+                                                            "What are we looking for, sir?"])
+                if self.settings.get("finder_speak", True):
+                    self.say_as(p["word"], line, generate=True)
+                self.log(f'🗣 "{line}" (say what to look for, no activation word needed)', "wake")
+        elif now > p["until"] and now - self._last_voice > 1.5:
+            self.finder_pending = None
+            self._set_followup()
+            self.ui_events.append(("crew", ("idle",)))
+            self.log("Station search cancelled (nothing said).", "dim")
+
+    def find(self, text, word=None, spoken=False, on_done=None, plot=False):
         """Run a station search in the background. Results arrive as a ("finder", SearchResult) UI event."""
         from . import finder
         q = finder.parse(text)
@@ -533,17 +629,23 @@ class Controller:
                 self.log(f"🔎 No stations found with {q.describe()}.", "warn")
             for n in q.notes:
                 self.log(n, "dim")
-            if spoken and self.settings.get("finder_speak", True):
+            if spoken and self.settings.get("finder_speak", True) and not (plot and res.stations):
                 self.say_as(word, finder.speak_summary(res), generate=True)
+            if spoken:
+                self.finder_window = time.monotonic() + self.RESULTS_WINDOW
+                self._set_followup()
             self.ui_events.append(("finder", (res, spoken)))
+            if plot and res.stations:
+                self.ui_events.append(("finder_plot", (res.stations[0], word)))
             if on_done:
                 on_done(res)
         threading.Thread(target=work, daemon=True, name="finder").start()
         return q
 
-    def voice_plot(self, word, target):
+    def voice_plot(self, word, target, need_word=True):
         """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial"."""
-        if self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake():
+        if need_word and self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake() \
+                and time.monotonic() > self.finder_window:
             return
         from . import finder
         word = self._finder_word(word)
@@ -564,6 +666,8 @@ class Controller:
                 self.say_as(word, f"I don't see {target} in the results, sir.", generate=True)
                 self.log(f'Plot a course: "{target}" isn\'t in the last results.', "warn")
             return
+        self.finder_window = 0.0
+        self._set_followup()
         self.last_command = f"plot a course to {st.name}"
         self.ui_events.append(("finder_pick", res.stations.index(st)))
         self.plot_course(st, word=word)
@@ -586,7 +690,7 @@ class Controller:
             pass
         return out
 
-    def plot_course(self, station, word=None, from_click=False):
+    def plot_course(self, station, word=None, from_click=False, line=None):
         """Copy the system name and drive Elite's galaxy map to plot a route to it."""
         from . import finder
         system = station.system if hasattr(station, "system") else str(station)
@@ -604,7 +708,7 @@ class Controller:
                      "(Ctrl+V in the galaxy map search).", "warn")
             return False
         self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
-        line = f"Plotting a course to {system}, sir."
+        line = line or f"Plotting a course to {system}, sir."
         if self.settings.get("finder_speak", True):
             self.say_as(word or self._finder_word(None), line, generate=True)
         self.log(f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")

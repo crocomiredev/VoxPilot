@@ -122,11 +122,14 @@ SHIPS = {
 SERVICES = {
     "Material Trader": ["material trader", "mat trader", "materials trader"],
     "Technology Broker": ["technology broker", "tech broker"],
-    "Interstellar Factors Contact": ["interstellar factors", "factors"],
+    "Interstellar Factors Contact": ["interstellar factors", "factors", "pay off my bounty", "pay my fines",
+                                     "pay off my fines", "clear my bounty"],
     "Black Market": ["black market"],
-    "Universal Cartographics": ["universal cartographics", "cartographics", "cartography", "sell exploration data"],
+    "Universal Cartographics": ["universal cartographics", "cartographics", "cartography", "exploration data",
+                                "sell exploration data", "sell my data", "cash in exploration", "sell my scans"],
     "Shipyard": ["shipyard"], "Outfitting": ["outfitting"], "Market": ["market"],
-    "Refuel": ["refuel"], "Repair": ["repair", "repairs"], "Restock": ["restock", "rearm", "ammo"],
+    "Refuel": ["refuel", "fuel up"], "Repair": ["repair", "repairs", "get repaired", "fix the ship"],
+    "Restock": ["restock", "rearm", "ammo", "reload"],
     "Fleet Carrier Administration": ["carrier administration"],
     "Vista Genomics": ["vista genomics", "genomics", "sell exobiology", "exobiology"],
     "Pioneer Supplies": ["pioneer supplies"], "Bartender": ["bartender"],
@@ -178,14 +181,35 @@ NUM_WORDS = {"zero": 0, "one": 1, "two": 2, "to": 2, "too": 2, "three": 3, "four
 SIZE_WORDS = {"small": 1, "medium": 2, "large": 3, "huge": 4}
 MOUNTS = {"fixed": "Fixed", "gimballed": "Gimballed", "gimbaled": "Gimballed", "gimbal": "Gimballed",
           "gimbals": "Gimballed", "turret": "Turreted", "turreted": "Turreted", "turrets": "Turreted"}
+_POLITE = r"^(?:(?:please|okay|ok|hey|so|right|alright)\s+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?"
+# always a station search
 TRIGGER = re.compile(
-    r"^(?:please\s+)?(?:can you\s+|could you\s+)?(?:find|search(?:\s+for)?|locate|look\s+for|"
-    r"where\s+can\s+i\s+(?:buy|get|find|sell))\b")
+    _POLITE + r"(?:find(?:\s+me|\s+us)?|search(?:\s+for)?|locate|look\s+for|look\s+up|hunt\s+down|track\s+down|"
+    r"i'?m\s+looking\s+for|i\s+am\s+looking\s+for|we'?re\s+looking\s+for|"
+    r"where\s+can\s+(?:i|we)\s+(?:buy|get|find|sell|pick\s+up|purchase|offload|unload|dump|cash\s+in|fit|install|"
+    r"refuel|repair|rearm)|where\s+(?:do|does)\s+(?:they|anyone|someone)\s+(?:sell|buy)|who\s+(?:sells|buys|has)|"
+    r"where\s+to\s+(?:buy|sell|get|find)|best\s+place\s+to\s+(?:buy|sell|get))\b")
+# a search only if it isn't one of your commands ("navigator, show me the galaxy map" stays a command)
+WEAK_TRIGGER = re.compile(
+    _POLITE + r"(?:i\s+(?:need|want)(?:\s+to\s+(?:find|buy|get|sell))?|we\s+need(?:\s+to\s+(?:find|buy|get|sell))?|"
+    r"get\s+(?:me|us)|show\s+me|tell\s+me|"
+    r"where'?s|where\s+is|where\s+are|is\s+there|are\s+there|any|"
+    r"(?:the\s+)?(?:nearest|closest)|anywhere)\b")
 # "plot a course to ..." (strong: always a course request) / "go to the nearest one" (weak: only if it
 # isn't one of your commands, so "computer, go to supercruise" still works)
-PLOT_STRONG = re.compile(r"^(?:plot|set|lay\s+in|make)\s+(?:a\s+|the\s+|our\s+)?(?:course|route)(?:\s+(?:to|for))?\b"
-                         r"|^(?:navigate|take\s+(?:me|us))(?:\s+(?:to|there))?\b|^(?:take\s+(?:me|us)\s+)?there$")
-PLOT_WEAK = re.compile(r"^(?:let's\s+)?(?:go|head|fly|get\s+us|jump)\s+(?:over\s+)?(?:to|there)\b")
+PLOT_STRONG = re.compile(
+    _POLITE + r"(?:(?:plot|set|lay\s+in|make|plan|chart|program|put\s+in|get)\s+(?:in\s+)?(?:a\s+|the\s+|our\s+|me\s+a\s+|us\s+a\s+)?"
+    r"(?:course|route|path)(?:\s+(?:to|for|towards))?|set\s+course(?:\s+(?:to|for))?|"
+    r"plot\s+(?:it|that|this|that\s+one|this\s+one|them|one)|plot\s+(?:the\s+)?(?:first|second|third|nearest|closest|farthest)|"
+    r"(?:navigate|route|guide|direct|fly|take|bring|get)\s+(?:me|us)\s+(?:to|there|over\s+there|over\s+to)|"
+    r"navigate\s+to|take\s+(?:me|us)\s+there|there|"
+    r"(?:that|this)\s+(?:one|station|place)\s+(?:please|will\s+do|looks\s+good)?|"
+    r"let'?s\s+go\s+(?:with|to)|i'?ll\s+take\s+(?:the|that|this)|go\s+with\s+(?:the|that|this))\b")
+PLOT_WEAK = re.compile(_POLITE + r"(?:let's\s+)?(?:go|head|fly|jump|move|warp)\s+(?:over\s+)?(?:to|there|for)\b")
+# right after results, "the second one" / "number three" / "the closest one" alone means plot a course
+PLOT_BARE = re.compile(r"^(?:the\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|nearest|closest|"
+                       r"farthest|furthest|top)\s*(?:one|station|result|option|closest|nearest|farthest)?(?:\s+please)?$"
+                       r"|^(?:number|result|option|station)\s+\w+(?:\s+please)?$")
 ORDINALS = {"first": 1, "1st": 1, "top": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4,
             "fifth": 5, "5th": 5, "sixth": 6, "6th": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
 NEAREST = {"nearest", "closest"}
@@ -277,6 +301,13 @@ def is_search(rest: str) -> bool:
     return bool(TRIGGER.match(_norm(rest)))
 
 
+def is_weak_search(rest: str) -> bool:
+    """'I need a material trader', 'nearest interstellar factors', 'is there a shipyard nearby': a search,
+    but only when it names something to look for (and isn't one of your commands)."""
+    t = _norm(rest)
+    return bool(WEAK_TRIGGER.match(t)) and not parse(t).empty()
+
+
 def plot_course_target(rest: str):
     """Understand a course request about the last search results.
     Returns (target, strong) or None. target: 1-based position (-1 = farthest) or a station/system name.
@@ -294,8 +325,14 @@ def plot_course_target(rest: str):
         if not m:
             return None
     tail = t[m.end():].strip()
+    if not tail and m.group(0).split()[-1] in ("first", "second", "third", "nearest", "closest", "farthest"):
+        tail = m.group(0).split()[-1]          # "plot the second" -> "second"
     words = tail.split()
     num = _words_to_numbers(tail)
+    # "take me to the nearest material trader": search for it, then plot the nearest
+    if not any(w in ORDINALS for w in words) and not re.search(r"\b(number|result|option)\s+\d", num):
+        if not parse(tail).empty():
+            return ("search", tail), strong
     n = re.search(r"\b(?:number|result|station|option|no)\s+(\d+)\b", num)
     if n:
         return int(n.group(1)), strong
@@ -314,10 +351,24 @@ def plot_course_target(rest: str):
     return tail, strong
 
 
+def bare_plot(rest: str):
+    """Right after results: "the second one", "number three", "the closest one" -> position, else None."""
+    t = _norm(rest)
+    if not PLOT_BARE.match(t):
+        return None
+    r = plot_course_target("plot a course to " + t)
+    return r[0] if r and not isinstance(r[0], tuple) else None
+
+
+def incomplete(text: str) -> bool:
+    """A search that stopped before saying what to look for ("find the nearest station with ...")."""
+    return parse(text).empty()
+
+
 def plot_request(rest: str):
     """Compatibility: the target of a course request, or None."""
     r = plot_course_target(rest)
-    return r[0] if r else None
+    return r[0] if r and not isinstance(r[0], tuple) else None
 
 
 def pick_station(stations: list, target):
@@ -361,8 +412,10 @@ def parse(text: str) -> Query:
     q = Query()
     t = _words_to_numbers(_norm(text))
     t = TRIGGER.sub("", t).strip()
-    selling = bool(re.search(r"\b(where can i sell|i want to sell|i need to sell|to sell|sell my|buys|buying|"
-                             r"demand for|high demand)\b", _norm(text)))
+    t = WEAK_TRIGGER.sub("", t).strip()
+    selling = bool(re.search(r"\b(where can (i|we) (sell|offload|unload|dump|cash in)|i want to sell|i need to sell|"
+                             r"we need to sell|to sell|sell my|sell our|offload|unload|buys|buying|who buys|"
+                             r"demand for|high demand|best price for)\b", _norm(text)))
     # distance limit
     m = re.search(r"\bwithin (\d+(?:\.\d+)?) ?(?:light years?|ly|lightyears?)\b", t)
     if m:

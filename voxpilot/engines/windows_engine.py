@@ -208,7 +208,8 @@ class WindowsSpeechListener(BaseListener):
         except ValueError:
             return
         for kind, payload in decide_windows(self._intent, gname, text.strip(), conf, alt.strip(), alt_conf,
-                                              bool(self.options.get("finder", True))):
+                                              bool(self.options.get("finder", True)),
+                                              time.monotonic() < float(self.options.get("finder_followup", 0) or 0)):
             self._emit(kind, *payload)
         text = None  # dictated text discarded here
 
@@ -228,12 +229,12 @@ class WindowsSpeechListener(BaseListener):
 
 
 def decide_windows(intent: IntentMatcher, grammar_name: str, text: str, conf: float,
-                   alt: str = "", alt_conf: float = 0.0, finder: bool = True) -> list:
+                   alt: str = "", alt_conf: float = 0.0, finder: bool = True, followup: bool = False) -> list:
     """Pure decision logic (unit-tested). Returns a list of (event, payload-tuple)."""
     if not text:
         return []
     if grammar_name == "dict":
-        fe = finder_event(intent, text, finder)
+        fe = finder_event(intent, text, finder, followup)
         if fe:
             return [(fe[0], fe[1:])]
         m = intent.match(text)
