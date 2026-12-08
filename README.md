@@ -217,6 +217,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
 - Vosk and Windows Speech run in *grammar mode*: they only know your command phrases, so anything else you say comes out as "unknown" and your conversations are never turned into text. Whisper does transcribe, but only in memory. Its text is immediately matched to a command and discarded, and never shown, logged or saved.
 - The activity log is kept in memory only (the last 300 lines) and disappears when you close the app.
 - Only your profiles, settings and generated reply clips are saved, all in `data\`.
+- **Nothing from `data\` or any voice audio is ever published.** The repository ignores `data\` and every audio format, a pre-commit check refuses to commit them anyway, and a test fails if one is ever tracked. If you work on VoxPilot's code, turn the check on once in your clone with `git config core.hooksPath tools/git-hooks`.
 - `tests\test_logic.py` includes a check that fails if any part of the app ever imports audio-file, logging or networking libraries, or writes files other than profiles and settings.
 
 ## Updates

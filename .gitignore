@@ -7,3 +7,15 @@ __pycache__/
 # personal data: profiles, settings (encrypted API key), voice clips, backups
 data/*
 !data/README.txt
+
+# never publish voice audio (ElevenLabs clips or any other sound), wherever it ends up
+voice_cache/
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.pcm
+*.m4a
+*.aac
+*.opus
+*.wma

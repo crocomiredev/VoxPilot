@@ -1265,3 +1265,24 @@ def test_windows_voice_helper_protocol(tmp_path, monkeypatch):
     assert log.read_text().splitlines() == ["Microsoft Zira Desktop|0|Nearest is Big Port, sir.",
                                             "|5|Plotting a course, sir."]
     h.close()
+
+
+def test_no_voice_audio_or_personal_data_is_ever_published():
+    """ElevenLabs clips (data/voice_cache) and any audio must never be committed to the repository."""
+    import shutil as _sh
+    import subprocess as _sp
+    ign = (ROOT / ".gitignore").read_text()
+    for rule in ("data/*", "voice_cache/", "*.wav", "*.mp3", "*.pcm"):
+        assert rule in ign, rule
+    hook = (ROOT / "tools" / "git-hooks" / "pre-commit").read_text()
+    assert "wav|mp3" in hook and "voice_cache" in hook and "^data/" in hook
+    if not (_sh.which("git") and (ROOT / ".git").exists()):
+        return
+    tracked = _sp.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout.splitlines()
+    audio = [f for f in tracked if f.lower().rsplit(".", 1)[-1] in ("wav", "mp3", "ogg", "flac", "pcm", "m4a",
+                                                                     "aac", "opus", "wma")]
+    assert not audio, audio
+    assert [f for f in tracked if f.startswith("data/")] == ["data/README.txt"]
+    for path in ("data/voice_cache/abc.wav", "sounds/hello.mp3", "voxpilot/clip.wav"):
+        r = _sp.run(["git", "-C", str(ROOT), "check-ignore", "-q", path])
+        assert r.returncode == 0, f"{path} isn't ignored"

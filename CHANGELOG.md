@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.5.8
+- **Voice clips can never be published:** ElevenLabs clips (`data\voice_cache`) and all audio formats are ignored by git everywhere in the project. A pre-commit check (`tools/git-hooks`) refuses to commit them or anything from `data\`, and a test fails if one is ever tracked. No clip has ever been committed.
 - **Fixed: Windows voices never played** (station searches, courses and any role on its free voice). VoxPilot spoke through the pyttsx3 library, which shares one Windows speech engine across the app. Listing your installed voices on the Voices page used that engine from another thread and stopped it, which Windows' speech component doesn't tolerate, so every later line was silently dropped. Windows voices now play through a small dedicated speech helper (Windows' own System.Speech) in a separate process. Nothing else in VoxPilot can upset it, it starts each line straight away, and it restarts itself if it ever stops. If a line still can't be spoken, the log now says why.
 
 ## 1.5.7

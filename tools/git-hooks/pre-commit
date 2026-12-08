@@ -1,0 +1,11 @@
+#!/bin/sh
+# VoxPilot: refuse to commit voice audio (e.g. ElevenLabs clips) or personal data from data/.
+# Enable once per clone:   git config core.hooksPath tools/git-hooks
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '\.(wav|mp3|ogg|flac|pcm|m4a|aac|opus|wma)$|(^|/)voice_cache/|^data/' | grep -v '^data/README\.txt$')
+if [ -n "$bad" ]; then
+  echo "VoxPilot: these files must never be published (voice audio or personal data):" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  echo "Unstage them with: git restore --staged <file>" >&2
+  exit 1
+fi
+exit 0
