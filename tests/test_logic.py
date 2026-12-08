@@ -1068,3 +1068,31 @@ def test_spoken_words_shown_but_never_logged(tmp_path):
     for name in ("smart_engine.py", "whisper_engine.py", "windows_engine.py", "vosk_engine.py"):
         src = (ROOT / "voxpilot" / "engines" / name).read_text()
         assert 'self.options.get("show_words")' in src, name                    # only when you've turned it on
+
+
+def test_full_sentence_commands_dont_wait_for_the_crew(tmp_path):
+    """'Computer, deploy landing gear' in one go, even if the recogniser splits it at the comma: the crew
+    doesn't answer the activation word on its own and talk over the rest of the sentence."""
+    import time as _t
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    said = []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.listening = True
+    assert ctl.heard("computer deploy landing gear").kind == "command"          # one breath
+    said.clear()
+    ctl.events.put(("final", "computer", 1.0))
+    ctl.poll()
+    assert said == []                                                            # no instant "listening" line
+    ctl.events.put(("final", "deploy landing gear", 1.0))
+    ctl.poll()
+    _t.sleep(1.1)
+    ctl.poll()
+    assert said == ["Landing gear deploying."]                                   # only the command's reply
+    said.clear()
+    ctl.events.put(("final", "computer", 1.0))
+    ctl.poll()
+    _t.sleep(1.0)
+    ctl.poll()
+    assert len(said) == 1                                                        # you paused: now it answers

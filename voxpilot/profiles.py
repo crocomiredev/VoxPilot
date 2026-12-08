@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     "elevenlabs_key": "",          # encrypted (DPAPI)
     "el_model": "eleven_multilingual_v2",
     "el_auto": True,               # make missing voice clips on first use
+    "wake_ack_delay": 0.9,         # seconds after an activation word before the crew says "listening" (0 = at once)
     "show_words": True,            # show the words you say in the listener (screen only, never saved)
     "finder_voice": True,          # "navigator, find the nearest ..." station searches by voice
     "finder_speak": True,          # crew reads out the nearest result

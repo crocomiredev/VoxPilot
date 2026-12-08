@@ -46,6 +46,7 @@ class Controller:
         self.finder_pending = None       # an unfinished spoken search waiting for the rest
         self.finder_window = 0.0         # until when "the second one" etc. means a result (after a search)
         self._last_voice = 0.0           # last time the mic heard you speaking (to never talk over you)
+        self._pending_wake = None        # (word, time): wake line held back in case the command follows at once
         self.said_words = collections.deque(maxlen=4)   # last few things you said: screen only, never saved
         self.said_partial = ""
         self.said_at = 0.0
@@ -256,6 +257,7 @@ class Controller:
                 self.said_partial = ev[1]
                 self.said_at = time.monotonic()
         self._finder_tick()
+        self._wake_tick()
         for i, e in enumerate(list(self.ui_events)):
             if e[0] == "finder_plot":
                 st, w = e[1]
@@ -292,6 +294,8 @@ class Controller:
     def heard(self, text: str, confidence: float = 1.0, simulated: bool = False):
         r = self.matcher.handle(text, confidence)
         tag = " (typed test)" if simulated else ""
+        if r.kind in ("command", "sleep"):
+            self._pending_wake = None
         if r.kind == "command":
             target = (self.profile.get("target_window") or "").strip()
             if target and not simulated:
@@ -315,11 +319,12 @@ class Controller:
             self.ui_events.append(("crew", ("wake", r.wake_word)))
             self.log(f'Activation word "{r.wake_word}". Listening for '
                      f'{self.matcher.window_seconds:g}s…{tag}', "wake")
-            ack = self.settings.get("ack", "voice")
-            if ack == "beep":
-                actions.beep()
-            elif ack == "voice":
-                self.role_line(r.wake_word, "wake")
+            # Don't answer straight away: people say "Computer, deploy landing gear" with a small pause after
+            # the word, and the recogniser often splits it there. The crew only says its "listening" line if
+            # you actually stop; if the command follows, you just hear the command's reply.
+            self._pending_wake = (r.wake_word, time.monotonic())
+            if float(self.settings.get("wake_ack_delay", 0.9) or 0) <= 0 or simulated:
+                self._wake_ack(r.wake_word)
         elif r.kind == "sleep":
             self.ui_events.append(("crew", ("idle",)))
             self.log("Stopped listening for commands until the next activation word.", "info")
@@ -552,6 +557,7 @@ class Controller:
         from . import finder
         word = self._finder_word(word)
         self.matcher.sleep()
+        self._pending_wake = None
         self.ui_events.append(("crew", ("idle",)))
         if finder.incomplete(text):
             now = time.monotonic()
@@ -593,6 +599,29 @@ class Controller:
                 self.voice_plot(word or self._finder_word(None), n, need_word=False)
             elif not finder.incomplete(text):          # "now look for gold" / "what about a python"
                 self._run_voice_search(word or self._finder_word(None), text, False)
+
+    def _wake_ack(self, word):
+        self._pending_wake = None
+        ack = self.settings.get("ack", "voice")
+        if ack == "beep":
+            actions.beep()
+        elif ack == "voice":
+            self.role_line(word, "wake")
+
+    def _wake_tick(self):
+        """Say the held-back wake line once you've paused after the activation word (and haven't
+        carried straight on with a command)."""
+        if self._pending_wake is None:
+            return
+        word, t0 = self._pending_wake
+        if not self.matcher.is_awake() or self.matcher.awake_word != word:
+            self._pending_wake = None        # a command, search or stop phrase came first
+            return
+        now = time.monotonic()
+        delay = float(self.settings.get("wake_ack_delay", 0.9) or 0)
+        quiet = now - self._last_voice >= 0.45
+        if (now - t0 >= delay and quiet) or now - t0 >= delay + 1.6:
+            self._wake_ack(word)
 
     def _finder_tick(self):
         p = self.finder_pending

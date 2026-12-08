@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.3
+- **Full-sentence commands, no waiting:** say "Computer, deploy landing gear" in one go. When you pause briefly after the activation word, the speech engine often ends the sentence there. Before this version, the crew then answered "Online. Awaiting input." straight away, talking over the rest of your sentence and making you wait for it. Now the crew only says its "listening" line once you've actually stopped after the activation word. If the command follows, you just hear the command's reply. Saying the activation word on its own and waiting still works as before.
+- New setting `wake_ack_delay` (seconds, default 0.9): how long the crew waits after an activation word before answering. 0 means at once, as before.
+
 ## 1.5.2
 - **Listener ticker:** the listener in the navigation bar now has a scrolling ticker of the last few things you said. New words type in from the right and older ones scroll off to the left, so you can see exactly what VoxPilot heard. With the Smart engine it updates live as you speak. The pop-out mini listener shows it too.
 - **Privacy:** the ticker is on screen only. The words are never logged, saved or sent anywhere, and they're cleared when you stop listening. Turn it off with **Settings → Privacy → Show the words I say in the listener**, and the speech engines stop passing the words along entirely. A test checks the words never reach the activity log.
