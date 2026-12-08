@@ -105,6 +105,9 @@ class App:
         self.listen_btn = ttk.Button(h, text="▶  Start listening", style="Big.TButton",
                                      command=self.toggle_listening)
         self.listen_btn.pack(side="right")
+        self.test_var = tk.BooleanVar(value=self.ctl.test_mode)
+        ttk.Checkbutton(h, text="🧪 Test mode (no key presses)", variable=self.test_var, style="Panel.TCheckbutton",
+                        command=lambda: self.ctl.set_test_mode(self.test_var.get())).pack(side="right", padx=(0, 12))
         self.pill = tk.Label(h, text="OFF", bg=C["panel2"], fg=C["dim"], padx=14, pady=6,
                              font=UF(10, True))
         self.pill.pack(side="right", padx=12)
@@ -1895,6 +1898,8 @@ class App:
             self.refresh_tree()
             self._phrase_info()
         self._refresh_status()
+        if getattr(self, "test_var", None) is not None and self.test_var.get() != self.ctl.test_mode:
+            self.test_var.set(self.ctl.test_mode)
         now = __import__("time").monotonic()
         if now - getattr(self, "_last_sync", 0) > 10:
             self._last_sync = now

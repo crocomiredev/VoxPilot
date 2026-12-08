@@ -1125,3 +1125,24 @@ def test_windows_speech_free_dictation_only_for_finder(tmp_path):
         for t in f.SAPI_PLOT_TARGETS:
             assert f.plot_course_target(h + " " + t) is not None, (h, t)
     assert "AppendDictation" in PS_SCRIPT and "$dict.Enabled = $useDictation" in PS_SCRIPT
+
+
+def test_test_mode_fires_commands_without_pressing(tmp_path):
+    import time as _t
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    said, pressed = [], []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.kb.press = lambda *a, **k: pressed.append(a)
+    ctl.kb.down = lambda *a: pressed.append(a)
+    ctl.set_test_mode(True)
+    assert ctl.heard("computer deploy landing gear").kind == "command"
+    _t.sleep(0.3)
+    assert pressed == [] and said == ["Landing gear deploying."]                 # reply yes, key press no
+    assert any("would press L" in line[2] for line in ctl.log_lines)
+    ctl.set_test_mode(False)
+    ctl.heard("computer deploy landing gear")
+    _t.sleep(0.3)
+    assert pressed and pressed[0][0] == "L"
+    assert "test_mode" not in ctl.settings                                        # never saved: off at next start

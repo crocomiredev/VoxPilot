@@ -148,6 +148,7 @@ class Executor:
         self.log = log or (lambda m: None)
         self.q: queue.Queue = queue.Queue()
         self._cancel = threading.Event()
+        self.test_mode = False      # test mode: everything happens except key, mouse and joystick presses
         threading.Thread(target=self._run, daemon=True, name="executor").start()
 
     def run(self, command: dict):
@@ -183,6 +184,9 @@ class Executor:
 
     def _do(self, a: dict):
         t = a.get("type")
+        if self.test_mode and t in ("key", "joy"):
+            self.log(f"🧪 Test mode: would {describe(a)[0].lower() + describe(a)[1:]}")
+            return
         if t == "key":
             times = max(1, int(a.get("times", 1) or 1))
             for i in range(times):

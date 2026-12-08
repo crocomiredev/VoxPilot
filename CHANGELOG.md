@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.5
+- **Test mode:** try VoxPilot without the game. Click **TEST** in the navigation bar's listener, or tick **🧪 Test mode (no key presses)** on the Voice commands page.
+  - Commands fire as normal: the crew replies, the crew board animates, and searches and "plot a course" work.
+  - Nothing is pressed (no keys, mouse buttons or vJoy buttons), and the log shows what would have been pressed ("🧪 Test mode: would press L").
+  - Elite doesn't need to be open or the active window.
+  - While it's on, the listener turns blue and reads "TEST MODE". It's never saved, so VoxPilot always starts with it off.
+
 ## 1.5.4
 - **Windows Speech is more accurate:** the "also understand natural phrasing" option ran Windows' free dictation alongside your commands. Dictation is far less accurate than your command list, and it often won with a misheard sentence. It's now off by default, and turned off once for everyone upgrading. Commands don't need it any more: the starter profile has over 1,300 built-in phrasings, including natural ones.
 - **Station finder on Windows Speech without dictation getting in the way:** searches and course requests have their own grammars. Free dictation is only allowed *after* an opener such as "find…", "where can I buy…", "I need…", "take me to the nearest…" or "plot a course to…", so it can't compete with ordinary commands. While the navigator waits for the rest of a search, plain dictation switches on for just those few seconds.

@@ -27,7 +27,8 @@ Say a phrase, and VoxPilot presses the keys for you.
 2. **Click ▶ Start listening.**
 3. Optional: open **Voices & replies**, paste your ElevenLabs API key and click **Save & connect**, then **Generate voice lines**.
 4. Switch to Elite and say **"Computer, deploy landing gear."** You can say it as one sentence; no need to wait after "Computer". The crew only answers the activation word on its own if you stop after it. You can also say **"Navigator"** on its own, wait for the beep, then say **"galaxy map"**, **"comms panel"** and so on. The listening window stays open while you keep giving commands. Say **"that's all"**, **"dismissed"** or **"stand down"** to close it early.
-5. Before going in-game, you can type a phrase into **Try a phrase** at the bottom. It tells you exactly what would happen, without pressing anything.
+5. **Test without the game:** click **TEST** in the navigation bar (or tick **🧪 Test mode** on the Voice commands page) and talk to your crew. Commands fire, the crew replies and the board animates, but nothing is pressed: the log shows what *would* be pressed. Elite doesn't need to be running. It turns off again when you restart VoxPilot.
+6. Before going in-game, you can type a phrase into **Try a phrase** at the bottom. It tells you exactly what would happen, without pressing anything.
 
 ## Activation words
 

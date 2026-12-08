@@ -47,6 +47,7 @@ class Controller:
         self.finder_window = 0.0         # until when "the second one" etc. means a result (after a search)
         self._last_voice = 0.0           # last time the mic heard you speaking (to never talk over you)
         self._pending_wake = None        # (word, time): wake line held back in case the command follows at once
+        self.test_mode = False           # fire commands without pressing anything (not saved: off at each start)
         self.said_words = collections.deque(maxlen=4)   # last few things you said: screen only, never saved
         self.said_partial = ""
         self.said_at = 0.0
@@ -160,6 +161,15 @@ class Controller:
         from .intent import IntentMatcher
         o = self._engine_options()
         return IntentMatcher.from_grammar(self.matcher.grammar(), o["activation_words"], o["groups"], o["disabled"])
+
+    def set_test_mode(self, on: bool):
+        """Test mode: commands, replies, the crew board and searches all work, but no key, mouse or joystick
+        presses are sent, and Elite doesn't have to be the active window (or open at all)."""
+        self.test_mode = bool(on)
+        self.executor.test_mode = bool(on)
+        self.log("🧪 Test mode on: commands fire, but nothing is pressed. Elite doesn't need to be open."
+                 if on else "Test mode off: commands press keys again.", "wake" if on else "info")
+        self.ui_events.append(("state", None))
 
     def said_text(self) -> str:
         """The last few things you said, oldest first, for the listener's ticker (memory only)."""
@@ -298,7 +308,7 @@ class Controller:
             self._pending_wake = None
         if r.kind == "command":
             target = (self.profile.get("target_window") or "").strip()
-            if target and not simulated:
+            if target and not simulated and not self.test_mode:
                 title = keys.foreground_window_title()
                 if keys.IS_WINDOWS and target.lower() not in title.lower():
                     self.log(f'"{r.text}" ignored, because "{target}" isn\'t the active window', "warn")
@@ -313,6 +323,8 @@ class Controller:
                 if line:
                     self.say_as(word, line)
             said = f'  🗣 "{line}"' if line else ""
+            if self.test_mode:
+                tag += " (test mode: nothing pressed)"
             self.last_command = r.text
             self.log(f'✓ "{r.text}" → {actions.summarize(r.command["actions"])}{said}{tag}', "good")
         elif r.kind == "wake":
@@ -756,7 +768,9 @@ class Controller:
         acts, problems = finder.plot_actions(steps, self.elite_binds())
         for p in problems:
             self.log(p, "warn")
-        if from_click and keys.IS_WINDOWS:
+        if self.test_mode:
+            pass                       # nothing is pressed, so Elite doesn't need to be open
+        elif from_click and keys.IS_WINDOWS:
             if not keys.focus_elite():
                 self.log(f"Elite isn't running. {system} is copied: paste it into the galaxy map search.", "warn")
                 return False
@@ -769,7 +783,7 @@ class Controller:
         if self.settings.get("finder_speak", True):
             self.say_as(word or self._finder_word(None), line, generate=True)
         self.log(f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
-                 + ".", "good")
+                 + (" (test mode: the galaxy-map key presses are only listed)" if self.test_mode else "") + ".", "good")
         return True
 
     def shutdown(self):

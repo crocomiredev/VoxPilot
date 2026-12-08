@@ -274,6 +274,7 @@ def _inside(r, x, y) -> bool:
 
 
 # ---- navigation bar (pure drawing, also used for previews) ----------------------------
+TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
 PAGES = [("home", "HOME"), ("voice", "VOICE COMMANDS"), ("board", "CREW BOARD"), ("finder", "STATION FINDER"),
          ("hud", "HUD COLOUR")]
 NAV_H = 54
@@ -327,15 +328,29 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     cv.create_rectangle(px0, 14, px1, h - 14, fill=ED["orange"] if hotp else ED["faint"], outline="")
     cv.create_rectangle(px0 + 7, 21, px1 - 7, h - 21, outline=ED["ink"] if hotp else ED["orange"])
     hits["pop"] = (px0, 14, px1, h - 14)
-    lx1 = px0 - 12
+    # test mode: fire commands without pressing anything
+    test = st.get("test")
+    tx1 = px0 - 8
+    tx0 = tx1 - 48
+    hott = hover == "test"
+    cv.create_rectangle(tx0, 14, tx1, h - 14, fill=TEST_BLUE if test else (ED["faint"] if not hott else ED["dim"]),
+                        outline=TEST_BLUE if (hott or test) else "")
+    cv.create_text((tx0 + tx1) / 2, h / 2, text="TEST", fill=ED["ink"] if test else (TEST_BLUE if hott else ED["mid"]),
+                   font=font(9, True))
+    hits["test"] = (tx0, 14, tx1, h - 14)
+    lx1 = tx0 - 12
     lx0 = max(x + 14, lx1 - 380)
     # row 1: status and mic level
     label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
+    if test:
+        label = "TEST MODE · " + (awake.upper() if (on and awake) else ("LISTENING" if on else "NOT LISTENING"))
     dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
+    if test and on:
+        dot = TEST_BLUE if (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
     cv.create_oval(lx0, 10, lx0 + 9, 19, fill=dot, outline="")
     lab_w = min(measure(label, 10) + 8, (lx1 - lx0) * 0.68)
-    cv.create_text(lx0 + 15, 14.5, text=label, anchor="w", fill=ED["orange"] if on else ED["mid"], font=font(10, True),
-                   width=lab_w)
+    cv.create_text(lx0 + 15, 14.5, text=label, anchor="w", fill=TEST_BLUE if test else (ED["orange"] if on else ED["mid"]),
+                   font=font(10, True), width=lab_w)
     mx0 = lx0 + 15 + lab_w + 8
     if lx1 - mx0 > 40:
         n = max(6, min(18, int((lx1 - mx0) / 9)))
@@ -636,7 +651,8 @@ class Shell:
             where = "  ·  ".join(x for x in ((ship.label if ship else ""), (w.system or "")) if x)
         return {"listening": ctl.listening, "awake": self.awake if ctl.listening else None, "level": self.level,
                 "last": ctl.last_command, "where": where, "said": self.ticker,
-                "said_age": time.monotonic() - ctl.said_at, "show_words": ctl.settings.get("show_words", True)}
+                "said_age": time.monotonic() - ctl.said_at, "show_words": ctl.settings.get("show_words", True),
+                "test": ctl.test_mode}
 
     # ---- navigation bar
     def draw_nav(self):
@@ -663,6 +679,9 @@ class Shell:
             self.app.toggle_listening()
         elif k == "pop":
             self.toggle_mini()
+        elif k == "test":
+            self.ctl.set_test_mode(not self.ctl.test_mode)
+            self.draw_nav()
         elif k in dict(PAGES):
             self.show(k)
 
@@ -746,8 +765,9 @@ class MiniListener(tk.Toplevel):
         dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
         cv.create_oval(12, 13, 21, 22, fill=dot, outline="")
         cv.create_text(28, 17, anchor="w", fill=ED["orange"] if on else ED["mid"], font=f(10, True),
-                       text=((f"LISTENING · {awake.upper()}" if awake else "VOXPILOT LISTENING") if on
-                             else "VOXPILOT · NOT LISTENING"))
+                       text=(("TEST · " if st.get("test") else "")
+                             + ((f"LISTENING · {awake.upper()}" if awake else "VOXPILOT LISTENING") if on
+                                else "VOXPILOT · NOT LISTENING")))
         lvl = float(st.get("level", 0)) if on else 0
         n = 14
         for i in range(n):
