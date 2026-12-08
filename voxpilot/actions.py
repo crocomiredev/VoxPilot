@@ -51,7 +51,8 @@ def describe(action: dict) -> str:
 APP_ACTIONS = {
     "crew_board_open": "Open the crew board",
     "crew_board_close": "Close the crew board",
-    "finder_open": "Show the station finder",
+    "finder_open": "Show the station finder (and the last results)",
+    "finder_clear": "Clear the station search results",
     "test_mode_on": "Turn test mode on",
     "test_mode_off": "Turn test mode off",
 }

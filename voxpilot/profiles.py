@@ -152,6 +152,26 @@ class Store:
     def save_settings(self, s: dict):
         _atomic_write(self.settings_file, s)
 
+    # the last station search (its reading and results, not your words), shown again next time
+    @property
+    def finder_file(self) -> Path:
+        return self.settings_file.parent / "finder_last.json"
+
+    def save_finder_last(self, d: dict):
+        _atomic_write(self.finder_file, d)
+
+    def load_finder_last(self) -> dict | None:
+        try:
+            return json.loads(self.finder_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def clear_finder_last(self):
+        try:
+            self.finder_file.unlink()
+        except OSError:
+            pass
+
     # profiles
     def path_for(self, name: str) -> Path:
         return self.profile_dir / f"{_slug(name)}.json"

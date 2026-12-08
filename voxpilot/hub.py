@@ -639,8 +639,14 @@ class Shell:
         if kind == "level":
             self.level = max(float(data), self.level * 0.6)
         elif kind == "finder_busy":
+            q, text, spoken = data
+            if spoken and self.ctl.settings.get("finder_open", True):
+                self.show("finder")                  # show your search straight away, while it runs
             if "finder" in self.pages:
-                self.pages["finder"].busy(data)
+                self.pages["finder"].busy(q, text)
+        elif kind == "finder_cleared":
+            if "finder" in self.pages:
+                self.pages["finder"].clear_view()
         elif kind == "finder":
             res, spoken = data
             if spoken and self.ctl.settings.get("finder_open", True):

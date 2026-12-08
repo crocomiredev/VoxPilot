@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 5
+PROFILE_VERSION = 6
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -323,6 +323,13 @@ APP_COMMANDS = [
     ("crew_board_close", "computer",
      ["[close|hide|dismiss|put away] [the|] crew board", "crew board [off|away|down]"],
      ["Crew board closed.", "Hiding crew board."]),
+    ("finder_open", "navigator",
+     ["[show|open|bring up|pull up|display] [me|] [the|my|our] [last|latest|previous|] [search|search results|results|"
+      "station finder|station search]", "[back to|go to] [the|] [station finder|search results]"],
+     ["Here are the results, sir.", "Station finder, sir."]),
+    ("finder_clear", "navigator",
+     ["[clear|delete|wipe|reset] [the|my|our] [search|search results|results|station search]"],
+     ["Search results cleared, sir.", "Cleared, sir."]),
 ]
 
 
@@ -385,11 +392,11 @@ def upgrade_profile(p: dict) -> bool:
     if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
-    if is_elite and v < 5:
-        # 1.5.9: "Computer, open/close the crew board"
+    if is_elite and v < 6:
+        # 1.5.9: "Computer, open/close the crew board"; 1.5.11: "Navigator, show/clear the search results"
         have = {c.get("app_action") for c in p["commands"]}
-        if "computer" in p.get("activation_words", []):
-            p["commands"] += [make_app_command(a) for a in APP_COMMANDS if a[0] not in have]
+        words = p.get("activation_words", [])
+        p["commands"] += [make_app_command(a) for a in APP_COMMANDS if a[0] not in have and a[1] in words]
     if is_elite and v < 4:
         # 1.5.0: more natural phrases (only adds; your own phrases stay)
         for c in p["commands"]:

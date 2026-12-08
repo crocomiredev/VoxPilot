@@ -68,6 +68,9 @@ The editor shows every phrasing it will accept. It also warns you about duplicat
 
 ## Speech engines
 
+**VoxPilot Smart** (the default) is VoxPilot's own engine. It runs the free Vosk recogniser two ways at once: one writes down what you said, the other only knows your commands. VoxPilot's intent matcher then decides what you meant and won't guess when unsure. All engines know common mishearings of Elite words ("material traitor" → material trader, "gimble" → gimballed), Whisper gets a list of Elite terms as a hint, and Windows Speech matches station searches against 500+ fixed Elite names.
+
+
 Pick one in **Settings → Speech engine**. You can switch at any time, even while listening.
 
 | Engine | Best for | Notes |
@@ -140,6 +143,7 @@ It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", 
 - **The crew answers:** the navigator reads out the nearest result, and the finder window opens with the full list: distance, arrival distance, pads, what they stock and when the data was last updated.
 - **Plot a course:** say "Navigator, **plot a course to the nearest station**". Other forms work too: "…the closest result", "…the second closest one", "…the farthest one", "…result number 3", or a station or system name from the list ("…to Jameson Memorial", "…to Wolf 359"). "Set a course for…", "take me to…" and "navigate to…" work as well. Or double-click a result. VoxPilot copies the system name, opens the galaxy map with *your* keys, pastes it into the search and plots the route. Elite must be the active window. Galaxy-map timing varies between PCs, so if it doesn't land on the right button, adjust **Plot steps…** in the finder window (longer waits usually fix it). **Copy system name** always works: paste it with Ctrl+V in the galaxy map search.
 - **Already in that system?** Then there's no route to plot. VoxPilot opens your navigation panel, where the station is listed, copies its name, and the navigator tells you how far it is from the star. Select it there and lock it as your destination. Elite has no keyboard search for stations inside a system, so VoxPilot can't make that last click for you.
+- **Last results:** the most recent search stays on the Station finder page, even after a restart. Say "Navigator, **show the search results**" to bring it up, or "Navigator, **clear the search results**" (or click **CLEAR RESULTS**) to wipe it. Only the search's meaning and the stations are saved (in `data\finder_last.json`), never your words.
 - **Data:** [Spansh](https://spansh.co.uk), which collects players' game data, so stock can be a few days old. Voice searches work with the Smart, Windows and Whisper engines. With Windows Speech, free dictation only listens after an opener like "find…", "where can I buy…" or "plot a course to…", so it never interferes with your commands. Plain Vosk only knows your fixed phrases, so use the finder window with that one.
 
 ## Ship HUD colour

@@ -70,9 +70,11 @@ def finder_event(intent, text: str, enabled: bool = True, followup: bool = False
     if not enabled or not text or intent is None:
         return None
     from ..finder import is_search, is_weak_search, plot_course_target
+    from ..vocab import elite_fix
     word, rest = intent.split_word(text)
     if not rest:
         return None
+    rest = elite_fix(rest)
     if is_search(rest):
         return ("query", word, rest)
 
@@ -123,8 +125,9 @@ def snap_to_grammar(text: str, grammar: list[str], min_score: float = 0.72) -> t
     return None, best_score
 
 
-def bias_prompt(grammar: list[str], limit_chars: int = 600) -> str:
-    """A short vocabulary hint for transcription engines (activation words and common words first)."""
+def bias_prompt(grammar: list[str], limit_chars: int = 600, extra: list[str] | None = None) -> str:
+    """A short vocabulary hint for transcription engines: your command words first (activation words and
+    common words), then Elite terms (extra) in whatever room is left."""
     counts: dict[str, int] = {}
     for p in grammar:
         if p == "[unk]":
@@ -133,9 +136,16 @@ def bias_prompt(grammar: list[str], limit_chars: int = 600) -> str:
             counts[w] = counts.get(w, 0) + 1
     words = sorted(counts, key=lambda w: (-counts[w], w))
     out, n = [], 0
+    budget = limit_chars * (0.55 if extra else 1.0)
     for w in words:
-        if n + len(w) + 2 > limit_chars:
+        if n + len(w) + 2 > budget:
             break
+        out.append(w)
+        n += len(w) + 2
+    have = set(out)
+    for w in extra or []:
+        if w.lower() in have or n + len(w) + 2 > limit_chars:
+            continue
         out.append(w)
         n += len(w) + 2
     return ", ".join(out)

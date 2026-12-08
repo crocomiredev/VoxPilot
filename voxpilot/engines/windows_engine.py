@@ -42,7 +42,7 @@ try {
     if ($l.Trim().Length -gt 0) { $phrases.Add($l) }
   }
   # station finder: activation words, search/course openers and course targets
-  $words = @(); $searchHeads = @(); $plotHeads = @(); $plotTargets = @()
+  $words = @(); $searchHeads = @(); $plotHeads = @(); $plotTargets = @(); $items = @(); $sizes = @(); $mounts = @()
   while ($true) {
     $l = [Console]::In.ReadLine()
     if ($l -eq $null -or $l -eq '__GO__') { break }
@@ -54,6 +54,9 @@ try {
       'SEARCH' { $searchHeads = $items }
       'PLOT' { $plotHeads = $items }
       'TARGETS' { $plotTargets = $items }
+      'ITEMS' { $itemList = $items }
+      'SIZES' { $sizes = $items }
+      'MOUNTS' { $mounts = $items }
     }
   }
   $rec = $null
@@ -97,6 +100,36 @@ try {
     $rec.LoadGrammar($g)
   }
   try {
+    # searches for known Elite things as fixed phrases (best accuracy): [word] opener [size] [mount] item
+    if ($searchHeads.Count -gt 0 -and $itemList -ne $null -and $itemList.Count -gt 0) {
+      $gb3 = New-Object System.Speech.Recognition.GrammarBuilder
+      $gb3.Culture = $rec.RecognizerInfo.Culture
+      if ($words.Count -gt 0) {
+        $wc3 = New-Object System.Speech.Recognition.Choices
+        $wc3.Add([string[]]$words)
+        $gb3.Append((New-Object System.Speech.Recognition.GrammarBuilder($wc3)), 0, 1)
+      }
+      $hc3 = New-Object System.Speech.Recognition.Choices
+      $hc3.Add([string[]]$searchHeads)
+      $gb3.Append($hc3)
+      if ($sizes.Count -gt 0) {
+        $sc3 = New-Object System.Speech.Recognition.Choices
+        $sc3.Add([string[]]$sizes)
+        $gb3.Append((New-Object System.Speech.Recognition.GrammarBuilder($sc3)), 0, 1)
+      }
+      if ($mounts.Count -gt 0) {
+        $mc3 = New-Object System.Speech.Recognition.Choices
+        $mc3.Add([string[]]$mounts)
+        $gb3.Append((New-Object System.Speech.Recognition.GrammarBuilder($mc3)), 0, 1)
+      }
+      $ic3 = New-Object System.Speech.Recognition.Choices
+      $ic3.Add([string[]]$itemList)
+      $gb3.Append($ic3)
+      $g3 = New-Object System.Speech.Recognition.Grammar($gb3)
+      $g3.Name = 'searchitems'
+      $g3.Priority = 6
+      $rec.LoadGrammar($g3)
+    }
     if ($searchHeads.Count -gt 0) { Add-VpGrammar 'search' $searchHeads $null $true }
     if ($plotHeads.Count -gt 0) {
       if ($plotTargets.Count -gt 0) { Add-VpGrammar 'plot' $plotHeads $plotTargets $false }
@@ -209,10 +242,13 @@ class WindowsSpeechListener(BaseListener):
         """Search/course openers for the station-finder grammars (dictation only after one of these)."""
         if not self.options.get("finder", True):
             return ""
-        from ..finder import SAPI_PLOT_HEADS, SAPI_PLOT_TARGETS, SAPI_SEARCH_HEADS
+        from ..finder import (SAPI_MOUNTS, SAPI_PLOT_HEADS, SAPI_PLOT_TARGETS, SAPI_SEARCH_HEADS, SAPI_SIZES,
+                              sapi_item_phrases)
         words = [w for w in self.options.get("activation_words", []) if w and "|" not in w]
         return ("WORDS\t" + "|".join(words) + "\n" + "SEARCH\t" + "|".join(SAPI_SEARCH_HEADS) + "\n"
-                + "PLOT\t" + "|".join(SAPI_PLOT_HEADS) + "\n" + "TARGETS\t" + "|".join(SAPI_PLOT_TARGETS) + "\n")
+                + "PLOT\t" + "|".join(SAPI_PLOT_HEADS) + "\n" + "TARGETS\t" + "|".join(SAPI_PLOT_TARGETS) + "\n"
+                + "ITEMS\t" + "|".join(sapi_item_phrases()) + "\n" + "SIZES\t" + "|".join(SAPI_SIZES) + "\n"
+                + "MOUNTS\t" + "|".join(SAPI_MOUNTS) + "\n")
 
     def _sync_dictation(self, proc):
         """Plain dictation on only while the crew is waiting for the rest of a search (or results follow-up)."""
@@ -317,7 +353,7 @@ def decide_windows(intent: IntentMatcher, grammar_name: str, text: str, conf: fl
     """Pure decision logic (unit-tested). Returns a list of (event, payload-tuple)."""
     if not text:
         return []
-    if grammar_name in ("search", "plot", "plotname"):     # dictation only after a search/course opener
+    if grammar_name in ("search", "searchitems", "plot", "plotname"):  # finder grammars
         fe = finder_event(intent, text, finder, True)
         return [(fe[0], fe[1:])] if fe and fe[0] != "followup" else []
     if grammar_name == "dict":

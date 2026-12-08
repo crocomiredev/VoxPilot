@@ -77,6 +77,7 @@ class FinderPanel(tk.Frame):
         self.plot_btn = self._button(bot, "PLOT COURSE", self.plot, primary=True)
         self.plot_btn.pack(side="left")
         self._button(bot, "COPY SYSTEM NAME", self.copy).pack(side="left", padx=8)
+        self._button(bot, "CLEAR RESULTS", self.clear).pack(side="left")
         self._button(bot, "PLOT STEPS…", self.edit_steps).pack(side="right")
         self.status = tk.Label(self, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(10), anchor="w",
                                justify="left", wraplength=940)
@@ -84,12 +85,14 @@ class FinderPanel(tk.Frame):
         tk.Label(self, text="Data: Spansh (spansh.co.uk), from players' game data. Stock can be a few days old.",
                  bg=ED["bg"], fg=ED["faint"], font=self.f(9), anchor="w").pack(fill="x", padx=16, pady=(0, 8))
         self.refresh_where()
-        if ctl.finder_result is not None:
+        if ctl.finder_result is not None:          # the last search (also after a restart)
             self.show(ctl.finder_result)
 
 
     def on_show(self):
         self.refresh_where()
+        if self.ctl.finder_result is not None and self.result is not self.ctl.finder_result:
+            self.show(self.ctl.finder_result)     # come back to the last results
         self.entry.focus_set()
 
     # ---- look
@@ -133,7 +136,9 @@ class FinderPanel(tk.Frame):
             return
         self.busy(q)
 
-    def busy(self, q):
+    def busy(self, q, text=None):
+        if text:                                   # what you said, in the search box
+            self.q.set(text)
         self.understood.configure(text=f"SEARCHING FOR  {q.describe().upper()}…")
         self.tree.delete(*self.tree.get_children())
         self.status.configure(text="")
@@ -141,6 +146,8 @@ class FinderPanel(tk.Frame):
     def show(self, res):
         self.result = res
         self.refresh_where()
+        # the search box shows what you asked for (or, after a restart, VoxPilot's reading of it)
+        self.q.set(self.ctl.finder_text or res.query.describe())
         q = res.query
         head = f"{len(res.stations)} RESULTS FOR  {q.describe().upper()}  NEAR {res.reference.upper()}"
         if res.error:
@@ -170,6 +177,16 @@ class FinderPanel(tk.Frame):
             self.tree.focus(iid)
             self.tree.see(iid)
             self._sel_changed()
+
+    def clear(self):
+        self.ctl.clear_search()
+
+    def clear_view(self):
+        self.result = None
+        self.q.set("")
+        self.tree.delete(*self.tree.get_children())
+        self.understood.configure(text="")
+        self.status.configure(text="Results cleared.")
 
     def _selected(self):
         sel = self.tree.selection()

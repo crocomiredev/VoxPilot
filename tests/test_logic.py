@@ -971,6 +971,12 @@ def test_plot_course_to_nearest_ordinal_farthest_or_name():
     assert finder_event(im, "navigator plot a course to the nearest station") == ("plot", "navigator", 1)
 
 
+def _store(tmp_path):
+    """A Store that keeps profiles AND settings in the test's temp folder (never the real data/)."""
+    from voxpilot.profiles import Store
+    return Store(tmp_path / "profiles", tmp_path / "settings.json")
+
+
 def _elite_intent():
     from voxpilot.intent import IntentMatcher
     from voxpilot.matcher import Matcher
@@ -1056,7 +1062,7 @@ def test_spoken_words_shown_but_never_logged(tmp_path):
     """The ticker's words live in memory only: not in the activity log, not in settings, gone on stop."""
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     ctl.events.put(("said_partial", "navigator find the"))
     ctl.events.put(("said", "navigator find the nearest material trader"))
     ctl.poll()
@@ -1076,7 +1082,7 @@ def test_full_sentence_commands_dont_wait_for_the_crew(tmp_path):
     import time as _t
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     said = []
     ctl.speaker.say = lambda text, *a, **k: said.append(text)
     ctl.listening = True
@@ -1106,7 +1112,7 @@ def test_windows_speech_free_dictation_only_for_finder(tmp_path):
     from voxpilot.engines.windows_engine import PS_SCRIPT, decide_windows
     from voxpilot.profiles import DEFAULT_SETTINGS, Store
     assert DEFAULT_SETTINGS["windows_dictation"] is False
-    st = Store(tmp_path)
+    st = _store(tmp_path)
     st.settings_file.parent.mkdir(parents=True, exist_ok=True)
     st.settings_file.write_text(_json.dumps({"settings_version": 4, "windows_dictation": True}))
     s = st.load_settings()
@@ -1131,7 +1137,7 @@ def test_test_mode_fires_commands_without_pressing(tmp_path):
     import time as _t
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     said, pressed = [], []
     ctl.speaker.say = lambda text, *a, **k: said.append(text)
     ctl.kb.press = lambda *a, **k: pressed.append(a)
@@ -1154,7 +1160,7 @@ def test_crew_doesnt_hear_itself(tmp_path):
     import time as _t
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
 
     class L:
         options = {}
@@ -1184,7 +1190,7 @@ def test_plot_course_in_current_system_targets_the_station(tmp_path):
     from voxpilot import finder as f
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     said, pressed = [], []
     ctl.speaker.say = lambda text, *a, **k: said.append(text)
     ctl.kb.press = lambda *a, **k: pressed.append(a[0])
@@ -1208,7 +1214,7 @@ def test_station_finder_lines_never_use_elevenlabs(tmp_path):
     from voxpilot import systemvoice
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     el_calls, free_calls = [], []
     ctl.bank.clip = lambda text, ids, generate=None: el_calls.append(text)
     real = systemvoice.speak
@@ -1294,7 +1300,7 @@ def test_nav_listener_name_clears_when_listening_window_ends(tmp_path):
     from voxpilot.controller import Controller
     from voxpilot.hub import Shell
     from voxpilot.profiles import Store
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     ctl.speaker.say = lambda *a, **k: None
     ctl.listening = True
 
@@ -1315,7 +1321,7 @@ def test_crew_board_voice_commands(tmp_path):
     from voxpilot.controller import Controller
     from voxpilot.profiles import Store
     from voxpilot.starter import PROFILE_VERSION, elite_profile, upgrade_profile
-    ctl = Controller(Store(tmp_path))
+    ctl = Controller(_store(tmp_path))
     ctl.speaker.say = lambda *a, **k: None
     assert ctl.heard("computer open the crew board").kind == "command"
     assert ctl.heard("computer close the crew board").kind == "command"
@@ -1327,3 +1333,56 @@ def test_crew_board_voice_commands(tmp_path):
     upgrade_profile(p)
     assert p["version"] == PROFILE_VERSION
     assert {c.get("app_action") for c in p["commands"]} >= {"crew_board_open", "crew_board_close"}
+
+
+def test_elite_vocabulary_fixes_mishearings():
+    from voxpilot import finder as f
+    from voxpilot.engines.common import bias_prompt
+    from voxpilot.vocab import ELITE_TERMS, elite_fix
+    assert elite_fix("find a material traitor") == "find a material trader"
+    assert elite_fix("gimble multi canon") == "gimballed multi cannon"
+    assert elite_fix("where can i sell try tium") == "where can i sell tritium"
+    assert elite_fix("plot a course to shin rata dez ra") == "plot a course to shinrarta dezhra"
+    assert elite_fix("eject the crate") == "eject the crate"                      # never over-corrects
+    assert f.parse("find a five a frame shift dry").describe() == "5A Frame Shift Drive"
+    assert f.parse("where can i buy a crate mark two").ship == "Krait MkII"
+    p = bias_prompt(["computer deploy landing gear"], limit_chars=850, extra=ELITE_TERMS)
+    assert "computer" in p and "Anaconda" in p and len(p) <= 850
+
+
+def test_windows_search_item_phrases_all_parse():
+    import random
+    from voxpilot import finder as f
+    items = f.sapi_item_phrases()
+    assert len(items) > 400 and all("|" not in i for i in items)
+    rnd = random.Random(3)
+    for _ in range(2000):
+        t = " ".join(x for x in (rnd.choice(f.SAPI_SEARCH_HEADS), rnd.choice([""] + f.SAPI_SIZES),
+                                 rnd.choice([""] + f.SAPI_MOUNTS), rnd.choice(items)) if x)
+        assert not f.parse(t).empty(), t
+
+
+def test_last_search_is_remembered_shown_and_clearable(tmp_path):
+    import time as _t
+    from voxpilot import finder as f
+    from voxpilot.controller import Controller
+    ctl = Controller(_store(tmp_path))
+    ctl.speaker.say = lambda *a, **k: None
+    real = f.search
+    f.search = lambda q, **k: f.SearchResult(q, [f.Station("Galileo", "Sol", 3.0, 500.0, "Ocellus Starport", "L", "",
+                                                           ["4A Gimballed Multi-Cannon"])], "Sol")
+    try:
+        ctl.find("find the nearest 4a gimballed multi cannon", word="navigator", spoken=True)
+        _t.sleep(0.4)
+    finally:
+        f.search = real
+    busy = [e[1] for e in ctl.ui_events if e[0] == "finder_busy"]
+    assert busy and busy[0][1] == "find the nearest 4a gimballed multi cannon" and busy[0][2] is True
+    saved = (tmp_path / "finder_last.json").read_text()
+    assert "Galileo" in saved and "find the nearest" not in saved                  # your words aren't saved
+    ctl2 = Controller(_store(tmp_path))                                             # after a restart
+    assert ctl2.finder_result.stations[0].name == "Galileo"
+    assert ctl2.finder_result.query.describe() == "4A gimballed Multi-Cannon"
+    ctl2.clear_search()
+    assert ctl2.finder_result is None and not (tmp_path / "finder_last.json").exists()
+    assert Controller(_store(tmp_path)).finder_result is None

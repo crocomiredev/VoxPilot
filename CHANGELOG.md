@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.11
+- **Elite vocabulary for better recognition:**
+  - **All engines:** common mishearings of Elite words are fixed before matching, e.g. "material traitor" → material trader, "gimble" → gimballed, "multi canon" → multi-cannon, "heat sync" → heat sink, "shin rata dez ra" → Shinrarta Dezhra, "crate mark two" → Krait Mk II.
+  - **Whisper:** gets a hint list of Elite terms (ship names, modules, commodities, services, places).
+  - **Windows Speech:** station searches now match fixed phrases for every module, ship, commodity and service the finder knows (500+), with sizes, ratings and mounts ("find a five a frame shift drive"). That's far more accurate than free dictation, which remains only as a fallback.
+  - The finder also understands plurals ("railguns", "life supports").
+- **Your search text is shown:** when the navigator starts a search by voice, VoxPilot switches to the Station finder page straight away, with what you said in the search box while it searches.
+- **Last results are remembered:** they're shown again whenever you come back to the Station finder, even after restarting VoxPilot. Only the search's meaning (e.g. "4A gimballed Multi-Cannon") and the stations are saved, never your words. **"Navigator, show the search results"** brings them up.
+- **Clear results:** a **CLEAR RESULTS** button, or **"Navigator, clear the search results"**.
+
 ## 1.5.10
 - **"Computer, open the crew board" now switches to the Crew board tab** in VoxPilot's window instead of opening a separate window. If VoxPilot is minimised it comes back up, and if Elite had keyboard focus it's handed straight back, so your next commands still reach the game. **"Computer, close the crew board"** returns to the tab you were on before (and closes the pop-out window if that's open). The pop-out window is still there: right-click the board.
 

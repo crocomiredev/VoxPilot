@@ -42,7 +42,7 @@ MODULES = {
     "Seismic Charge Launcher": (["Seismic Charge Launcher"], ["seismic charge", "seismic"], "weapon", (2, 2)),
     "Sub-Surface Displacement Missile": (["Sub-Surface Displacement Missile"], ["displacement missile", "sub surface"],
                                          "weapon", (1, 2)),
-    "Frame Shift Drive": (["Frame Shift Drive"], ["frame shift drive", "frame shift", "fsd", "jump drive"],
+    "Frame Shift Drive": (["Frame Shift Drive"], ["frame shift drive", "frame shift", "fsd", "f s d", "jump drive"],
                           "core", (2, 8)),
     "Power Plant": (["Power Plant"], ["power plant", "powerplant", "reactor"], "core", (2, 8)),
     "Thrusters": (["Thrusters"], ["thrusters", "thruster", "engines"], "core", (2, 8)),
@@ -56,14 +56,14 @@ MODULES = {
                                   "optional", (1, 8)),
     "Prismatic Shield Generator": (["Prismatic Shield Generator"], ["prismatic", "prismatic shield"], "optional",
                                    (1, 8)),
-    "Shield Cell Bank": (["Shield Cell Bank"], ["shield cell bank", "shield cells", "scb"], "optional", (1, 8)),
+    "Shield Cell Bank": (["Shield Cell Bank"], ["shield cell bank", "shield cells", "scb", "s c b"], "optional", (1, 8)),
     "Cargo Rack": (["Cargo Rack"], ["cargo rack", "cargo racks"], "optional", (1, 8)),
     "Hull Reinforcement Package": (["Hull Reinforcement Package"], ["hull reinforcement", "hull reinforcements",
                                                                     "hrp"], "optional", (1, 5)),
     "Module Reinforcement Package": (["Module Reinforcement Package"], ["module reinforcement", "mrp"], "optional",
                                      (1, 5)),
     "Auto Field-Maintenance Unit": (["Auto Field-Maintenance Unit"], ["auto field maintenance", "afmu",
-                                                                      "field maintenance"], "optional", (1, 8)),
+                                                                      "a f m u", "field maintenance"], "optional", (1, 8)),
     "Detailed Surface Scanner": (["Detailed Surface Scanner"], ["detailed surface scanner", "surface scanner",
                                                                 "dss"], "optional", (1, 1)),
     "Fighter Hangar": (["Fighter Hangar"], ["fighter hangar", "fighter bay"], "optional", (5, 7)),
@@ -321,6 +321,38 @@ SAPI_PLOT_TARGETS = [
 ]
 
 
+def sapi_item_phrases() -> list[str]:
+    """Everything the finder can look for, as fixed phrases for Windows Speech (far more accurate than
+    dictation for Elite names)."""
+    out = set()
+    for _key, (_names, syns, _kind, _sizes) in MODULES.items():
+        out.update(s for s in syns if len(s) > 2)
+        out.update(s + "s" for s in syns if len(s) > 3 and not s.endswith("s"))
+    for syns in SHIPS.values():
+        out.update(syns)
+        out.update("a " + s for s in syns)
+        out.update("an " + s for s in syns if s[0] in "aeiou")
+    for syns in SERVICES.values():
+        out.update(syns)
+    for k in TRADER_KINDS:
+        out.add(f"{k} material trader")
+    for k in BROKER_KINDS:
+        out.add(f"{k} tech broker")
+        out.add(f"{k} technology broker")
+    out.update(c.lower() for c in COMMODITIES)
+    out.update(COMMODITY_SYN)
+    return sorted(p for p in out if "|" not in p and p.strip())
+
+
+SAPI_SIZES = ([f"size {w}" for w in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
+              + [f"class {w}" for w in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
+              + [f"{w} slot" for w in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
+              + [f"{w} {r}" for w in ("one", "two", "three", "four", "five", "six", "seven", "eight")
+                 for r in ("a", "b", "c", "d", "e")]
+              + ["a small", "a medium", "a large", "a huge", "small", "medium", "large", "huge", "a", "an", "some"])
+SAPI_MOUNTS = ["fixed", "gimballed", "turreted"]
+
+
 def is_search(rest: str) -> bool:
     return bool(TRIGGER.match(_norm(rest)))
 
@@ -423,18 +455,20 @@ def _find_phrase(t: str, table: dict) -> tuple[str | None, str]:
     best, best_len, best_syn = None, 0, ""
     for key, syns in table.items():
         for s in syns:
-            if len(s) > best_len and re.search(rf"\b{re.escape(s)}\b", t):
+            if len(s) > best_len and re.search(rf"\b{re.escape(s)}(?:s|es)?\b", t):   # plurals too
                 best, best_len, best_syn = key, len(s), s
     if best:
-        t = re.sub(rf"\b{re.escape(best_syn)}\b", " ", t, count=1)
+        t = re.sub(rf"\b{re.escape(best_syn)}(?:s|es)?\b", " ", t, count=1)
     return best, " ".join(t.split())
 
 
 def parse(text: str) -> Query:
     """Understand a spoken or typed search. Unknown words are ignored."""
     import difflib
+    from .vocab import elite_fix
     q = Query()
-    t = _words_to_numbers(_norm(text))
+    text = elite_fix(_norm(text))
+    t = _words_to_numbers(text)
     t = TRIGGER.sub("", t).strip()
     t = WEAK_TRIGGER.sub("", t).strip()
     selling = bool(re.search(r"\b(where can (i|we) (sell|offload|unload|dump|cash in)|i want to sell|i need to sell|"
@@ -493,7 +527,7 @@ def parse(text: str) -> Query:
                 break
         if not found:
             for name in sorted(COMMODITIES, key=len, reverse=True):
-                if re.search(rf"\b{re.escape(name.lower())}s?\b", t):
+                if re.search(rf"\b{re.escape(_norm(name))}s?\b", t):
                     found = name
                     break
         if not found and t and not q.services:  # fuzzy, for mis-heard names
@@ -773,6 +807,25 @@ def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: s
             continue   # filter layout probably ignored: results didn't contain the item. Try the other layout.
         return SearchResult(q, stations[:limit], ref, "", int(data.get("count") or len(rows)))
     return SearchResult(q, [], ref, last_err or "No stations found.")
+
+
+def result_to_dict(res: SearchResult) -> dict:
+    """For remembering the last search between sessions. Holds VoxPilot's reading of the search (e.g.
+    module and size) and the stations, never the words you said."""
+    from dataclasses import asdict
+    return {"query": asdict(res.query), "stations": [asdict(st) for st in res.stations], "reference": res.reference,
+            "error": res.error, "count": res.count, "saved": time.time()}
+
+
+def result_from_dict(d: dict) -> SearchResult | None:
+    try:
+        qf = {k: v for k, v in (d.get("query") or {}).items() if k in Query.__dataclass_fields__}
+        q = Query(**qf)
+        sf = Station.__dataclass_fields__
+        stations = [Station(**{k: v for k, v in st.items() if k in sf}) for st in d.get("stations", [])]
+        return SearchResult(q, stations, d.get("reference", ""), d.get("error", ""), int(d.get("count", 0) or 0))
+    except (TypeError, ValueError):
+        return None
 
 
 def speak_summary(res: SearchResult) -> str:

@@ -42,7 +42,8 @@ class Controller:
         self.missing_words: list[str] = []
         self.ptt_active = False
         self.last_command = ""           # shown on the hub's listener panel (memory only)
-        self.finder_result = None        # last station search
+        self.finder_result = None        # last station search (restored from data/finder_last.json)
+        self.finder_text = ""            # what you asked for, as shown in the search box (memory only)
         self.finder_busy = False
         self.finder_pending = None       # an unfinished spoken search waiting for the rest
         self.finder_window = 0.0         # until when "the second one" etc. means a result (after a search)
@@ -55,6 +56,7 @@ class Controller:
         self.journal = None              # journal.JournalWatcher, made on first poll
         self._journal_next = 0.0
         self._ensure_profile()
+        self._load_last_search()
 
     # ---- logging (memory only) ------------------------------------------
     def log(self, msg: str, level: str = "info"):
@@ -165,7 +167,9 @@ class Controller:
 
     def _app_action(self, name: str):
         """A VoxPilot action from a command (runs on the executor thread; the GUI does the work)."""
-        if name == "test_mode_on":
+        if name == "finder_clear":
+            self.clear_search()
+        elif name == "test_mode_on":
             self.set_test_mode(True)
         elif name == "test_mode_off":
             self.set_test_mode(False)
@@ -714,7 +718,8 @@ class Controller:
             self.say_as(word, self.replies._choose("finder_search", ["Searching, sir.", "One moment, sir.", "Checking now, sir.",
                                                       "Looking that up, sir."]), live=True)
         self.finder_busy = True
-        self.ui_events.append(("finder_busy", q))
+        self.finder_text = " ".join((text or "").split())
+        self.ui_events.append(("finder_busy", (q, self.finder_text, spoken)))
 
         def work():
             try:
@@ -723,6 +728,11 @@ class Controller:
                 res = finder.SearchResult(q, [], ref, f"Search failed: {e}")
             res.word = word
             self.finder_result = res
+            if not res.error:
+                try:
+                    self.store.save_finder_last(finder.result_to_dict(res))
+                except OSError:
+                    pass
             self.finder_busy = False
             if res.error:
                 self.log(f"Station finder: {res.error}", "warn")
@@ -746,6 +756,23 @@ class Controller:
                 on_done(res)
         threading.Thread(target=work, daemon=True, name="finder").start()
         return q
+
+    def _load_last_search(self):
+        from . import finder
+        d = self.store.load_finder_last()
+        if d:
+            self.finder_result = finder.result_from_dict(d)
+
+    def clear_search(self):
+        """Forget the last search results (also the saved copy)."""
+        self.finder_result = None
+        self.finder_text = ""
+        self.finder_window = 0.0
+        self.finder_pending = None
+        self._set_followup()
+        self.store.clear_finder_last()
+        self.ui_events.append(("finder_cleared", None))
+        self.log("Station search results cleared.", "info")
 
     def voice_plot(self, word, target, need_word=True):
         """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial"."""

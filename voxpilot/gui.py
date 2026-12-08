@@ -2101,7 +2101,8 @@ class App:
             if self.board is not None:            # and the pop-out window, if it's open
                 self.board.close()
         elif name == "finder_open":
-            self.open_finder()
+            if self.shell is not None:
+                self.shell.show("finder", bring_up=True)
 
     def _toplevel_master(self):
         return self.shell.root if self.shell is not None else self.root

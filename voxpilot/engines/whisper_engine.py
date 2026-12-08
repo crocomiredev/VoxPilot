@@ -20,6 +20,7 @@ from ..profiles import MODELS_DIR
 from ..intent import IntentMatcher
 from .common import finder_event
 from .common import BaseListener, EnergyVAD, bias_prompt
+from ..vocab import ELITE_TERMS
 
 SIZES = [
     ("tiny.en", "Tiny: fastest, ~75 MB"),
@@ -119,7 +120,7 @@ class WhisperListener(BaseListener):
                     g = self._take_grammar()
                     if g is not None:
                         grammar = g
-                        prompt = bias_prompt(grammar)
+                        prompt = bias_prompt(grammar, limit_chars=850, extra=ELITE_TERMS)
                         self._intent = IntentMatcher.from_grammar(g, self.options.get("activation_words", []),
                                                                   self.options.get("groups", {}),
                                                                   self.options.get("disabled", []))

@@ -149,6 +149,8 @@ class IntentMatcher:
         return f
 
     def match(self, text: str, accept: float = 0.62, margin: float = 0.1) -> Match:
+        from .vocab import elite_fix
+        text = elite_fix(text)           # common mis-hearings of Elite words
         word, rest = self.split_word(text)
         said = tokens(rest)
         addressed = word is not None
