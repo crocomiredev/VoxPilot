@@ -178,6 +178,14 @@ Each command has a reply setting:
 
 **▶ Hear it** plays a reply. **Generate voice lines** makes every line in one go (the full starter set is about 2,000 characters, well inside ElevenLabs' free monthly allowance). Clips are saved in `data\voice_cache` and replayed from there, so replies are instant and offline. Without an API key, replies use Windows' built-in voice.
 
+### Free voices
+
+Each role also has a **Free voice**: one of Windows' built-in voices (David, Zira…) or eSpeak NG, a free, open-source voice with a classic robotic sound. **Get eSpeak NG (free)** installs it. They're offline, involve no AI and cost no credits.
+
+- The **station finder** (search results, "plotting a course…") always uses the free voice, never ElevenLabs.
+- Tick **Use the free voice for all of this role's lines** to take a role off ElevenLabs completely.
+- With no ElevenLabs key, every line uses the free voices.
+
 ## Actions
 
 Each command can run a sequence of actions:
@@ -198,6 +206,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
   - the update check, which is a single request to GitHub
   - ElevenLabs, if you add a key
   - station searches: Spansh receives only what you asked for (e.g. "Multi-Cannon, size 4") and your current system
+- The free voices (Windows voices, eSpeak NG) run entirely on your PC. Station-finder lines only ever use these.
 - ElevenLabs only ever receives the *reply text* ("Deploying hardpoints, sir."), once per line, to make a clip. Your microphone audio is never sent. The code that talks to ElevenLabs can't access the microphone (a test enforces this).
 - Your ElevenLabs API key is stored encrypted with Windows DPAPI, so only your Windows account can read it.
 - While the crew is talking (and for a moment after), VoxPilot ignores the mic, so through speakers the crew can't hear itself and answer twice. Untick this in Settings → Privacy if you use headphones and want to talk over them.

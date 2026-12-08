@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.7
+- **Free voices for the station finder:** search results, "plotting a course…" and the finder's questions are always spoken with a free, offline, non-AI voice. They never use ElevenLabs or spend credits.
+- **Free voice per role:** under **Voices & replies**, each crew role has a **Free voice**:
+  - Windows' built-in voices (David, Zira and any others installed).
+  - eSpeak NG, a free, open-source voice with a classic robotic computer sound. **Get eSpeak NG (free)** installs it from its official GitHub releases.
+  - **▶ Test** plays a sample.
+  - **Use the free voice for all of this role's lines** switches that role off ElevenLabs entirely.
+  - Defaults: Zira for the Computer, David for the navigator and tactical, and Windows' default voice for the fighter. If a chosen voice isn't on your PC, Windows' default voice is used.
+
 ## 1.5.6
 - **Plotting to a station in your current system:** if you're already in the system the station is in, VoxPilot doesn't open the galaxy map (Elite can't plot a route to the system you're in). It copies the station's name, opens your navigation panel where the station is listed, and the navigator tells you how far it is from the star: "We're already in Wolf 359, sir. Big Port is 80 light seconds from the star. I've opened the navigation panel so you can select it." If you're docked at that station, it just says so. Elite has no keyboard search for stations inside a system, so the last click (select it and lock it as your destination) is yours. The in-system steps can be edited under **Plot steps…**.
 - **No more double voices:** through speakers, the mic could hear the crew's own replies. Right after station results, when the crew listens without an activation word, that could start another search, so two replies played. VoxPilot now ignores the mic while the crew is talking and for a moment after. With the Smart, Vosk and Whisper engines, the audio is dropped before recognition. If you use headphones and want to talk over the crew, untick **Ignore the mic while the crew is talking** in Settings → Privacy.

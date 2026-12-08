@@ -43,6 +43,8 @@ def new_role(word: str) -> dict:
 def fix_role(role: dict) -> dict:
     role.setdefault("voice_id", "")
     role.setdefault("voice_name", "")
+    role.setdefault("tts_voice", "")          # free voice (Windows / eSpeak NG)
+    role.setdefault("free_voice_all", False)  # use it for every line instead of ElevenLabs
     for k, (_, default) in ROLE_LINE_KINDS.items():
         role.setdefault(k, list(default))
     return role

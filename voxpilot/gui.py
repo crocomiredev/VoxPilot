@@ -508,6 +508,29 @@ class App:
         ttk.Label(vg, text="Used if the main voice isn't available to your account (e.g. a Voice Library "
                            "voice you haven't added to My Voices).", style="CardDim.TLabel",
                   wraplength=520, justify="left").grid(row=2, column=1, sticky="w", padx=8)
+        # free, offline, non-AI voice (Windows voices or eSpeak NG)
+        ttk.Label(vg, text="Free voice", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=(10, 2))
+        fv = ttk.Frame(vg, style="Card.TFrame")
+        fv.grid(row=3, column=1, sticky="ew", padx=8, pady=(10, 2))
+        fv.columnconfigure(0, weight=1)
+        self.free_var = tk.StringVar()
+        self.free_box = ttk.Combobox(fv, textvariable=self.free_var, state="readonly")
+        self.free_box.grid(row=0, column=0, sticky="ew")
+        self.free_box.bind("<<ComboboxSelected>>", lambda e: self.on_free_voice())
+        ttk.Button(fv, text="▶ Test", style="Small.TButton", command=self.hear_free_voice).grid(row=0, column=1,
+                                                                                              padx=(6, 0))
+        self.espeak_btn = ttk.Button(fv, text="Get eSpeak NG (free)", style="Small.TButton",
+                                     command=self.install_espeak)
+        self.espeak_btn.grid(row=0, column=2, padx=(6, 0))
+        self.free_all_var = tk.BooleanVar()
+        ttk.Checkbutton(vg, text="Use the free voice for all of this role's lines (no ElevenLabs)",
+                        variable=self.free_all_var, style="Card.TCheckbutton",
+                        command=self.on_free_all).grid(row=4, column=1, sticky="w", padx=8)
+        ttk.Label(vg, text="Free voices are built into Windows (or eSpeak NG, free and open source): offline, "
+                           "no AI, no credits. Station searches and courses always use this voice.",
+                  style="CardDim.TLabel", wraplength=520, justify="left").grid(row=5, column=1, sticky="w", padx=8)
+        self.free_voices = []      # systemvoice.SysVoice list (loaded in the background)
+        self.after_idle_load_free_voices()
 
         lg = ttk.Frame(right, style="Card.TFrame")
         lg.pack(fill="both", expand=True, pady=(10, 0))
@@ -572,6 +595,8 @@ class App:
         for kind, t in self.role_txt.items():
             t.delete("1.0", "end")
             t.insert("1.0", "\n".join(role.get(kind, [])))
+        self._fill_free_box(role)
+        self.free_all_var.set(bool(role.get("free_voice_all")))
         self._loading = False
 
     def on_role_voice(self, key, box):
@@ -586,6 +611,86 @@ class App:
         self.ctl.bank._bad_voices.discard(vid)
         self._update_voice_stats()
         self.schedule_save()
+
+    # ---- free voices
+    def after_idle_load_free_voices(self):
+        import threading
+
+        def work():
+            from . import systemvoice
+            voices = systemvoice.list_voices()
+            self.ctl.ui_events.append(("free_voices", voices))
+        threading.Thread(target=work, daemon=True, name="free-voices").start()
+
+    def _free_voices_loaded(self, voices):
+        self.free_voices = voices
+        from . import systemvoice
+        self.espeak_btn.configure(text="eSpeak NG installed ✓" if systemvoice.find_espeak() else
+                                  "Get eSpeak NG (free)",
+                                  state="disabled" if systemvoice.find_espeak() else "normal")
+        _w, role = self._cur_role()
+        if role:
+            self._fill_free_box(role)
+
+    def _fill_free_box(self, role):
+        from . import systemvoice
+        ids = [v.id for v in self.free_voices] or [""]
+        labels = [v.label for v in self.free_voices] or ["Windows default voice"]
+        cur = role.get("tts_voice", "")
+        if cur not in ids:
+            ids.append(cur)
+            labels.append(systemvoice.label_for(cur) + "  (not found on this PC)")
+        self.free_box["values"] = labels
+        self.free_box._ids = ids
+        self.free_box.current(ids.index(cur))
+
+    def on_free_voice(self):
+        w, role = self._cur_role()
+        i = self.free_box.current()
+        if not role or i < 0:
+            return
+        role["tts_voice"] = self.free_box._ids[i]
+        self.schedule_save()
+        self.hear_free_voice()
+
+    def on_free_all(self):
+        if self._loading:
+            return
+        w, role = self._cur_role()
+        if role:
+            role["free_voice_all"] = bool(self.free_all_var.get())
+            self.schedule_save()
+
+    def hear_free_voice(self):
+        w, role = self._cur_role()
+        if not role:
+            return
+        self.ctl.say_as(w, f"{w.title()} here. Nearest is Jameson Memorial in Shinrarta Dezhra, "
+                           "twelve light years away.", force=True, live=True)
+
+    def install_espeak(self):
+        if not messagebox.askyesno(
+                "eSpeak NG", "Download and install eSpeak NG, a free, open-source voice (no AI), from its "
+                             "official GitHub releases?\n\nWindows will ask for permission to install it.",
+                parent=self.root):
+            return
+        import subprocess
+        import threading
+        from .profiles import APP_DIR
+        self.espeak_btn.configure(state="disabled", text="Installing…")
+        py = sys.executable.replace("pythonw.exe", "python.exe")
+
+        def work():
+            try:
+                r = subprocess.run([py, str(APP_DIR / "tools" / "install_espeak.py"), "--no-pause"],
+                                   capture_output=True, text=True, timeout=600,
+                                   creationflags=0x08000000 if sys.platform == "win32" else 0)
+                msg = (r.stdout or r.stderr or "").strip().splitlines()[-1:] or ["Done."]
+                self.ctl.log("eSpeak NG: " + msg[0], "good" if r.returncode == 0 else "warn")
+            except Exception as e:
+                self.ctl.log(f"eSpeak NG install failed: {e}", "warn")
+            self.after_idle_load_free_voices()
+        threading.Thread(target=work, daemon=True).start()
 
     def on_role_lines(self, kind):
         if self._loading:
@@ -1883,6 +1988,8 @@ class App:
                     self._update_voice_stats()
             elif kind == "voices":
                 self._voices_loaded(data)
+            elif kind == "free_voices":
+                self._free_voices_loaded(data)
             elif kind == "crew":
                 self._crew_event(data)
             elif kind == "engines":

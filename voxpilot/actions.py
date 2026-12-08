@@ -74,29 +74,16 @@ class Speaker:
         threading.Thread(target=self._run, daemon=True, name="tts").start()
 
     def say(self, text: str, voice_ids=None, force: bool = False, generate: bool | None = None,
-            stale_after: float | None = None):
-        """voice_ids: ElevenLabs voice id or [preferred, backup]; empty = Windows voice.
-        generate: make an ElevenLabs clip for a new line now (None = your auto-generate setting)."""
+            stale_after: float | None = None, tts_voice: str = "", free_only: bool = False):
+        """voice_ids: ElevenLabs voice id or [preferred, backup]; empty = the free voice.
+        generate: make an ElevenLabs clip for a new line now (None = your auto-generate setting).
+        tts_voice: the role's free voice (systemvoice ids: "", "win:<name>", "espeak:<variant>").
+        free_only: never use ElevenLabs for this line (station finder, or a role set to the free voice)."""
         if text and (force or not self.muted):
-            self.q.put((text, voice_ids, time.monotonic(), generate, stale_after))
+            self.q.put((text, voice_ids, time.monotonic(), generate, stale_after, tts_voice, free_only))
 
     def stop(self):
         self.q.put(None)
-
-    def _windows_tts(self, engine, text):
-        if engine is not None:
-            engine.setProperty("rate", self.rate)
-            engine.say(text)
-            engine.runAndWait()
-        elif IS_WINDOWS:
-            safe = text.replace("'", "''")
-            ps = ("Add-Type -AssemblyName System.Speech; "
-                  "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                  f"$s.Rate={max(-10, min(10, (self.rate - 190) // 12))}; $s.Speak('{safe}')")
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                           creationflags=0x08000000, timeout=30)
-        else:
-            self.log(f"[speech] {text}")
 
     def _run(self):
         engine = None
@@ -109,16 +96,20 @@ class Speaker:
             item = self.q.get()
             if item is None:
                 return
-            text, voice_ids, queued_at, generate, stale = item
+            text, voice_ids, queued_at, generate, stale, tts_voice, free_only = item
             if time.monotonic() - queued_at > (stale or self.STALE_AFTER):
                 continue
             try:
-                clip = self.bank.clip(text, voice_ids, generate) if (self.bank and voice_ids) else None
+                clip = None
+                if not free_only and self.bank and voice_ids:
+                    clip = self.bank.clip(text, voice_ids, generate)
                 self.speaking = True
                 if clip is not None:
                     play_sound(str(clip), self.log, wait=True)
                 else:
-                    self._windows_tts(engine, text)
+                    from . import systemvoice
+                    if not systemvoice.speak(text, tts_voice, self.rate, engine, self.log):
+                        systemvoice.speak(text, "", self.rate, engine, self.log)   # e.g. eSpeak uninstalled
             except Exception as e:  # never let speech kill the app
                 self.log(f"Speech error: {e}", "warn")
             finally:

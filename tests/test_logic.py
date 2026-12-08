@@ -1199,3 +1199,37 @@ def test_plot_course_in_current_system_targets_the_station(tmp_path):
     ctl.plot_course(st, word="navigator")
     assert said == ["We're already docked at Big Port, sir."] and pressed == []
     assert f.same_system("Wolf 359", "WOLF 359") and not f.same_system("Wolf 359", "Wolf 1061")
+
+
+def test_station_finder_lines_never_use_elevenlabs(tmp_path):
+    """Searches and courses are spoken with the role's free (non-AI, offline) voice, never ElevenLabs."""
+    import importlib.util
+    import time as _t
+    from voxpilot import systemvoice
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    el_calls, free_calls = [], []
+    ctl.bank.clip = lambda text, ids, generate=None: el_calls.append(text)
+    real = systemvoice.speak
+    systemvoice.speak = lambda text, voice="", rate=190, engine=None, log=None: free_calls.append((text, voice)) or True
+    try:
+        ctl.say_as("navigator", "Nearest is Big Port in Wolf 359, sir.", live=True)
+        ctl.say_as("navigator", "Aye, sir.")                                   # a normal reply may use ElevenLabs
+        _t.sleep(0.6)
+        assert el_calls == ["Aye, sir."]
+        assert ("Nearest is Big Port in Wolf 359, sir.", "win:Microsoft David Desktop") in free_calls
+        ctl.profile["roles"]["navigator"]["free_voice_all"] = True              # whole role on the free voice
+        ctl.say_as("navigator", "Right away, sir.")
+        _t.sleep(0.4)
+        assert el_calls == ["Aye, sir."] and free_calls[-1][0] == "Right away, sir."
+    finally:
+        systemvoice.speak = real
+    assert systemvoice.label_for("espeak:en-us+robosoft").startswith("eSpeak NG")
+    assert systemvoice.label_for("win:Microsoft Zira Desktop") == "Windows · Zira"
+    spec = importlib.util.spec_from_file_location("install_espeak", ROOT / "tools" / "install_espeak.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    asset, tag = mod.pick_msi([{"tag_name": "1.52.0", "assets": [{"name": "espeak-ng-X86.msi"},
+                                                                   {"name": "espeak-ng-X64.msi"}]}])
+    assert asset["name"] == "espeak-ng-X64.msi" and tag == "1.52.0"

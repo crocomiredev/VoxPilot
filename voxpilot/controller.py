@@ -388,9 +388,14 @@ class Controller:
         role = role or {}
         return [v for v in (role.get("voice_id"), role.get("fallback_voice_id")) if v]
 
-    def say_as(self, word: str | None, line: str, force: bool = False, generate: bool | None = None):
-        self.speaker.say(line, self.voice_ids(self.role(word)), force=force, generate=generate,
-                         stale_after=30 if generate else None)
+    def say_as(self, word: str | None, line: str, force: bool = False, generate: bool | None = None,
+               live: bool = False):
+        """Speak as a crew member. live: a one-off line (station finder, courses): always the role's free
+        voice, never ElevenLabs."""
+        role = self.role(word) or {}
+        self.speaker.say(line, self.voice_ids(role), force=force, generate=generate,
+                         stale_after=30 if (generate or live) else None, tts_voice=role.get("tts_voice", ""),
+                         free_only=live or bool(role.get("free_voice_all")))
 
     def role_line(self, word: str | None, kind: str) -> str | None:
         line = self.replies.for_role(self.role(word), kind)
@@ -619,7 +624,7 @@ class Controller:
                 return
             if finder.incomplete(joined):
                 self.say_as(p["word"], "Sorry sir, I didn't catch an item. Try something like a 4A frame shift "
-                                       "drive or a material trader.", generate=True)
+                                       "drive or a material trader.", live=True)
                 self.log(f'Station finder: nothing to look for in "{joined}".', "warn")
                 self.finder_pending = None
                 self._set_followup()
@@ -671,7 +676,7 @@ class Controller:
                                                             "Go ahead, sir. What do you need?",
                                                             "What are we looking for, sir?"])
                 if self.settings.get("finder_speak", True):
-                    self.say_as(p["word"], line, generate=True)
+                    self.say_as(p["word"], line, live=True)
                 self.log(f'🗣 "{line}" (say what to look for, no activation word needed)', "wake")
         elif now > p["until"] and now - self._last_voice > 1.5:
             self.finder_pending = None
@@ -687,7 +692,7 @@ class Controller:
             msg = "I didn't catch what to look for. Try a module, ship, commodity or service."
             self.log(f'Station finder: {msg} (heard "{text}")', "warn")
             if spoken and self.settings.get("finder_speak", True):
-                self.say_as(word, "Sorry sir, what should I look for?", generate=True)
+                self.say_as(word, "Sorry sir, what should I look for?", live=True)
             return None
         where = self.whereabouts()
         ref = where.system or "Sol"
@@ -697,7 +702,7 @@ class Controller:
                  + "…", "info")
         if spoken and self.settings.get("finder_speak", True):
             self.say_as(word, self.replies._choose("finder_search", ["Searching, sir.", "One moment, sir.", "Checking now, sir.",
-                                                      "Looking that up, sir."]), generate=True)
+                                                      "Looking that up, sir."]), live=True)
         self.finder_busy = True
         self.ui_events.append(("finder_busy", q))
 
@@ -720,7 +725,7 @@ class Controller:
             for n in q.notes:
                 self.log(n, "dim")
             if spoken and self.settings.get("finder_speak", True) and not (plot and res.stations):
-                self.say_as(word, finder.speak_summary(res), generate=True)
+                self.say_as(word, finder.speak_summary(res), live=True)
             if spoken:
                 self.finder_window = time.monotonic() + self.RESULTS_WINDOW
                 self._set_followup()
@@ -744,16 +749,16 @@ class Controller:
         res = self.finder_result
         if not res or not res.stations:
             self.say_as(word, "There's nothing to plot a course to yet, sir. Ask me to find something first.",
-                        generate=True)
+                        live=True)
             self.log("Plot a course: search for a station first.", "warn")
             return
         st = finder.pick_station(res.stations, target)
         if st is None:
             if isinstance(target, int):
-                self.say_as(word, f"I only have {len(res.stations)} results, sir.", generate=True)
+                self.say_as(word, f"I only have {len(res.stations)} results, sir.", live=True)
                 self.log(f"Plot a course: there are only {len(res.stations)} results.", "warn")
             else:
-                self.say_as(word, f"I don't see {target} in the results, sir.", generate=True)
+                self.say_as(word, f"I don't see {target} in the results, sir.", live=True)
                 self.log(f'Plot a course: "{target}" isn\'t in the last results.', "warn")
             return
         self.finder_window = 0.0
@@ -791,7 +796,7 @@ class Controller:
         if here and where.docked_at and finder.same_system(where.docked_at, name):
             msg = f"We're already docked at {name}, sir."
             if self.settings.get("finder_speak", True):
-                self.say_as(word or self._finder_word(None), msg, generate=True)
+                self.say_as(word or self._finder_word(None), msg, live=True)
             self.log(f"🧭 You're already docked at {name}.", "good")
             return True
         copied = keys.set_clipboard(name if here else system)
@@ -830,7 +835,7 @@ class Controller:
             note = (f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
                     + ".")
         if self.settings.get("finder_speak", True):
-            self.say_as(word or self._finder_word(None), line, generate=True)
+            self.say_as(word or self._finder_word(None), line, live=True)
         self.log(note + (" (test mode: key presses only listed)" if self.test_mode else ""), "good")
         return True
 

@@ -20,6 +20,7 @@ PROFILE_VERSION = 4
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
     "computer": {  # speaks like a ship's AI: terse, factual, no "sir"
+        "tts_voice": "win:Microsoft Zira Desktop",   # free voice: searches, courses (or all lines if chosen)
         "voice_id": "bAq8AI9QURijOtmeFFqT", "voice_name": "Sigma Centauri (AI ship computer)",
         "fallback_voice_id": "SAz9YHcvj6GT2YYXdXww",  # used if Sigma isn't in your ElevenLabs voices
         "fallback_voice_name": "River (calm, neutral)",
@@ -29,6 +30,7 @@ ROLES = {
         "timeout": ["No input detected. Returning to standby.", "Standby mode engaged."],
     },
     "navigator": {
+        "tts_voice": "win:Microsoft David Desktop",   # free voice: searches, courses (or all lines if chosen)
         "voice_id": "onwK4e9ZLuTAKqWW03F9", "voice_name": "Daniel (steady British navigator)",
         "acks": ["Aye, sir.", "Understood, Commander.", "Right away, sir.", "Copy that, sir."],
         "wake": ["Navigator here.", "Go ahead, Commander.", "Navigation, listening."],
@@ -36,6 +38,7 @@ ROLES = {
         "timeout": ["Navigator standing by.", "Very good, sir."],
     },
     "tactical": {
+        "tts_voice": "win:Microsoft David Desktop",   # free voice: searches, courses (or all lines if chosen)
         "voice_id": "TxWZERZ5Hc6h9dGxVmXa", "voice_name": "Jerry B. (gruff military commander)",
         "acks": ["Yes, sir!", "On it!", "Copy that!", "Affirmative, sir!", "Roger!"],
         "wake": ["Tactical, standing by!", "Weapons ready. Orders?", "Tactical. Go!"],
@@ -43,6 +46,7 @@ ROLES = {
         "timeout": ["Standing down.", "Holding, sir."],
     },
     "fighter": {
+        "tts_voice": "",   # free voice: searches, courses (or all lines if chosen)
         "voice_id": "IKne3meq5aSn9XLyUdCD", "voice_name": "Charlie (energetic fighter pilot)",
         "acks": ["Wilco!", "Copy that, boss.", "Roger that, sir.", "You got it!", "On it, Commander!"],
         "wake": ["Fighter here, go ahead.", "Standing by, boss.", "Fighter, reading you."],
@@ -348,6 +352,10 @@ def upgrade_profile(p: dict) -> bool:
             p["roles"][w] = default_roles([w])[w]
             changed = True
         fix_role(p["roles"][w])
+    for w, role in p["roles"].items():           # free voice for roles saved before 1.5.7
+        if "tts_voice" not in role:
+            role["tts_voice"] = ROLES.get(w, {}).get("tts_voice", "")
+            changed = True
     for c in p.get("commands", []):
         if "reply" not in c:
             c["reply"] = {"mode": "ack", "lines": []}
