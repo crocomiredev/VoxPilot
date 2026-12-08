@@ -124,6 +124,8 @@ class VoskListener(BaseListener):
                             partial = json.loads(rec.PartialResult()).get("partial", "")
                             if partial:
                                 self._emit("partial", partial)
+                                if self.options.get("show_words"):
+                                    self._emit("said_partial", partial.replace("[unk]", "").strip())
                     del data  # audio is gone once the recogniser has read it
         except Exception as e:
             self._emit("error", f"Audio error: {e}")
@@ -136,4 +138,6 @@ class VoskListener(BaseListener):
         words = r.get("result") or []
         conf = sum(w.get("conf", 1.0) for w in words) / len(words) if words else 1.0
         if text:
+            if self.options.get("show_words"):
+                self._emit("said", text.replace("[unk]", "").strip())   # listener ticker only
             self._emit("final", text, conf)

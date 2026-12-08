@@ -1031,3 +1031,40 @@ def test_finder_waits_for_the_rest_of_a_paused_search():
     assert finder_event(im, "five slot gatling guns", True, followup=False) is None   # ...but only then
     assert finder_event(im, "navigator open galaxy map", True, followup=True) is None  # commands still win
     assert f.bare_plot("the second one") == 2 and f.bare_plot("number three") == 3 and f.bare_plot("gold") is None
+
+
+def test_listener_ticker_scrolls_and_types_in():
+    pytest.importorskip("tkinter.filedialog")
+    from voxpilot.hub import ticker_step, ticker_window
+    m = lambda t: len(t) * 7
+    assert ticker_window("short", 100, m) == "short"
+    w = ticker_window("navigator find the nearest station with five slot gatling guns", 140, m)
+    assert w.startswith("…") and w.endswith("gatling guns") and m(w) <= 140      # newest words stay visible
+    shown, target = "", "computer deploy landing gear"
+    frames = 0
+    while shown != target:
+        shown = ticker_step(shown, target, target)
+        frames += 1
+        assert target.startswith(shown)
+    assert 2 <= frames <= 12                                                     # types in, quickly
+    # oldest words dropping off the front don't make it jump back
+    old, new = "a b c   ·   hello there", "hello there   ·   next"
+    assert new.startswith(ticker_step("hello there", new, old)[:5])
+
+
+def test_spoken_words_shown_but_never_logged(tmp_path):
+    """The ticker's words live in memory only: not in the activity log, not in settings, gone on stop."""
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    ctl.events.put(("said_partial", "navigator find the"))
+    ctl.events.put(("said", "navigator find the nearest material trader"))
+    ctl.poll()
+    assert "material trader" in ctl.said_text()
+    assert not any("material trader" in line[2] for line in ctl.log_lines)
+    assert "material trader" not in (tmp_path / "settings.json").read_text() if (tmp_path / "settings.json").exists() else True
+    ctl.set_show_words(False)
+    assert ctl.said_text() == "" and not ctl.settings["show_words"]
+    for name in ("smart_engine.py", "whisper_engine.py", "windows_engine.py", "vosk_engine.py"):
+        src = (ROOT / "voxpilot" / "engines" / name).read_text()
+        assert 'self.options.get("show_words")' in src, name                    # only when you've turned it on

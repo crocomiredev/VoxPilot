@@ -46,6 +46,9 @@ class Controller:
         self.finder_pending = None       # an unfinished spoken search waiting for the rest
         self.finder_window = 0.0         # until when "the second one" etc. means a result (after a search)
         self._last_voice = 0.0           # last time the mic heard you speaking (to never talk over you)
+        self.said_words = collections.deque(maxlen=4)   # last few things you said: screen only, never saved
+        self.said_partial = ""
+        self.said_at = 0.0
         self.journal = None              # journal.JournalWatcher, made on first poll
         self._journal_next = 0.0
         self._ensure_profile()
@@ -148,6 +151,7 @@ class Controller:
             opts["disabled"] += [x for t in TEMPLATES if t[0] not in binds for raw in t[3] for x in expand(raw)]
         opts["windows_dictation"] = bool(s.get("windows_dictation", True))
         opts["finder"] = bool(s.get("finder_voice", True))
+        opts["show_words"] = bool(s.get("show_words", True))
         return opts
 
     def intent(self):
@@ -156,7 +160,23 @@ class Controller:
         o = self._engine_options()
         return IntentMatcher.from_grammar(self.matcher.grammar(), o["activation_words"], o["groups"], o["disabled"])
 
+    def said_text(self) -> str:
+        """The last few things you said, oldest first, for the listener's ticker (memory only)."""
+        parts = list(self.said_words) + ([self.said_partial] if self.said_partial else [])
+        return "   ·   ".join(p for p in parts if p)
+
+    def set_show_words(self, on: bool):
+        self.settings["show_words"] = bool(on)
+        self.save_settings()
+        if self.listener is not None:
+            self.listener.options["show_words"] = bool(on)
+        if not on:
+            self.said_words.clear()
+            self.said_partial = ""
+
     def stop_listening(self):
+        self.said_words.clear()
+        self.said_partial = ""
         if self.listener:
             self.listener.stop()
             self.listener = None
@@ -227,6 +247,14 @@ class Controller:
                 self.voice_plot(ev[1], ev[2])
             elif kind == "followup":
                 self.voice_followup(ev[1], ev[2])
+            elif kind == "said":
+                if ev[1]:
+                    self.said_words.append(ev[1])
+                self.said_partial = ""
+                self.said_at = time.monotonic()
+            elif kind == "said_partial":
+                self.said_partial = ev[1]
+                self.said_at = time.monotonic()
         self._finder_tick()
         for i, e in enumerate(list(self.ui_events)):
             if e[0] == "finder_plot":

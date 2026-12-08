@@ -110,7 +110,7 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
 - **Navigation bar:** **HOME · VOICE COMMANDS · CREW BOARD · STATION FINDER · HUD COLOUR**. Click a tab, or press **Ctrl+1** to **Ctrl+5**. VoxPilot reopens on the page you last used.
-- **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
+- **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
 - **Home:** launch tiles.
   - VoxPilot's own pages, plus **Import Elite controls**.
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
@@ -201,6 +201,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
 - Microphone audio sits in memory for a fraction of a second while it's being recognised, then it's discarded. Nothing records it, saves it to disk or sends it anywhere.
 - When you ask your crew to **find** something, the words after "find" are passed (in memory) to the station finder. Everything else you say is still matched and discarded.
 - VoxPilot *reads* Elite's journal (to know your ship and system) and, if you choose one, a screenshot for the HUD preview. Neither is uploaded or saved.
+- **The listener's ticker** shows the last few things you said, so you can check what was heard. Those words exist in memory only: they're never written to the activity log, a file or anywhere online, and they're cleared when you stop listening. Untick **Show the words I say in the listener** in Settings → Privacy, and the engines stop passing them along at all.
 - Vosk and Windows Speech run in *grammar mode*: they only know your command phrases, so anything else you say comes out as "unknown" and your conversations are never turned into text. Whisper does transcribe, but only in memory. Its text is immediately matched to a command and discarded, and never shown, logged or saved.
 - The activity log is kept in memory only (the last 300 lines) and disappears when you close the app.
 - Only your profiles, settings and generated reply clips are saved, all in `data\`.

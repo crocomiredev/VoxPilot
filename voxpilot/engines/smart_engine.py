@@ -90,6 +90,7 @@ class SmartListener(BaseListener):
         pending_strict = None
         ptt_was_down = False
         last_level = 0.0
+        last_partial = ""
         try:
             with sd.RawInputStream(samplerate=rate, blocksize=rate // 10, device=self.device,
                                    dtype="int16", channels=1, callback=callback):
@@ -125,7 +126,8 @@ class SmartListener(BaseListener):
                                 strict.Reset()
                                 pending_strict = None
                                 self._emit("ptt", True)
-                            free.AcceptWaveform(data)
+                            if not free.AcceptWaveform(data):
+                                last_partial = self._show_partial(free, last_partial)
                             if strict.AcceptWaveform(data):
                                 pending_strict = strict.Result()
                         elif ptt_was_down:
@@ -139,11 +141,26 @@ class SmartListener(BaseListener):
                         if free.AcceptWaveform(data):
                             self._decide(intent, free.Result(), pending_strict or strict.FinalResult())
                             pending_strict = None
+                            last_partial = ""
+                        else:
+                            last_partial = self._show_partial(free, last_partial)
                     del data
         except Exception as e:
             self._emit("error", f"Audio error: {e}")
         finally:
             self._emit("stopped")
+
+    def _show_partial(self, rec, last: str) -> str:
+        """Live words for the listener's ticker (screen only), when "show what I say" is on."""
+        if not self.options.get("show_words"):
+            return last
+        try:
+            p = " ".join(json.loads(rec.PartialResult() or "{}").get("partial", "").replace("[unk]", " ").split())
+        except ValueError:
+            return last
+        if p and p != last:
+            self._emit("said_partial", p)
+        return p or last
 
     @staticmethod
     def _parse(raw: str) -> tuple[str, float]:
@@ -158,6 +175,8 @@ class SmartListener(BaseListener):
             return
         heard, _ = self._parse(free_raw)
         strict_phrase, strict_conf = self._parse(strict_raw)
+        if heard and self.options.get("show_words"):
+            self._emit("said", heard)     # shown in the listener's ticker; never logged or saved
         fe = finder_event(intent, heard, bool(self.options.get("finder", True)),
                           followup=time.monotonic() < float(self.options.get("finder_followup", 0) or 0))
         if fe:

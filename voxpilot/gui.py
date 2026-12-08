@@ -889,12 +889,17 @@ class App:
         for line in (
             "• Every speech engine runs on this PC. Audio is held in memory only while it's recognised, then "
             "discarded. It's never recorded, saved or sent anywhere.",
-            "• Vosk and Windows Speech only know your command phrases. Whisper's raw text is snapped to a "
-            "command and thrown away, never shown or saved.",
+            "• What you say is matched to a command in memory and thrown away. It's never logged or saved. "
+            "If you turn on the option below, the last few words appear in the listener's ticker, on screen only.",
             "• The activity log is never written to a file.",
             "• ElevenLabs (optional) only receives reply text. The update check only contacts GitHub.",
         ):
             ttk.Label(card, text=line, style="Card.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=2)
+        self.show_words_var = tk.BooleanVar(value=bool(self.ctl.settings.get("show_words", True)))
+        ttk.Checkbutton(card, text="Show the words I say in the listener (on screen only; never saved or logged)",
+                        variable=self.show_words_var, style="Card.TCheckbutton",
+                        command=lambda: self.ctl.set_show_words(self.show_words_var.get())).pack(anchor="w",
+                                                                                                pady=(8, 0))
         self.refresh_mics()
         self.refresh_engines()
         self.refresh_vjoy()

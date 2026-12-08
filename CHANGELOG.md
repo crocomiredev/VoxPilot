@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+- **Listener ticker:** the listener in the navigation bar now has a scrolling ticker of the last few things you said. New words type in from the right and older ones scroll off to the left, so you can see exactly what VoxPilot heard. With the Smart engine it updates live as you speak. The pop-out mini listener shows it too.
+- **Privacy:** the ticker is on screen only. The words are never logged, saved or sent anywhere, and they're cleared when you stop listening. Turn it off with **Settings → Privacy → Show the words I say in the listener**, and the speech engines stop passing the words along entirely. A test checks the words never reach the activity log.
+- Navigation tabs are a little more compact, to make room for the ticker.
+
 ## 1.5.1
 - **Station searches no longer cut you off:**
   - If you pause mid-sentence ("Navigator, find the nearest station with… five slot gatling guns"), VoxPilot waits and joins the two halves. The rest needs no activation word.

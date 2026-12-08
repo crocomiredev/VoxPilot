@@ -211,6 +211,8 @@ class WhisperListener(BaseListener):
                 return model
         intent = getattr(self, "_intent", None) or IntentMatcher.from_grammar(
             grammar, self.options.get("activation_words", []), self.options.get("groups", {}))
+        if text and self.options.get("show_words"):
+            self._emit("said", " ".join(text.split()))   # listener ticker only; never logged or saved
         fe = finder_event(intent, text, bool(self.options.get("finder", True)),
                           followup=time.monotonic() < float(self.options.get("finder_followup", 0) or 0))
         if fe:

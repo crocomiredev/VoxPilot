@@ -207,6 +207,8 @@ class WindowsSpeechListener(BaseListener):
             conf, alt_conf = float(conf_s), float(alt_c or 0)
         except ValueError:
             return
+        if text.strip() and self.options.get("show_words"):
+            self._emit("said", text.strip())             # listener ticker only; never logged or saved
         for kind, payload in decide_windows(self._intent, gname, text.strip(), conf, alt.strip(), alt_conf,
                                               bool(self.options.get("finder", True)),
                                               time.monotonic() < float(self.options.get("finder_followup", 0) or 0)):

@@ -290,16 +290,16 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     cv.create_polygon(14, 14, 24, 14, 14, 40, fill=ED["orange"], outline="")        # little ◢ mark
     cv.create_text(30, h / 2 - 1, text="VOXPILOT", anchor="w", fill=ED["orange"], font=font(16, True))
     hits = {}
-    x = 150
-    def measure(text, size):
+    x = 142
+    def measure(text, size, bold=True):
         try:
             from tkinter import font as tkfont
-            f = font(size, True)
+            f = font(size, bold)
             return (f if hasattr(f, "measure") else tkfont.Font(font=f)).measure(text)
         except Exception:
             return len(text) * size * 0.75
     for name, label in PAGES:
-        tw = measure(label, 11) + 30
+        tw = measure(label, 10) + 22
         on, hot = name == active, name == hover
         if on:
             cv.create_polygon(x, 10, x + tw, 10, x + tw, h - 8, x + 10, h - 8, x, h - 18, fill=ED["orange"],
@@ -308,9 +308,9 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
             cv.create_polygon(x, 10, x + tw, 10, x + tw, h - 8, x + 10, h - 8, x, h - 18, fill=ED["faint"],
                               outline="")
         cv.create_text(x + tw / 2, h / 2 - 1, text=label, fill=ED["ink"] if on else (ED["bright"] if hot else ED["mid"]),
-                       font=font(11, True))
+                       font=font(10, True))
         hits[name] = (x, 6, x + tw, h - 6)
-        x += tw + 6
+        x += tw + 4
     # listener, right-hand corner
     on, awake = st.get("listening"), st.get("awake")
     rx1 = w - 12
@@ -328,20 +328,67 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     cv.create_rectangle(px0 + 7, 21, px1 - 7, h - 21, outline=ED["ink"] if hotp else ED["orange"])
     hits["pop"] = (px0, 14, px1, h - 14)
     lx1 = px0 - 12
-    lx0 = max(x + 10, lx1 - 230)
+    lx0 = max(x + 14, lx1 - 380)
+    # row 1: status and mic level
     label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
     dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
-    cv.create_oval(lx0, 15, lx0 + 9, 24, fill=dot, outline="")
-    cv.create_text(lx0 + 15, 19, text=label, anchor="w", fill=ED["orange"] if on else ED["mid"], font=font(10, True),
-                   width=lx1 - lx0 - 15)
-    n = 16
-    lvl = float(st.get("level", 0.0)) if on else 0.0
-    sw = (lx1 - lx0 - (n - 1) * 3) / n
-    for i in range(n):
-        sx = lx0 + i * (sw + 3)
-        cv.create_rectangle(sx, 32, sx + sw, 38, fill=ED["orange"] if i / n < lvl else ED["faint"], outline="")
+    cv.create_oval(lx0, 10, lx0 + 9, 19, fill=dot, outline="")
+    lab_w = min(measure(label, 10) + 8, (lx1 - lx0) * 0.68)
+    cv.create_text(lx0 + 15, 14.5, text=label, anchor="w", fill=ED["orange"] if on else ED["mid"], font=font(10, True),
+                   width=lab_w)
+    mx0 = lx0 + 15 + lab_w + 8
+    if lx1 - mx0 > 40:
+        n = max(6, min(18, int((lx1 - mx0) / 9)))
+        lvl = float(st.get("level", 0.0)) if on else 0.0
+        sw = (lx1 - mx0 - (n - 1) * 3) / n
+        for i in range(n):
+            sx = mx0 + i * (sw + 3)
+            cv.create_rectangle(sx, 11, sx + sw, 18, fill=ED["orange"] if i / n < lvl else ED["faint"], outline="")
+    # row 2: scrolling ticker of the last few words you said (newest on the right)
+    ty0, ty1 = 25, h - 9
+    cv.create_rectangle(lx0, ty0, lx1, ty1, fill=ED["bg"], outline=ED["faint"])
+    cv.create_text(lx0 + 7, (ty0 + ty1) / 2, text="›", anchor="w", fill=ED["mid"], font=font(11, True))
+    said = st.get("said") or ""
+    room = lx1 - lx0 - 26
+    if said:
+        shown = ticker_window(said, room, lambda t: measure(t, 10, bold=False))
+        fresh = st.get("said_age", 99) < 8
+        cv.create_text(lx0 + 20, (ty0 + ty1) / 2, text=shown, anchor="w", fill=ED["bright"] if fresh else ED["dim"],
+                       font=font(10))
+    elif on and st.get("show_words", True):
+        cv.create_text(lx0 + 20, (ty0 + ty1) / 2, text="say something…", anchor="w", fill=ED["faint"], font=font(10))
     hits["listener"] = (lx0, 8, lx1, h - 8)
     return hits
+
+
+def ticker_window(text: str, width: float, measure) -> str:
+    """The right-hand end of text that fits in width (the ticker scrolls left as new words arrive)."""
+    if measure(text) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:                                 # smallest start index that fits, with a leading "…"
+        mid = (lo + hi) // 2
+        if measure("…" + text[mid:]) <= width:
+            hi = mid
+        else:
+            lo = mid + 1
+    return "…" + text[lo:]
+
+
+def ticker_step(shown: str, target: str, prev_target: str) -> str:
+    """Advance the typewriter: new words type in from the right a few letters per frame. If old words
+    dropped off the front of target, keep the same lag so nothing jumps."""
+    if not target:
+        return ""
+    if not target.startswith(shown):
+        lag = max(0, len(prev_target) - len(shown))
+        shown = target[:max(0, len(target) - lag)]
+        if not target.startswith(shown):
+            shown = target
+    missing = len(target) - len(shown)
+    if missing <= 0:
+        return target
+    return target[:len(shown) + max(2, missing // 3)]
 
 
 # ---- the main window -----------------------------------------------------------------
@@ -494,6 +541,8 @@ class Shell:
         self.hover = None
         self.hits = {}
         self.current = None
+        self.ticker = ""              # what the ticker shows now (types in towards ctl.said_text())
+        self._ticker_target = ""
         self.nav = tk.Canvas(root, height=NAV_H, bg=ED["panel"], highlightthickness=0)
         self.nav.pack(fill="x", side="top")
         self.nav.bind("<Configure>", lambda e: self.draw_nav())
@@ -586,7 +635,8 @@ class Shell:
             ship = ctl.journal.current
             where = "  ·  ".join(x for x in ((ship.label if ship else ""), (w.system or "")) if x)
         return {"listening": ctl.listening, "awake": self.awake if ctl.listening else None, "level": self.level,
-                "last": ctl.last_command, "where": where}
+                "last": ctl.last_command, "where": where, "said": self.ticker,
+                "said_age": time.monotonic() - ctl.said_at, "show_words": ctl.settings.get("show_words", True)}
 
     # ---- navigation bar
     def draw_nav(self):
@@ -619,6 +669,9 @@ class Shell:
     def _loop(self):
         """Keep the listener status alive: redraws only the small navigation bar, and nothing while minimised."""
         self.level *= 0.85
+        target = self.ctl.said_text() if self.ctl.settings.get("show_words", True) else ""
+        self.ticker = ticker_step(self.ticker, target, self._ticker_target)
+        self._ticker_target = target
         try:
             if self.root.state() != "iconic":
                 self.draw_nav()
@@ -626,7 +679,7 @@ class Shell:
                 self.mini.draw(self.state())
         except tk.TclError:
             return
-        self.root.after(120, self._loop)
+        self.root.after(40 if self.ticker != target else 120, self._loop)
 
     def toggle_mini(self):
         if self.mini is not None:
@@ -700,8 +753,19 @@ class MiniListener(tk.Toplevel):
         for i in range(n):
             x = 12 + i * 16
             cv.create_rectangle(x, 32, x + 12, 37, fill=ED["orange"] if i / n < lvl else ED["faint"], outline="")
-        cv.create_text(12, 52, anchor="w", fill=ED["mid"], font=f(8, True), width=w - 20,
-                       text=(st.get("last") or "").upper()[:40])
+        said = st.get("said") or ""
+        if said and st.get("said_age", 99) < 20:
+            def m(t):
+                try:
+                    from tkinter import font as tkfont
+                    ff = f(9)
+                    return (ff if hasattr(ff, "measure") else tkfont.Font(font=ff)).measure(t)
+                except Exception:
+                    return len(t) * 6.5
+            cv.create_text(12, 52, anchor="w", fill=ED["bright"], font=f(9), text="› " + ticker_window(said, w - 34, m))
+        else:
+            cv.create_text(12, 52, anchor="w", fill=ED["mid"], font=f(8, True), width=w - 20,
+                           text=(st.get("last") or "").upper()[:40])
 
     def _press(self, e):
         self._drag = (e.x_root, e.y_root, self.winfo_x(), self.winfo_y(), False)
