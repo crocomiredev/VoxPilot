@@ -555,6 +555,7 @@ class Shell:
         self.hover = None
         self.hits = {}
         self.current = None
+        self.previous = None
         self.ticker = ""              # what the ticker shows now (types in towards ctl.said_text())
         self._ticker_target = ""
         self.nav = tk.Canvas(root, height=NAV_H, bg=ED["panel"], highlightthickness=0)
@@ -597,11 +598,16 @@ class Shell:
             self.pages[name] = v
         return self.pages[name]
 
-    def show(self, name):
+    def show(self, name, bring_up=False):
+        """Switch to a page. bring_up: also restore VoxPilot if it's minimised (by voice), handing keyboard
+        focus straight back to Elite if Elite had it, so your next commands still reach the game."""
         p = self.page(name)
+        if bring_up:
+            self._bring_up()
         if self.current == name:
             return p
         if self.current:
+            self.previous = self.current
             self.pages[self.current].pack_forget()
         p.pack(fill="both", expand=True)
         self.current = name
@@ -610,6 +616,23 @@ class Shell:
         self.ctl.settings["last_page"] = name
         self.draw_nav()
         return p
+
+    def back(self):
+        """Back to the page you were on before (e.g. after "close the crew board")."""
+        self.show(self.previous if self.previous and self.previous != self.current else "home")
+
+    def _bring_up(self):
+        from . import keys
+        try:
+            if self.root.state() == "iconic":
+                elite_had_focus = keys.elite_is_active()
+                self.root.deiconify()
+                if elite_had_focus:
+                    self.root.after(200, keys.focus_elite)
+            else:
+                self.root.lift()
+        except tk.TclError:
+            pass
 
     # ---- events forwarded by the voice-commands page's event pump
     def on_event(self, kind, data):

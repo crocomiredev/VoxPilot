@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.10
+- **"Computer, open the crew board" now switches to the Crew board tab** in VoxPilot's window instead of opening a separate window. If VoxPilot is minimised it comes back up, and if Elite had keyboard focus it's handed straight back, so your next commands still reach the game. **"Computer, close the crew board"** returns to the tab you were on before (and closes the pop-out window if that's open). The pop-out window is still there: right-click the board.
+
 ## 1.5.9
 - **"Computer, open the crew board":** reopens the crew board in its own always-on-top window, so you can bring it back over the game by voice. Other phrasings work too: "show/reopen/bring up the crew board" and "show me my crew". **"Computer, close the crew board"** hides it. Existing profiles get both commands added.
 - **VoxPilot actions:** commands can now act on VoxPilot itself (open or close the crew board, show the station finder, turn test mode on or off). Add one to any command with the new **◢ VoxPilot** button.

@@ -319,7 +319,7 @@ APP_COMMANDS = [
     ("crew_board_open", "computer",
      ["[open|show|reopen|bring up|display|pull up] [the|] crew board", "crew board [on screen|up|]",
       "[show me|let me see] [the|my] crew"],
-     ["Crew board on screen.", "Displaying crew board."]),
+     ["Crew board on screen.", "Displaying crew board."]),   # switches VoxPilot to its Crew board tab
     ("crew_board_close", "computer",
      ["[close|hide|dismiss|put away] [the|] crew board", "crew board [off|away|down]"],
      ["Crew board closed.", "Hiding crew board."]),

@@ -2091,16 +2091,14 @@ class App:
     def do_app_action(self, name: str):
         """VoxPilot actions from voice commands."""
         if name == "crew_board_open":
-            if self.board is None:
-                self.toggle_board()               # the pop-out window: it stays on top of the game
-            else:
-                try:
-                    self.board.deiconify()
-                    self.board.lift()
-                except tk.TclError:
-                    pass
+            if self.shell is not None:            # switch to the Crew board tab
+                self.shell.show("board", bring_up=True)
+            elif self.board is None:              # classic window: the board's own window
+                self.toggle_board()
         elif name == "crew_board_close":
-            if self.board is not None:
+            if self.shell is not None and self.shell.current == "board":
+                self.shell.back()
+            if self.board is not None:            # and the pop-out window, if it's open
                 self.board.close()
         elif name == "finder_open":
             self.open_finder()
