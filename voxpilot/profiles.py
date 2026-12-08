@@ -36,6 +36,7 @@ DEFAULT_SETTINGS = {
     "finder_speak": True,          # crew reads out the nearest result
     "finder_open": True,           # open the Station finder window with the results
     "finder_plot_steps": "",       # custom galaxy-map steps for "plot a course" (blank = default)
+    "finder_insystem_steps": "",   # steps when the station is in your current system (blank = default)
     "finder_role": "navigator",    # who answers searches when you didn't say an activation word
     "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
     "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}

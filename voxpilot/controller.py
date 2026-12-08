@@ -299,6 +299,7 @@ class Controller:
                 self.finder_window = 0.0
                 self._set_followup()
                 self.plot_course(st, word=w, line=f"Nearest is {st.name} in {st.system}. Plotting a course, sir.")
+                # (if it's in your current system, plot_course says so instead)
                 break
         if time.monotonic() >= self._journal_next:
             self._journal_next = time.monotonic() + 3.0
@@ -780,30 +781,57 @@ class Controller:
         return out
 
     def plot_course(self, station, word=None, from_click=False, line=None):
-        """Copy the system name and drive Elite's galaxy map to plot a route to it."""
+        """Plot a route to the station's system in the galaxy map, or, if you're already in that system,
+        point you at the station itself."""
         from . import finder
         system = station.system if hasattr(station, "system") else str(station)
-        copied = keys.set_clipboard(system)
-        steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
+        name = getattr(station, "name", "") or ""
+        where = self.whereabouts()
+        here = finder.same_system(where.system, system) and bool(name)
+        if here and where.docked_at and finder.same_system(where.docked_at, name):
+            msg = f"We're already docked at {name}, sir."
+            if self.settings.get("finder_speak", True):
+                self.say_as(word or self._finder_word(None), msg, generate=True)
+            self.log(f"🧭 You're already docked at {name}.", "good")
+            return True
+        copied = keys.set_clipboard(name if here else system)
+        if here:
+            steps = self.settings.get("finder_insystem_steps") or finder.DEFAULT_INSYSTEM_STEPS
+        else:
+            steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
         acts, problems = finder.plot_actions(steps, self.elite_binds())
         for p in problems:
             self.log(p, "warn")
+        target = name if here else system
         if self.test_mode:
             pass                       # nothing is pressed, so Elite doesn't need to be open
         elif from_click and keys.IS_WINDOWS:
             if not keys.focus_elite():
-                self.log(f"Elite isn't running. {system} is copied: paste it into the galaxy map search.", "warn")
+                self.log(f"Elite isn't running. {target} is copied: paste it into the galaxy map search."
+                         if not here else f"Elite isn't running. {target} is copied.", "warn")
                 return False
         elif keys.IS_WINDOWS and not keys.elite_is_active():
-            self.log(f"Elite isn't the active window, so I didn't press anything. {system} is copied "
-                     "(Ctrl+V in the galaxy map search).", "warn")
+            self.log(f"Elite isn't the active window, so I didn't press anything. {target} is copied"
+                     + (" (Ctrl+V in the galaxy map search)." if not here else "."), "warn")
             return False
-        self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
-        line = line or f"Plotting a course to {system}, sir."
+        if acts:
+            self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
+        if here:
+            ls = getattr(station, "arrival", None)
+            dist = f" {name} is {ls:,.0f} light seconds from the star." if isinstance(ls, (int, float)) else ""
+            line = (f"We're already in {system}, sir.{dist} I've opened the navigation panel so you can "
+                    f"select it.")
+            note = (f"🧭 You're already in {system}, so there's no route to plot: {name}"
+                    + (f" is {ls:,.0f} ls from the star" if isinstance(ls, (int, float)) else "")
+                    + ". Opened the navigation panel (select it there and lock it as your destination)"
+                    + (", name copied" if copied else "") + ".")
+        else:
+            line = line or f"Plotting a course to {system}, sir."
+            note = (f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
+                    + ".")
         if self.settings.get("finder_speak", True):
             self.say_as(word or self._finder_word(None), line, generate=True)
-        self.log(f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
-                 + (" (test mode: the galaxy-map key presses are only listed)" if self.test_mode else "") + ".", "good")
+        self.log(note + (" (test mode: key presses only listed)" if self.test_mode else ""), "good")
         return True
 
     def shutdown(self):

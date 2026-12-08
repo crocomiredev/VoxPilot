@@ -189,11 +189,18 @@ class FinderPanel(tk.Frame):
         if not s:
             self.status.configure(text="Pick a station first.")
             return
-        if self.ctl.plot_course(s, from_click=True):
-            self.status.configure(text=f"Plotting a course to {s.name}, {s.system} in Elite… (the galaxy map opens and "
-                                       "searches for it). If it doesn't land on the right button, adjust PLOT STEPS.")
-        else:
+        here = finder.same_system(self.ctl.whereabouts().system, s.system)
+        ok = self.ctl.plot_course(s, from_click=True)
+        if not ok:
             self.copy()
+        elif here:
+            self.status.configure(text=f"You're already in {s.system}, so there's no route to plot. VoxPilot opened "
+                                       f"your navigation panel: select {s.name} there and lock it as your "
+                                       "destination (its name is copied).")
+        else:
+            self.status.configure(text=f"Plotting a course to {s.name}, {s.system} in Elite… (the galaxy map opens "
+                                       "and searches for it). If it doesn't land on the right button, adjust "
+                                       "PLOT STEPS.")
 
     def copy(self):
         s = self._selected()
@@ -208,30 +215,43 @@ class FinderPanel(tk.Frame):
         win = tk.Toplevel(self)
         win.title("Plot course steps")
         win.configure(bg=ED["bg"])
-        win.geometry("560x520")
+        win.geometry("580x640")
         tk.Label(win, text="How VoxPilot plots a course in the galaxy map. It uses your Elite keys. "
                            "Lengthen the waits if your PC loads the map slowly.",
                  bg=ED["bg"], fg=ED["mid"], font=self.f(10), wraplength=520, justify="left").pack(anchor="w", padx=12,
                                                                                                pady=(10, 4))
         txt = tk.Text(win, bg=ED["panel"], fg=ED["bright"], insertbackground=ED["orange"], relief="flat",
-                      font=("Consolas", 10), height=22)
+                      font=("Consolas", 10), height=16)
         txt.pack(fill="both", expand=True, padx=12)
         txt.insert("1.0", self.ctl.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS)
+        tk.Label(win, text="WHEN THE STATION IS IN THE SYSTEM YOU'RE ALREADY IN", bg=ED["bg"], fg=ED["mid"],
+                 font=self.f(9, True)).pack(anchor="w", padx=12, pady=(8, 2))
+        txt2 = tk.Text(win, bg=ED["panel"], fg=ED["bright"], insertbackground=ED["orange"], relief="flat",
+                       font=("Consolas", 10), height=6)
+        txt2.pack(fill="x", padx=12)
+        txt2.insert("1.0", self.ctl.settings.get("finder_insystem_steps") or finder.DEFAULT_INSYSTEM_STEPS)
         row = tk.Frame(win, bg=ED["bg"])
         row.pack(fill="x", padx=12, pady=10)
         msg = tk.Label(win, text="", bg=ED["bg"], fg=ED["orange"], font=self.f(10), wraplength=520, justify="left")
 
         def save():
             steps = txt.get("1.0", "end").strip() + "\n"
+            steps2 = txt2.get("1.0", "end").strip() + "\n"
             _acts, problems = finder.plot_actions(steps, self.ctl.elite_binds())
+            _a2, problems2 = finder.plot_actions(steps2, self.ctl.elite_binds())
+            problems = list(dict.fromkeys(problems + problems2))
             self.ctl.settings["finder_plot_steps"] = "" if steps.strip() == finder.DEFAULT_PLOT_STEPS.strip() \
                 else steps
+            self.ctl.settings["finder_insystem_steps"] = "" if steps2.strip() == \
+                finder.DEFAULT_INSYSTEM_STEPS.strip() else steps2
             self.ctl.save_settings()
             msg.configure(text=("Saved. " + " ".join(problems)) if problems else "Saved.")
 
         def reset():
             txt.delete("1.0", "end")
             txt.insert("1.0", finder.DEFAULT_PLOT_STEPS)
+            txt2.delete("1.0", "end")
+            txt2.insert("1.0", finder.DEFAULT_INSYSTEM_STEPS)
 
         self._button(row, "SAVE", save, primary=True).pack(side="left")
         self._button(row, "RESET TO DEFAULT", reset).pack(side="left", padx=8)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.6
+- **Plotting to a station in your current system:** if you're already in the system the station is in, VoxPilot doesn't open the galaxy map (Elite can't plot a route to the system you're in). It copies the station's name, opens your navigation panel where the station is listed, and the navigator tells you how far it is from the star: "We're already in Wolf 359, sir. Big Port is 80 light seconds from the star. I've opened the navigation panel so you can select it." If you're docked at that station, it just says so. Elite has no keyboard search for stations inside a system, so the last click (select it and lock it as your destination) is yours. The in-system steps can be edited under **Plot steps…**.
+- **No more double voices:** through speakers, the mic could hear the crew's own replies. Right after station results, when the crew listens without an activation word, that could start another search, so two replies played. VoxPilot now ignores the mic while the crew is talking and for a moment after. With the Smart, Vosk and Whisper engines, the audio is dropped before recognition. If you use headphones and want to talk over the crew, untick **Ignore the mic while the crew is talking** in Settings → Privacy.
+
 ## 1.5.5
 - **Test mode:** try VoxPilot without the game. Click **TEST** in the navigation bar's listener, or tick **🧪 Test mode (no key presses)** on the Voice commands page.
   - Commands fire as normal: the crew replies, the crew board animates, and searches and "plot a course" work.

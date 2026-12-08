@@ -858,8 +858,20 @@ bind UI_Right
 hold UI_Select 1.2
 """
 
+DEFAULT_INSYSTEM_STEPS = """\
+# When the station is in the system you're already in. Elite's galaxy map only plots to other systems,
+# and there's no search for stations inside a system, so VoxPilot opens your navigation panel (the
+# station is listed there) and copies its name. Same step format as above.
+bind FocusLeftPanel
+"""
+
+
+def same_system(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and _norm(a) == _norm(b)
+
+
 DEFAULT_KEYS = {"UI_Up": "W", "UI_Down": "S", "UI_Left": "A", "UI_Right": "D", "UI_Select": "Space",
-                "UI_Back": "Backspace", "GalaxyMapOpen": "M"}
+                "UI_Back": "Backspace", "GalaxyMapOpen": "M", "FocusLeftPanel": "1"}
 
 
 def plot_actions(steps_text: str, binds: dict) -> tuple[list, list]:

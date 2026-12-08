@@ -1177,3 +1177,25 @@ def test_crew_doesnt_hear_itself(tmp_path):
     assert not ctl.crew_talking()
     for name in ("smart_engine.py", "vosk_engine.py", "whisper_engine.py"):
         assert "self._muted()" in (ROOT / "voxpilot" / "engines" / name).read_text(), name
+
+
+def test_plot_course_in_current_system_targets_the_station(tmp_path):
+    import time as _t
+    from voxpilot import finder as f
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    said, pressed = [], []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.kb.press = lambda *a, **k: pressed.append(a[0])
+    st = f.Station("Big Port", "Wolf 359", 0.0, 80, "Orbis Starport", "L")
+    ctl.whereabouts = lambda: f.Whereabouts(system="wolf 359")
+    assert ctl.plot_course(st, word="navigator")
+    _t.sleep(1.0)
+    assert "already in Wolf 359" in said[-1] and "80 light seconds" in said[-1]
+    assert pressed == ["1"]                                        # navigation panel, not the galaxy map
+    said.clear(); pressed.clear()
+    ctl.whereabouts = lambda: f.Whereabouts(system="Wolf 359", docked_at="Big Port")
+    ctl.plot_course(st, word="navigator")
+    assert said == ["We're already docked at Big Port, sir."] and pressed == []
+    assert f.same_system("Wolf 359", "WOLF 359") and not f.same_system("Wolf 359", "Wolf 1061")
