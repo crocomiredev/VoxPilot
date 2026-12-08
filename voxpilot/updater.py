@@ -1,4 +1,4 @@
-"""Automatic updates from GitHub (github.com/mbright313/VoxPilot).
+"""Automatic updates from GitHub (github.com/matthewbrightdev-source/VoxPilot).
 
 How it works:
   1. Ask GitHub for the latest release. If there are no releases yet, read the

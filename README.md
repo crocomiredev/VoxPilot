@@ -204,7 +204,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
 
 ## Updates
 
-VoxPilot checks [github.com/mbright313/VoxPilot](https://github.com/mbright313/VoxPilot) for a newer version each time it starts. You can turn that off in **Settings**, which also has a **Check for updates** button.
+VoxPilot checks [github.com/matthewbrightdev-source/VoxPilot](https://github.com/matthewbrightdev-source/VoxPilot) for a newer version each time it starts. You can turn that off in **Settings**, which also has a **Check for updates** button.
 
 When you update:
 - Your `data` folder (profiles, settings, voice clips), `models` and `.venv` are kept.

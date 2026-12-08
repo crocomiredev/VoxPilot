@@ -17,7 +17,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 SPANSH_URL = "https://spansh.co.uk/api/stations/search"
-USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/mbright313/VoxPilot)"
+USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/matthewbrightdev-source/VoxPilot)"
 
 # ---- what you can ask for -----------------------------------------------------
 # name -> (Spansh spellings, spoken synonyms, kind, sizes)

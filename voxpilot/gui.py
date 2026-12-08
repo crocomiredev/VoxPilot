@@ -878,7 +878,7 @@ class App:
         self.upd_btn.pack(side="left")
         self.upd_lbl = ttk.Label(up, text="", style="CardDim.TLabel", wraplength=420, justify="left")
         self.upd_lbl.pack(anchor="w", pady=(6, 0))
-        ttk.Label(up, text="Updates come from github.com/mbright313/VoxPilot. Your profiles, settings, voice clips "
+        ttk.Label(up, text="Updates come from github.com/matthewbrightdev-source/VoxPilot. Your profiles, settings, voice clips "
                            "and models are kept, and the old version is backed up first.",
                   style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
 
