@@ -1233,3 +1233,35 @@ def test_station_finder_lines_never_use_elevenlabs(tmp_path):
     asset, tag = mod.pick_msi([{"tag_name": "1.52.0", "assets": [{"name": "espeak-ng-X86.msi"},
                                                                    {"name": "espeak-ng-X64.msi"}]}])
     assert asset["name"] == "espeak-ng-X64.msi" and tag == "1.52.0"
+
+
+def test_windows_voice_helper_protocol(tmp_path, monkeypatch):
+    """The Windows-voice helper process: READY, LIST, SAY -> DONE, and a restart if it dies."""
+    import subprocess as sp
+    import sys as _sys
+    from voxpilot import systemvoice as sv
+    fake = tmp_path / "fake_helper.py"
+    fake.write_text(
+        "import sys, base64\n"
+        "print('READY\\tMicrosoft David Desktop', flush=True)\n"
+        "for line in sys.stdin:\n"
+        "    p = line.rstrip('\\n').split('\\t')\n"
+        "    if p[0] == 'LIST': print('VOICES\\tMicrosoft David Desktop|Microsoft Zira Desktop', flush=True)\n"
+        "    elif p[0] == 'SAY':\n"
+        "        text = base64.b64decode(p[3]).decode()\n"
+        "        if text == 'crash': sys.exit(1)\n"
+        "        open(sys.argv[1], 'a').write(p[1] + '|' + p[2] + '|' + text + '\\n')\n"
+        "        print('DONE', flush=True)\n")
+    log = tmp_path / "spoken.txt"
+    real_popen = sp.Popen
+    monkeypatch.setattr(sv.subprocess, "Popen",
+                        lambda args, **kw: real_popen([_sys.executable, str(fake), str(log)],
+                                                      **{k: v for k, v in kw.items() if k != "creationflags"}))
+    h = sv._WinHelper()
+    assert h.voices() == ["Microsoft David Desktop", "Microsoft Zira Desktop"]
+    assert h.say("Nearest is Big Port, sir.", "Microsoft Zira Desktop", 190) == (True, "")
+    assert h.say("crash", "", 190)[0] is False             # helper died mid-line...
+    assert h.say("Plotting a course, sir.", "", 250)[0]    # ...and comes back for the next one
+    assert log.read_text().splitlines() == ["Microsoft Zira Desktop|0|Nearest is Big Port, sir.",
+                                            "|5|Plotting a course, sir."]
+    h.close()

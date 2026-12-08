@@ -845,3 +845,8 @@ class Controller:
         self.save_settings()
         self.speaker.stop()
         self.joystick.close()
+        try:
+            from . import systemvoice
+            systemvoice._win.close()
+        except Exception:
+            pass

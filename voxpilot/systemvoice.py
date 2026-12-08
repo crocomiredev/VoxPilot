@@ -47,31 +47,145 @@ def find_espeak() -> str | None:
     return None
 
 
+# One long-lived PowerShell helper speaks with Windows' voices (System.Speech). It runs in its own process,
+# so nothing else in VoxPilot can upset it, and it stays loaded so each line starts at once.
+_WIN_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -AssemblyName System.Speech
+  $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+  $s.SetOutputToDefaultAudioDevice()
+  $default = $s.Voice.Name
+  [Console]::Out.WriteLine("READY`t" + $default)
+  [Console]::Out.Flush()
+  while ($true) {
+    $l = [Console]::In.ReadLine()
+    if ($l -eq $null) { break }
+    $p = $l.Split("`t")
+    try {
+      if ($p[0] -eq 'LIST') {
+        $names = @($s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name })
+        [Console]::Out.WriteLine("VOICES`t" + ($names -join '|'))
+      } elseif ($p[0] -eq 'SAY') {
+        $voice = $p[1]
+        try { if ($voice) { $s.SelectVoice($voice) } else { $s.SelectVoice($default) } } catch { $s.SelectVoice($default) }
+        $s.Rate = [int]$p[2]
+        $s.Speak([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[3])))
+        [Console]::Out.WriteLine("DONE")
+      }
+    } catch {
+      [Console]::Out.WriteLine("ERR`t" + $_.Exception.Message)
+    }
+    [Console]::Out.Flush()
+  }
+} catch {
+  [Console]::Out.WriteLine("FATAL`t" + $_.Exception.Message)
+  [Console]::Out.Flush()
+}
+"""
+
+
+class _WinHelper:
+    def __init__(self):
+        import threading
+        self.proc = None
+        self.lines = None
+        self.lock = threading.Lock()
+        self.default = ""
+        self.error = ""
+
+    def _start(self) -> bool:
+        import base64
+        import queue
+        import threading
+        if self.proc is not None and self.proc.poll() is None:
+            return True
+        enc = base64.b64encode(_WIN_SCRIPT.encode("utf-16-le")).decode()
+        try:
+            self.proc = subprocess.Popen(
+                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                encoding="utf-8", creationflags=NO_WINDOW)
+        except OSError as e:
+            self.error = str(e)
+            return False
+        self.lines = queue.Queue()
+        proc, q = self.proc, self.lines
+
+        def reader():
+            for line in proc.stdout:
+                q.put(line.rstrip("\r\n"))
+            q.put(None)
+        threading.Thread(target=reader, daemon=True, name="windows-voice").start()
+        kind, rest = self._read(20)
+        if kind != "READY":
+            self.error = rest or "Windows speech didn't start"
+            self.close()
+            return False
+        self.default = rest
+        return True
+
+    def _read(self, timeout: float):
+        import queue
+        try:
+            line = self.lines.get(timeout=timeout)
+        except queue.Empty:
+            return "TIMEOUT", ""
+        if line is None:
+            return "EOF", ""
+        kind, _, rest = line.partition("\t")
+        return kind, rest
+
+    def _ask(self, line: str, want: tuple, timeout: float):
+        with self.lock:
+            for attempt in (1, 2):          # restart once if the helper died
+                if not self._start():
+                    return "FAIL", self.error
+                try:
+                    self.proc.stdin.write(line + "\n")
+                    self.proc.stdin.flush()
+                except OSError:
+                    self.close()
+                    continue
+                while True:
+                    kind, rest = self._read(timeout)
+                    if kind in want or kind in ("ERR",):
+                        return kind, rest
+                    if kind in ("EOF", "TIMEOUT", "FATAL"):
+                        self.close()
+                        if kind == "TIMEOUT":
+                            return kind, "Windows speech didn't answer"
+                        break
+            return "FAIL", self.error or "Windows speech isn't available"
+
+    def say(self, text: str, voice: str, rate: int) -> tuple[bool, str]:
+        import base64
+        b64 = base64.b64encode(text.encode("utf-8")).decode()
+        sapi_rate = max(-10, min(10, (int(rate) - 190) // 12))
+        kind, rest = self._ask(f"SAY\t{voice}\t{sapi_rate}\t{b64}", ("DONE",), timeout=max(20, len(text) / 5))
+        return kind == "DONE", rest
+
+    def voices(self) -> list[str]:
+        kind, rest = self._ask("LIST", ("VOICES",), timeout=15)
+        return [v for v in rest.split("|") if v] if kind == "VOICES" else []
+
+    def close(self):
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        self.proc = None
+
+
+_win = _WinHelper()
+
+
 def windows_voices() -> list[str]:
-    """Names of the Windows (SAPI) voices installed on this PC."""
+    """Names of the Windows voices installed on this PC."""
     if not IS_WINDOWS:
         return []
-    try:
-        import pyttsx3  # type: ignore
-        eng = pyttsx3.init()
-        names = [v.name for v in eng.getProperty("voices")]
-        try:
-            eng.stop()
-        except Exception:
-            pass
-        if names:
-            return names
-    except Exception:
-        pass
-    try:
-        ps = ("Add-Type -AssemblyName System.Speech; "
-              "(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | "
-              "ForEach-Object { $_.VoiceInfo.Name }")
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                             timeout=20, creationflags=NO_WINDOW).stdout
-        return [l.strip() for l in out.splitlines() if l.strip()]
-    except Exception:
-        return []
+    return _win.voices()
 
 
 def list_voices() -> list[SysVoice]:
@@ -98,8 +212,8 @@ def _wpm(rate: int) -> int:
 
 
 def speak(text: str, voice_id: str = "", rate: int = 190, engine=None, log=None) -> bool:
-    """Say text with a free voice, waiting until it's finished. engine: an initialised pyttsx3 engine
-    (optional). Returns False if the voice isn't available (the caller can fall back)."""
+    """Say text with a free voice, waiting until it's finished. Returns False if that voice isn't available
+    (the caller can fall back to Windows' default voice). engine: unused (kept for compatibility)."""
     if not text:
         return True
     if voice_id.startswith("espeak:"):
@@ -111,30 +225,11 @@ def speak(text: str, voice_id: str = "", rate: int = 190, engine=None, log=None)
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
     name = voice_id[4:] if voice_id.startswith("win:") else ""
-    if engine is not None:
-        try:
-            default = getattr(speak, "_default_voice", None)
-            if default is None:
-                speak._default_voice = default = engine.getProperty("voice")
-            vid = None
-            if name:
-                vid = next((v.id for v in engine.getProperty("voices") if v.name == name or name in v.name), None)
-            engine.setProperty("voice", vid or default)      # not installed here: Windows' default voice
-            engine.setProperty("rate", rate)
-            engine.say(text)
-            engine.runAndWait()
-            return True
-        except Exception as e:
-            if log:
-                log(f"Windows voice error: {e}", "warn")
     if IS_WINDOWS:
-        safe = text.replace("'", "''")
-        sel = f"try {{ $s.SelectVoice('{name.replace(chr(39), chr(39) * 2)}') }} catch {{ }}; " if name else ""
-        ps = ("Add-Type -AssemblyName System.Speech; "
-              "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; " + sel +
-              f"$s.Rate={max(-10, min(10, (rate - 190) // 12))}; $s.Speak('{safe}')")
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=NO_WINDOW, timeout=60)
-        return True
+        ok, why = _win.say(text, name, rate)
+        if not ok and log:
+            log(f"Windows voice couldn't speak ({why}).", "warn")
+        return ok
     if log:
         log(f"[speech · {label_for(voice_id)}] {text}")
     return True

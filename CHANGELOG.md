@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.8
+- **Fixed: Windows voices never played** (station searches, courses and any role on its free voice). VoxPilot spoke through the pyttsx3 library, which shares one Windows speech engine across the app. Listing your installed voices on the Voices page used that engine from another thread and stopped it, which Windows' speech component doesn't tolerate, so every later line was silently dropped. Windows voices now play through a small dedicated speech helper (Windows' own System.Speech) in a separate process. Nothing else in VoxPilot can upset it, it starts each line straight away, and it restarts itself if it ever stops. If a line still can't be spoken, the log now says why.
+
 ## 1.5.7
 - **Free voices for the station finder:** search results, "plotting a course…" and the finder's questions are always spoken with a free, offline, non-AI voice. They never use ElevenLabs or spend credits.
 - **Free voice per role:** under **Voices & replies**, each crew role has a **Free voice**:

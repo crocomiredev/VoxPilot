@@ -59,7 +59,7 @@ class Speaker:
 
     If a role has an ElevenLabs voice, its cached clip is played (and made on
     first use if auto-generate is on). Otherwise Windows' built-in voice is used:
-    pyttsx3 if installed, else System.Speech through PowerShell."""
+    a free voice is used: a Windows voice (System.Speech, in a small helper process) or eSpeak NG."""
 
     STALE_AFTER = 4.0  # seconds; drop replies that waited too long behind others
 
@@ -86,12 +86,7 @@ class Speaker:
         self.q.put(None)
 
     def _run(self):
-        engine = None
-        try:
-            import pyttsx3  # type: ignore
-            engine = pyttsx3.init()
-        except Exception:
-            engine = None
+        engine = None   # Windows voices are spoken by systemvoice's helper process (no pyttsx3)
         while True:
             item = self.q.get()
             if item is None:
@@ -108,7 +103,7 @@ class Speaker:
                     play_sound(str(clip), self.log, wait=True)
                 else:
                     from . import systemvoice
-                    if not systemvoice.speak(text, tts_voice, self.rate, engine, self.log):
+                    if not systemvoice.speak(text, tts_voice, self.rate, engine, self.log) and tts_voice:
                         systemvoice.speak(text, "", self.rate, engine, self.log)   # e.g. eSpeak uninstalled
             except Exception as e:  # never let speech kill the app
                 self.log(f"Speech error: {e}", "warn")
