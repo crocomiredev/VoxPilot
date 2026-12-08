@@ -272,6 +272,28 @@ class SoundDialog(Modal):
         return {"type": "sound", "path": p} if p else None
 
 
+class AppActionDialog(Modal):
+    """An action on VoxPilot itself, e.g. open the crew board."""
+
+    def __init__(self, parent, action=None):
+        from .actions import APP_ACTIONS
+        super().__init__(parent, "VoxPilot action")
+        self.keys = list(APP_ACTIONS)
+        ttk.Label(self.body, text="What should VoxPilot do?").pack(anchor="w")
+        self.var = tk.StringVar()
+        box = ttk.Combobox(self.body, textvariable=self.var, state="readonly", width=34,
+                           values=[APP_ACTIONS[k] for k in self.keys])
+        box.pack(fill="x", pady=6)
+        cur = (action or {}).get("action")
+        box.current(self.keys.index(cur) if cur in self.keys else 0)
+        self.box = box
+        self.buttons()
+
+    def collect(self):
+        i = self.box.current()
+        return {"type": "app", "action": self.keys[i]} if i >= 0 else None
+
+
 class TextPrompt(Modal):
     def __init__(self, parent, title, label, initial=""):
         super().__init__(parent, title)

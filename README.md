@@ -118,7 +118,7 @@ Everything lives in one window, styled like Elite's panels (HUD orange on black,
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
   - Inara, Spansh, EDSM and Coriolis.
   - **Add an app**, for any program, file, folder or website. Right-click your own tiles to edit or remove them.
-- **Crew board page:** the same animated board as before. Right-click it, or use **Pop out crew board** on the Voice commands page, to open it in its own always-on-top window for a second monitor or over the game.
+- **Crew board page:** the same animated board as before. Say **"Computer, open the crew board"** to bring up its always-on-top window over the game, and **"Computer, close the crew board"** to hide it. Right-click it, or use **Pop out crew board** on the Voice commands page, to open it in its own always-on-top window for a second monitor or over the game.
 - Closing the window quits VoxPilot.
 
 ## Station finder

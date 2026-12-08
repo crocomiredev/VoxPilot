@@ -1286,3 +1286,44 @@ def test_no_voice_audio_or_personal_data_is_ever_published():
     for path in ("data/voice_cache/abc.wav", "sounds/hello.mp3", "voxpilot/clip.wav"):
         r = _sp.run(["git", "-C", str(ROOT), "check-ignore", "-q", path])
         assert r.returncode == 0, f"{path} isn't ignored"
+
+
+def test_nav_listener_name_clears_when_listening_window_ends(tmp_path):
+    pytest.importorskip("tkinter.filedialog")
+    import time as _t
+    from voxpilot.controller import Controller
+    from voxpilot.hub import Shell
+    from voxpilot.profiles import Store
+    ctl = Controller(Store(tmp_path))
+    ctl.speaker.say = lambda *a, **k: None
+    ctl.listening = True
+
+    class S:            # just what Shell.state() reads
+        level, ticker = 0.0, ""
+    S.ctl = ctl
+    ctl.heard("computer")
+    assert Shell.state(S)["awake"] == "computer"
+    ctl.matcher.awake_until = _t.monotonic() - 0.1      # the listening window runs out
+    assert Shell.state(S)["awake"] is None              # no stale "COMPUTER" left in the nav bar
+    ctl.heard("computer")
+    ctl.heard("computer deploy landing gear")           # a command closes the window too
+    assert Shell.state(S)["awake"] is None
+
+
+def test_crew_board_voice_commands(tmp_path):
+    import time as _t
+    from voxpilot.controller import Controller
+    from voxpilot.profiles import Store
+    from voxpilot.starter import PROFILE_VERSION, elite_profile, upgrade_profile
+    ctl = Controller(Store(tmp_path))
+    ctl.speaker.say = lambda *a, **k: None
+    assert ctl.heard("computer open the crew board").kind == "command"
+    assert ctl.heard("computer close the crew board").kind == "command"
+    _t.sleep(0.3)
+    assert [e[1] for e in ctl.ui_events if e[0] == "app"] == ["crew_board_open", "crew_board_close"]
+    p = elite_profile()                                   # a profile saved before 1.5.9 gets them added
+    p["commands"] = [c for c in p["commands"] if not c.get("app_action")]
+    p["version"] = 4
+    upgrade_profile(p)
+    assert p["version"] == PROFILE_VERSION
+    assert {c.get("app_action") for c in p["commands"]} >= {"crew_board_open", "crew_board_close"}

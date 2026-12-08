@@ -551,7 +551,6 @@ class Shell:
         root.minsize(1000, 640)
         self.font = UF
         self.level = 0.0
-        self.awake = None
         self.mini = None
         self.hover = None
         self.hits = {}
@@ -616,12 +615,6 @@ class Shell:
     def on_event(self, kind, data):
         if kind == "level":
             self.level = max(float(data), self.level * 0.6)
-        elif kind == "crew":
-            k = data[0]
-            if k in ("wake", "prompt"):
-                self.awake = data[1]
-            elif k in ("idle", "command") or (k == "listening" and not data[1]):
-                self.awake = None
         elif kind == "finder_busy":
             if "finder" in self.pages:
                 self.pages["finder"].busy(data)
@@ -649,7 +642,15 @@ class Shell:
             w = ctl.journal.where
             ship = ctl.journal.current
             where = "  ·  ".join(x for x in ((ship.label if ship else ""), (w.system or "")) if x)
-        return {"listening": ctl.listening, "awake": self.awake if ctl.listening else None, "level": self.level,
+        # who's awake comes from the matcher itself (not remembered events), so it clears the moment the
+        # listening window ends, however it ends
+        awake = None
+        if ctl.listening:
+            if ctl.matcher.is_awake():
+                awake = ctl.matcher.awake_word
+            elif ctl.finder_pending:
+                awake = ctl.finder_pending.get("word")
+        return {"listening": ctl.listening, "awake": awake, "level": self.level,
                 "last": ctl.last_command, "where": where, "said": self.ticker,
                 "said_age": time.monotonic() - ctl.said_at, "show_words": ctl.settings.get("show_words", True),
                 "test": ctl.test_mode}

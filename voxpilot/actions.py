@@ -42,7 +42,19 @@ def describe(action: dict) -> str:
         return f'Say "{action.get("text", "")}"'
     if t == "sound":
         return "Play sound " + str(action.get("path", "")).replace("\\", "/").split("/")[-1]
+    if t == "app":
+        return "VoxPilot: " + APP_ACTIONS.get(action.get("action", ""), action.get("action", "?")).lower()
     return f"Unknown action ({t})"
+
+
+# Actions on VoxPilot itself (not key presses in the game)
+APP_ACTIONS = {
+    "crew_board_open": "Open the crew board",
+    "crew_board_close": "Close the crew board",
+    "finder_open": "Show the station finder",
+    "test_mode_on": "Turn test mode on",
+    "test_mode_off": "Turn test mode off",
+}
 
 
 def summarize(actions: list[dict]) -> str:
@@ -141,6 +153,7 @@ class Executor:
         self.q: queue.Queue = queue.Queue()
         self._cancel = threading.Event()
         self.test_mode = False      # test mode: everything happens except key, mouse and joystick presses
+        self.on_app = None          # callback for VoxPilot actions ("app"), e.g. opening the crew board
         threading.Thread(target=self._run, daemon=True, name="executor").start()
 
     def run(self, command: dict):
@@ -204,6 +217,9 @@ class Executor:
                         self.kb.up(m)
                 if i < times - 1 and not self._sleep(int(a.get("gap_ms", 80) or 80)):
                     return
+        elif t == "app":
+            if self.on_app:
+                self.on_app(a.get("action", ""))
         elif t == "wait":
             self._sleep(int(a.get("ms", 0) or 0))
         elif t == "say":

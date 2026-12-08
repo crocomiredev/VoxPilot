@@ -34,6 +34,7 @@ class Controller:
         from .joystick import JoystickBackend
         self.joystick = JoystickBackend(self.settings, log=self.log)
         self.executor = actions.Executor(self.kb, self.speaker, log=self.log, joystick=self.joystick)
+        self.executor.on_app = self._app_action
         self.listener = None
         self.listening = False
         self.profile = None
@@ -161,6 +162,15 @@ class Controller:
         from .intent import IntentMatcher
         o = self._engine_options()
         return IntentMatcher.from_grammar(self.matcher.grammar(), o["activation_words"], o["groups"], o["disabled"])
+
+    def _app_action(self, name: str):
+        """A VoxPilot action from a command (runs on the executor thread; the GUI does the work)."""
+        if name == "test_mode_on":
+            self.set_test_mode(True)
+        elif name == "test_mode_off":
+            self.set_test_mode(False)
+        else:
+            self.ui_events.append(("app", name))
 
     def set_test_mode(self, on: bool):
         """Test mode: commands, replies, the crew board and searches all work, but no key, mouse or joystick

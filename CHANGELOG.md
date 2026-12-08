@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.9
+- **"Computer, open the crew board":** reopens the crew board in its own always-on-top window, so you can bring it back over the game by voice. Other phrasings work too: "show/reopen/bring up the crew board" and "show me my crew". **"Computer, close the crew board"** hides it. Existing profiles get both commands added.
+- **VoxPilot actions:** commands can now act on VoxPilot itself (open or close the crew board, show the station finder, turn test mode on or off). Add one to any command with the new **◢ VoxPilot** button.
+- **Fixed:** the navigation bar's listener kept showing the crew member's name (e.g. "LISTENING · COMPUTER") after the listening window had ended. It now reads who's actually listening, so the name clears as soon as the window closes, however it ends.
+
 ## 1.5.8
 - **Voice clips can never be published:** ElevenLabs clips (`data\voice_cache`) and all audio formats are ignored by git everywhere in the project. A pre-commit check (`tools/git-hooks`) refuses to commit them or anything from `data\`, and a test fails if one is ever tracked. No clip has ever been committed.
 - **Fixed: Windows voices never played** (station searches, courses and any role on its free voice). VoxPilot spoke through the pyttsx3 library, which shares one Windows speech engine across the app. Listing your installed voices on the Voices page used that engine from another thread and stopped it, which Windows' speech component doesn't tolerate, so every later line was silently dropped. Windows voices now play through a small dedicated speech helper (Windows' own System.Speech) in a separate process. Nothing else in VoxPilot can upset it, it starts each line straight away, and it restarts itself if it ever stops. If a line still can't be spoken, the log now says why.

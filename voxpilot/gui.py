@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import actions, binds_import, keys
 from .controller import Controller
-from .dialogs import (JoyActionDialog, KeyActionDialog, PttDialog, SayDialog, SoundDialog, TextPrompt, WaitDialog)
+from .dialogs import (AppActionDialog, JoyActionDialog, KeyActionDialog, PttDialog, SayDialog, SoundDialog, TextPrompt, WaitDialog)
 from .engine import list_microphones
 from .matcher import expand, normalize
 from .profiles import PROFILE_DIR, find_model, new_command, new_id
@@ -245,7 +245,7 @@ class App:
         add.pack(fill="x", pady=(8, 0))
         ttk.Label(add, text="Add:", style="CardDim.TLabel").pack(side="left")
         for txt, kind in (("⌨ Key press", "key"), ("🕹 Joystick", "joy"), ("⏱ Wait", "wait"), ("🗣 Spoken reply", "say"),
-                          ("♪ Sound", "sound")):
+                          ("♪ Sound", "sound"), ("◢ VoxPilot", "app")):
             ttk.Button(add, text=txt, style="Small.TButton",
                        command=lambda k=kind: self.add_action(k)).pack(side="left", padx=4)
 
@@ -1679,6 +1679,8 @@ class App:
             return SayDialog(self.root, action, self.ctl.speaker).show()
         if kind == "sound":
             return SoundDialog(self.root, action).show()
+        if kind == "app":
+            return AppActionDialog(self.root, action).show()
         return None
 
     def add_action(self, kind):
@@ -1990,6 +1992,8 @@ class App:
                 self._voices_loaded(data)
             elif kind == "free_voices":
                 self._free_voices_loaded(data)
+            elif kind == "app":
+                self.do_app_action(data)
             elif kind == "crew":
                 self._crew_event(data)
             elif kind == "engines":
@@ -2083,6 +2087,23 @@ class App:
         win.configure(bg=C["bg"])
         win.geometry("1120x680")
         HudPanel(win, log=self.ctl.log, current_ship=self.ctl.current_ship).pack(fill="both", expand=True)
+
+    def do_app_action(self, name: str):
+        """VoxPilot actions from voice commands."""
+        if name == "crew_board_open":
+            if self.board is None:
+                self.toggle_board()               # the pop-out window: it stays on top of the game
+            else:
+                try:
+                    self.board.deiconify()
+                    self.board.lift()
+                except tk.TclError:
+                    pass
+        elif name == "crew_board_close":
+            if self.board is not None:
+                self.board.close()
+        elif name == "finder_open":
+            self.open_finder()
 
     def _toplevel_master(self):
         return self.shell.root if self.shell is not None else self.root

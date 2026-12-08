@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 4
+PROFILE_VERSION = 5
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -314,6 +314,26 @@ def make_command(tpl, key=None, mods=None) -> dict:
             "ed_bind": bind, **extra}
 
 
+# Commands that act on VoxPilot itself (no Elite key needed)
+APP_COMMANDS = [
+    ("crew_board_open", "computer",
+     ["[open|show|reopen|bring up|display|pull up] [the|] crew board", "crew board [on screen|up|]",
+      "[show me|let me see] [the|my] crew"],
+     ["Crew board on screen.", "Displaying crew board."]),
+    ("crew_board_close", "computer",
+     ["[close|hide|dismiss|put away] [the|] crew board", "crew board [off|away|down]"],
+     ["Crew board closed.", "Hiding crew board."]),
+]
+
+
+def make_app_command(spec) -> dict:
+    action, wake, phrases, lines = spec
+    return {"id": new_id(), "phrases": list(phrases), "category": "VoxPilot", "enabled": True,
+            "activation": [wake], "no_activation": False, "app_action": action,
+            "actions": [{"type": "app", "action": action}],
+            "reply": {"mode": "custom", "lines": list(lines)}}
+
+
 def default_roles(words) -> dict:
     import copy
     from .replies import new_role
@@ -323,6 +343,7 @@ def default_roles(words) -> dict:
 def elite_profile() -> dict:
     cmds = [make_command(t) for t in TEMPLATES if t[4] or t[2] == "fighter"]
     cmds.append(four_pips_command())
+    cmds += [make_app_command(a) for a in APP_COMMANDS]
     words = ["computer", "navigator", "tactical", "fighter"]
     return {"name": "Elite Dangerous", "version": PROFILE_VERSION, "activation_words": words,
             "roles": default_roles(words), "target_window": "Elite - Dangerous", "commands": cmds}
@@ -364,6 +385,11 @@ def upgrade_profile(p: dict) -> bool:
     if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
+    if is_elite and v < 5:
+        # 1.5.9: "Computer, open/close the crew board"
+        have = {c.get("app_action") for c in p["commands"]}
+        if "computer" in p.get("activation_words", []):
+            p["commands"] += [make_app_command(a) for a in APP_COMMANDS if a[0] not in have]
     if is_elite and v < 4:
         # 1.5.0: more natural phrases (only adds; your own phrases stay)
         for c in p["commands"]:
