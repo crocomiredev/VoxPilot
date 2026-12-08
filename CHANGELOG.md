@@ -1,20 +1,22 @@
 # Changelog
 
 ## 1.5.0
-- **Command hub:** VoxPilot now opens on an Elite-style home screen.
-  - It launches the voice-commands window, crew board, station finder, HUD colour editor and controls import.
-  - It also launches Elite, the companion apps it finds (ED Market Connector, EDDiscovery, EDEngineer, EDCoPilot), Inara, Spansh, EDSM and Coriolis, plus any apps you add.
-  - Listening keeps running in the background. A listener panel in the corner shows status, the awake crew member, mic level and last command, and it pops out as an always-on-top mini widget.
+- **One window with a navigation bar:** Home, Voice commands, Crew board, Station finder and HUD colour are pages of the same window (Ctrl+1 to Ctrl+5).
+  - The listener status (listening, awake crew member, mic level, Listen/Stop) sits in the navigation bar's corner on every page, and pops out as an always-on-top mini widget.
+  - Listening keeps running on every page.
+- **Consistent styling:** every page now uses the same Elite palette and Bahnschrift lettering, including the voice-commands settings.
+- **Home page:** launch tiles for VoxPilot's pages, Elite, the companion apps it finds (ED Market Connector, EDDiscovery, EDEngineer, EDCoPilot), Inara, Spansh, EDSM, Coriolis and your own apps.
+- **Crew board:** now a page of the main window, and still pops out as its own always-on-top window.
 - **Station finder:**
   - **Voice:** "Navigator, find the nearest station with 5A frame shift drives" searches Spansh from your current system (read from your journal). The navigator reads out the nearest result, and a list opens.
   - **Understands everyday wording:** sizes, ratings, mounts and nicknames ("gatling guns" → multi-cannons), ships for sale, commodities to buy or sell, material traders, tech brokers, services and distance limits.
   - **Filtered for you:** leaves out stations your ship can't land at and fleet carriers. Results are double-checked locally.
-- **Plot a course:** "Navigator, plot a course to the first one" (or a double-click in the finder) opens the galaxy map, pastes the system name and plots the route using your Elite keys. The steps can be edited, and copying the system name is the fallback.
+- **Plot a course:** "Navigator, plot a course to the nearest station". It also understands "the second closest one", "the farthest result", "result number 3" or a station or system name from the list, plus "set a course for", "take me to" and "navigate to". A double-click in the finder works too. It opens the galaxy map, pastes the system name and plots the route using your Elite keys. The steps can be edited, and copying the system name is the fallback.
 - **Ship HUD colour:**
   - Uses Elite's own colour setting (no injection, so no frame-rate cost).
   - 16 premade themes, your own saved themes, Reset to default and an advanced colour matrix.
   - Per-ship themes with automatic ship-change detection.
-  - Preview on an Elite-style cockpit mock or recoloured on your own screenshot.
+  - Preview on an Elite-style cockpit mock, or recoloured on your own screenshot or one from the web ("taken with" says which colours that screenshot shows).
 - **Many more phrases:** every Elite command in the starter profile has natural ways to say it, such as "Computer, drop the gear", "get us out of here", "cut the engines", "Tactical, we're overheating", "pop some chaff", "who's shooting at us", "Fighter, watch my six" and "come back to the ship". Fillers like "could you … please" are ignored. Saved profiles get the new phrases added, and your own phrases are kept. A test checks that none of the 1,357 phrase variants reaches the wrong command.
 - Requires Pillow (installed by `setup.bat`) for the screenshot preview.
 

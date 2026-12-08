@@ -142,26 +142,27 @@ def draw_preview(cv, matrix, w: float, h: float, font=lambda size, bold=False: (
     cv.create_text(w - 6, 6, text="PREVIEW · APPROXIMATE", anchor="ne", fill="#4a4f5c", font=font(6))
 
 
-class HudEditor(tk.Toplevel):
-    """Themes, per-ship themes and a live preview (mock cockpit or your own screenshot)."""
+class HudPanel(ttk.Frame):
+    """Themes, per-ship themes and a live preview (mock cockpit or your own screenshot). A page of the main window."""
 
     def __init__(self, master, log=None, store: "hc.ThemeStore | None" = None, current_ship=None):
         super().__init__(master)
         self.log = log or (lambda m, lvl="info": None)
         self.store = store or hc.ThemeStore()
         self.current_ship = current_ship or (lambda: None)   # callable -> journal.Ship | None
-        self.title("VoxPilot · Ship HUD colour")
-        self.configure(bg=C["bg"])
-        self.geometry("1120x640")
-        self.minsize(940, 560)
         self.saved = hc.read_matrix()
         self.matrix = [list(r) for r in self.saved]
         self._job = None
         self._shot = None         # PIL image of the screenshot (scaled), if loaded
         self._shot_path = None
+        self._shot_matrix = None  # the HUD colours the screenshot was taken with
         self._photo = None
         self._names: list = []    # listbox row -> theme name (None for headers)
 
+        head = tk.Frame(self, bg=C["bg"])
+        head.pack(fill="x", padx=16, pady=(14, 4))
+        ttk.Label(head, text="SHIP HUD COLOUR", style="PageTitle.TLabel").pack(side="left")
+        tk.Frame(self, bg=C["accent"], height=2).pack(fill="x", padx=16)
         outer = ttk.Frame(self, padding=14)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=3)
@@ -178,6 +179,12 @@ class HudEditor(tk.Toplevel):
         ttk.Radiobutton(bar, text="My screenshot", value="shot", variable=self.mode,
                         command=self.use_screenshot).pack(side="left", padx=4)
         ttk.Button(bar, text="Choose screenshot…", command=self.choose_screenshot).pack(side="left", padx=6)
+        ttk.Label(bar, text="taken with:", style="Dim.TLabel").pack(side="left", padx=(6, 4))
+        self.taken = tk.StringVar(value="Standard orange")
+        self.taken_box = ttk.Combobox(bar, textvariable=self.taken, state="readonly", width=20,
+                                      values=["Standard orange", "My current Elite colours"])
+        self.taken_box.pack(side="left")
+        self.taken_box.bind("<<ComboboxSelected>>", lambda e: self._taken_changed())
         self.cv = tk.Canvas(outer, bg="#020205", highlightthickness=1, highlightbackground=C["border"])
         self.cv.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
         self.cv.bind("<Configure>", lambda e: self._schedule())
@@ -187,7 +194,6 @@ class HudEditor(tk.Toplevel):
         # ---- controls (right)
         side = ttk.Frame(outer)
         side.grid(row=0, column=1, rowspan=3, sticky="nsew")
-        ttk.Label(side, text="Ship HUD colour", style="H2.TLabel").pack(anchor="w")
         ttk.Label(side, text="Uses Elite's own colour setting: no mods, no DLLs, nothing running in the game, "
                              "so your frame rate isn't affected.",
                   style="Good.TLabel", wraplength=380, justify="left").pack(anchor="w", pady=(2, 8))
@@ -463,9 +469,10 @@ class HudEditor(tk.Toplevel):
 
     def _note_text(self):
         if self.mode.get() == "shot" and self._shot_path:
-            self.note.configure(text=f"Your screenshot: {self._shot_path.name}. HUD-coloured pixels are recoloured "
+            self.note.configure(text=f"Screenshot: {self._shot_path.name}. HUD-coloured pixels are recoloured "
                                      "with the same maths Elite uses, so this is very close to what you'll see. "
-                                     "Planets, stars and the cockpit keep their colours.")
+                                     "Planets, stars and the cockpit keep their colours. If the colours look off, "
+                                     "set \"taken with\" to the colours the screenshot was taken with.")
         else:
             self.note.configure(text="Cockpit preview, laid out like Elite's HUD. For an exact preview, take a "
                                      "screenshot in Elite (F10) and choose \"My screenshot\".")
@@ -528,7 +535,19 @@ class HudEditor(tk.Toplevel):
             return False
         img.thumbnail((1280, 800))       # keep recolouring fast
         self._shot, self._shot_path = img.convert("RGB"), Path(path)
+        # your own screenshots show your current colours; ones from elsewhere usually show standard orange
+        try:
+            mine = Path(path).resolve().parent == hc.screenshots_dir().resolve()
+        except OSError:
+            mine = False
+        self.taken.set("My current Elite colours" if mine else "Standard orange")
+        self._taken_changed(redraw=False)
         return True
+
+    def _taken_changed(self, redraw=True):
+        self._shot_matrix = tuple(tuple(r) for r in (self.saved if self.taken.get().startswith("My") else hc.IDENTITY))
+        if redraw and self._shot is not None:
+            self.redraw()
 
     def redraw(self):
         self._job = None
@@ -541,12 +560,15 @@ class HudEditor(tk.Toplevel):
         draw_preview(self.cv, self.matrix, w, h, font=lambda size, bold=False: (
             "Bahnschrift SemiCondensed", size, "bold" if bold else "normal"))
 
+    def on_show(self):
+        """Called when you switch to this page: pick up a ship change."""
+        self.fill_ships()
+
     def _draw_shot(self, w, h):
         from PIL import ImageTk
         img = self._shot.copy()
         img.thumbnail((max(w - 4, 50), max(h - 4, 50)))
-        # the screenshot shows the HUD as Elite is set now (self.saved)
-        out = hc.recolour_image(img, self.matrix, self.saved)
+        out = hc.recolour_image(img, self.matrix, self._shot_matrix or hc.IDENTITY)
         self._photo = ImageTk.PhotoImage(out, master=self)
         self.cv.delete("all")
         self.cv.create_rectangle(0, 0, w, h, fill="#020205", outline="")
@@ -558,13 +580,9 @@ class HudEditor(tk.Toplevel):
         except Exception as e:
             messagebox.showerror("HUD colour", f"Couldn't save the HUD colour:\n{e}", parent=self)
             return
-        old = self.saved
         self.saved = tuple(tuple(r) for r in self.matrix)
         self.store.data["applied"] = self._theme_name(self.saved)
         self.store.save()
-        if self._shot is not None and old != self.saved:
-            # the screenshot was taken with the old setting; keep the preview honest
-            self._shot = hc.recolour_image(self._shot, self.saved, old)
         self._status_text()
         self.log(f"Ship HUD colour saved ({self._theme_name(self.saved) or 'custom'}). "
                  "You'll see it next time Elite starts.", "good")
@@ -573,3 +591,6 @@ class HudEditor(tk.Toplevel):
                                 "Saved. Elite reads its HUD colour when it starts, so restart Elite to see it."
                                 + (f"\n\nYour previous file was backed up to:\n{res['backup']}" if res.get("backup")
                                    else ""), parent=self)
+
+
+HudEditor = HudPanel   # old name

@@ -16,7 +16,7 @@ from .engine import list_microphones
 from .matcher import expand, normalize
 from .profiles import PROFILE_DIR, find_model, new_command, new_id
 from .replies import ROLE_LINE_KINDS, new_role, parse_lines
-from .theme import C, apply
+from .theme import C, apply, UF
 from .voicegen import MODELS, ElevenLabs, ElevenLabsError, protect, unprotect
 
 PRIVACY_NOTE = ("🔒 Your voice never leaves this PC and is never recorded or saved. The speech engine "
@@ -25,22 +25,22 @@ PRIVACY_NOTE = ("🔒 Your voice never leaves this PC and is never recorded or s
 
 
 class App:
-    def __init__(self, root, ctl: Controller, hub=None):
-        """root: the Tk root (standalone) or a Toplevel when the program hub owns the app."""
+    def __init__(self, root, ctl: Controller, shell=None):
+        """root: the Tk root (standalone, --classic) or the page frame when VoxPilot's main window (shell) owns it."""
         self.root = root
         self.ctl = ctl
-        self.hub = hub                    # program hub: this window then hides instead of quitting
-        self.finder_win = None
-        self.hud_win = None
+        self.shell = shell                # main window with the navigation bar (None = classic window)
+        self.board_view = None            # crew board page (set by the shell)
         self.cur: dict | None = None      # command being edited
         self._loading = False
         self._save_job = None
         self._rebuild_job = None
         self._partial_clear = None
-        root.title("VoxPilot · Voice commands")
-        root.geometry("1220x800")
-        root.minsize(1000, 660)
-        apply(root)
+        if shell is None:
+            root.title("VoxPilot · Voice commands")
+            root.geometry("1220x800")
+            root.minsize(1000, 660)
+            apply(root)
 
         self._header()
         self.nb = ttk.Notebook(root)
@@ -64,7 +64,8 @@ class App:
         self.load_profile_into_ui()
         for line in self.ctl.log_lines:
             self._append_log(line)
-        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        if shell is None:
+            root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.bind_all("<Control-s>", lambda e: self.save_now())
         self._ready = True
         if self.ctl.settings.get("crew_open"):
@@ -85,8 +86,9 @@ class App:
     def _header(self):
         h = ttk.Frame(self.root, style="Panel.TFrame", padding=(16, 10))
         h.pack(fill="x")
-        ttk.Label(h, text="◢ VoxPilot", style="Title.TLabel").pack(side="left")
-        ttk.Label(h, text="Profile", style="PanelDim.TLabel").pack(side="left", padx=(28, 6))
+        if self.shell is None:
+            ttk.Label(h, text="◢ VoxPilot", style="Title.TLabel").pack(side="left")
+        ttk.Label(h, text="Profile", style="PanelDim.TLabel").pack(side="left", padx=(28 if self.shell is None else 0, 6))
         self.profile_var = tk.StringVar()
         self.profile_box = ttk.Combobox(h, textvariable=self.profile_var, state="readonly", width=26)
         self.profile_box.pack(side="left")
@@ -96,14 +98,15 @@ class App:
         self._profile_btn = mb
         ttk.Button(h, text="⇩ Import Elite keybinds", style="Ghost.TButton",
                    command=self.import_binds).pack(side="left", padx=(2, 0))
-        self.board_btn = ttk.Button(h, text="▣ Crew board", style="Ghost.TButton", command=self.toggle_board)
+        self.board_btn = ttk.Button(h, text="▣ Pop out crew board" if self.shell else "▣ Crew board",
+                                    style="Ghost.TButton", command=self.toggle_board)
         self.board_btn.pack(side="left", padx=(8, 0))
 
         self.listen_btn = ttk.Button(h, text="▶  Start listening", style="Big.TButton",
                                      command=self.toggle_listening)
         self.listen_btn.pack(side="right")
         self.pill = tk.Label(h, text="OFF", bg=C["panel2"], fg=C["dim"], padx=14, pady=6,
-                             font=("Segoe UI Semibold", 10))
+                             font=UF(10, True))
         self.pill.pack(side="right", padx=12)
         meter_wrap = ttk.Frame(h, style="Panel.TFrame")
         meter_wrap.pack(side="right")
@@ -159,7 +162,7 @@ class App:
         self.tree.column("#0", width=260, stretch=True)
         self.tree.column("word", width=120, stretch=False)
         self.tree.column("actions", width=230, stretch=True)
-        self.tree.tag_configure("cat", foreground=C["accent"], font=("Segoe UI Semibold", 10))
+        self.tree.tag_configure("cat", foreground=C["accent"], font=UF(10, True))
         self.tree.tag_configure("off", foreground=C["dim"])
         self.tree.tag_configure("warn", foreground=C["warn"])
         sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
@@ -189,7 +192,7 @@ class App:
         ttk.Label(self.ed, text="One phrase per line. [deploy|lower] = either word.  [please|] = optional word.",
                   style="CardDim.TLabel").pack(anchor="w", pady=(0, 4))
         self.phr = tk.Text(self.ed, height=4, bg=C["field"], fg=C["text"], insertbackground=C["text"],
-                           relief="flat", wrap="word", font=("Segoe UI", 11), padx=8, pady=6,
+                           relief="flat", wrap="word", font=UF(11), padx=8, pady=6,
                            highlightthickness=1, highlightbackground=C["border"], highlightcolor=C["accent"])
         self.phr.pack(fill="x")
         self.phr.bind("<KeyRelease>", lambda e: self._debounce_phrases())
@@ -225,7 +228,7 @@ class App:
         self.act_list = tk.Listbox(af, height=5, bg=C["field"], fg=C["text"], selectbackground=C["select"],
                                    selectforeground=C["text"], relief="flat", highlightthickness=1,
                                    highlightbackground=C["border"], activestyle="none",
-                                   font=("Segoe UI", 11))
+                                   font=UF(11))
         self.act_list.pack(side="left", fill="both", expand=True)
         self.act_list.bind("<Double-Button-1>", lambda e: self.edit_action())
         self.act_list.bind("<Delete>", lambda e: self.remove_action())
@@ -255,7 +258,7 @@ class App:
         self.reply_who.pack(side="left")
         ttk.Button(rp, text="▶ Hear it", style="Small.TButton", command=self.hear_reply).pack(side="right")
         self.reply_txt = tk.Text(self.ed, height=3, bg=C["field"], fg=C["text"], insertbackground=C["text"],
-                                 relief="flat", wrap="word", font=("Segoe UI", 10), padx=8, pady=4,
+                                 relief="flat", wrap="word", font=UF(10), padx=8, pady=4,
                                  highlightthickness=1, highlightbackground=C["border"], highlightcolor=C["accent"])
         self.reply_txt.pack(fill="x", pady=(4, 0))
         self.reply_txt.bind("<FocusOut>", lambda e: self.on_reply_change())
@@ -373,7 +376,7 @@ class App:
         lf.pack(fill="both", expand=True)
         self.word_list = tk.Listbox(lf, height=8, bg=C["field"], fg=C["text"], selectbackground=C["select"],
                                     relief="flat", highlightthickness=1, highlightbackground=C["border"],
-                                    activestyle="none", font=("Segoe UI Semibold", 12))
+                                    activestyle="none", font=UF(12, True))
         self.word_list.pack(side="left", fill="both", expand=True)
         self.word_list.bind("<Double-Button-1>", lambda e: self.rename_word())
         wb = ttk.Frame(lf, style="Card.TFrame")
@@ -513,7 +516,7 @@ class App:
             f.grid(row=i // 2, column=i % 2, sticky="nsew", padx=(0 if i % 2 == 0 else 6, 6 if i % 2 == 0 else 0), pady=4)
             ttk.Label(f, text=label, style="Card.TLabel").pack(anchor="w")
             t = tk.Text(f, height=4, width=30, bg=C["field"], fg=C["text"], insertbackground=C["text"],
-                        relief="flat", wrap="word", font=("Segoe UI", 10), padx=6, pady=4,
+                        relief="flat", wrap="word", font=UF(10), padx=6, pady=4,
                         highlightthickness=1, highlightbackground=C["border"], highlightcolor=C["accent"])
             t.pack(fill="both", expand=True)
             t.bind("<FocusOut>", lambda e, k=kind: self.on_role_lines(k))
@@ -1843,23 +1846,11 @@ class App:
     def tick(self):
         missing_before = list(self.ctl.missing_words)
         for kind, data in self.ctl.poll():
-            if self.hub is not None:
+            if self.shell is not None:
                 try:
-                    self.hub.on_event(kind, data)
-                except Exception:
-                    pass
-            if kind == "finder_busy":
-                if self.finder_win is not None:
-                    self.finder_win.busy(data)
-            elif kind == "finder":
-                res, spoken = data
-                if self.finder_win is None and spoken and self.ctl.settings.get("finder_open", True):
-                    self.open_finder()
-                elif self.finder_win is not None:
-                    self.finder_win.show(res)
-            elif kind in ("ship", "location"):
-                if self.finder_win is not None:
-                    self.finder_win.refresh_where()
+                    self.shell.on_event(kind, data)
+                except Exception as e:
+                    self.ctl.log(f"Display error: {e}", "dim")
             if kind == "log":
                 self._append_log(data)
             elif kind == "level":
@@ -1905,8 +1896,9 @@ class App:
                 self.refresh_words()
                 self.refresh_tree()
                 self.select_command(self.cur)
-        if self.board is not None:
-            self.board.tick(self.ctl.matcher.seconds_left(), self.ctl.matcher.window_seconds)
+        for b in (self.board, self.board_view):
+            if b is not None:
+                b.tick(self.ctl.matcher.seconds_left(), self.ctl.matcher.window_seconds)
         self.root.after(80, self.tick)
 
     # =====================================================================
@@ -1921,7 +1913,7 @@ class App:
         self.board.set_listening(self.ctl.listening)
         self.ctl.settings["crew_open"] = True
         self.ctl.save_settings()
-        self.board_btn.configure(text="▣ Hide crew board")
+        self.board_btn.configure(text="▣ Close crew board window" if self.shell else "▣ Hide crew board")
 
     def _board_closed(self):
         self.board = None
@@ -1929,69 +1921,53 @@ class App:
             return
         self.ctl.settings["crew_open"] = False
         self.ctl.save_settings()
-        self.board_btn.configure(text="▣ Crew board")
+        self.board_btn.configure(text="▣ Pop out crew board" if self.shell else "▣ Crew board")
 
     def _crew_event(self, data):
-        if self.board is None:
-            return
         kind = data[0]
-        if kind == "wake":
-            self.board.on_wake(data[1])
-        elif kind == "prompt":
-            self.board.on_prompt(data[1])
-        elif kind == "command":
-            self.board.on_command(data[1], data[2])
-        elif kind == "idle":
-            self.board.on_idle()
-        elif kind == "listening":
-            self.board.set_listening(data[1])
+        for b in (self.board, self.board_view):
+            if b is None:
+                continue
+            if kind == "wake":
+                b.on_wake(data[1])
+            elif kind == "prompt":
+                b.on_prompt(data[1])
+            elif kind == "command":
+                b.on_command(data[1], data[2])
+            elif kind == "idle":
+                b.on_idle()
+            elif kind == "listening":
+                b.set_listening(data[1])
 
     # =====================================================================
     # Station finder & HUD colour
     # =====================================================================
     def open_finder(self):
-        from .finderwin import FinderWindow
-        if self.finder_win is not None:
-            self.finder_win.deiconify()
-            self.finder_win.lift()
-            if self.ctl.finder_result is not None:
-                self.finder_win.show(self.ctl.finder_result)
-            return
-        self.finder_win = FinderWindow(self._toplevel_master(), self.ctl,
-                                       on_close=lambda: setattr(self, "finder_win", None))
+        if self.shell is not None:
+            self.shell.show("finder")
 
     def open_hud_editor(self):
-        from .hudeditor import HudEditor
-        if self.hud_win is not None:
-            try:
-                self.hud_win.deiconify()
-                self.hud_win.lift()
-                return
-            except tk.TclError:
-                self.hud_win = None
-        self.hud_win = HudEditor(self._toplevel_master(), log=self.ctl.log, current_ship=self.ctl.current_ship)
-        self.hud_win.bind("<Destroy>", lambda e: setattr(self, "hud_win", None) if e.widget is self.hud_win else None)
+        if self.shell is not None:
+            self.shell.show("hud")
+            return
+        from .hudeditor import HudPanel
+        win = tk.Toplevel(self.root)
+        win.title("VoxPilot · Ship HUD colour")
+        win.configure(bg=C["bg"])
+        win.geometry("1120x680")
+        HudPanel(win, log=self.ctl.log, current_ship=self.ctl.current_ship).pack(fill="both", expand=True)
 
     def _toplevel_master(self):
-        """Windows opened from here belong to the hub (if any), so hiding this window doesn't hide them."""
-        return self.hub.root if self.hub is not None else self.root
+        return self.shell.root if self.shell is not None else self.root
 
     def show(self):
-        self.root.deiconify()
-        self.root.lift()
-        self.root.focus_force()
+        if self.shell is not None:
+            self.shell.show("voice")
 
     def _destroy_all(self):
-        top = self.hub.root if self.hub is not None else self.root
-        top.destroy()
+        (self.shell.root if self.shell is not None else self.root).destroy()
 
     def on_close(self):
-        if self.hub is not None:      # in the hub: just hide. Listening keeps running.
-            self._flush_phrases()
-            self.on_target_change()
-            self.save_now()
-            self.root.withdraw()
-            return
         self.quit_all()
 
     def quit_all(self):
@@ -2018,9 +1994,9 @@ def main():
     except Exception as e:
         messagebox.showerror("VoxPilot", f"Couldn't start:\n{e}")
         raise
-    if "--classic" in sys.argv:       # the old single window, without the hub
+    if "--classic" in sys.argv:       # the old single window, without the navigation bar
         App(root, ctl)
     else:
-        from .hub import Hub
-        Hub(root, ctl)
+        from .hub import Shell
+        Shell(root, ctl)
     root.mainloop()

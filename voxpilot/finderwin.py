@@ -1,4 +1,4 @@
-"""Station finder window, styled like Elite's own panels.
+"""Station finder page, styled like Elite's own panels.
 
 Type what you need (or ask your crew: "navigator, find the nearest station with a 4A FSD"),
 pick a result and plot a course to it in the galaxy map.
@@ -6,47 +6,32 @@ pick a result and plot a course to it in the galaxy map.
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import font as tkfont
 from tkinter import ttk
 
 from . import finder
-from .crewboard import ED, FONT_PREFS, mix
+from .crewboard import ED, mix
+from .theme import UF
 
 EXAMPLES = ["4A gimballed multi-cannon", "5A frame shift drive", "raw material trader", "interstellar factors",
             "where can I buy a Python", "where can I sell tritium", "guardian tech broker",
             "large pad selling low temperature diamonds within 50 ly"]
 
 
-def _font_family(w) -> str:
-    try:
-        fams = set(tkfont.families(w))
-    except Exception:
-        return "Segoe UI"
-    return next((f for f in FONT_PREFS if f in fams), "Segoe UI")
-
-
-class FinderWindow(tk.Toplevel):
+class FinderPanel(tk.Frame):
     COLS = (("#", 34, "e"), ("station", 210, "w"), ("system", 170, "w"), ("ly", 70, "e"), ("ls", 80, "e"),
             ("pad", 44, "center"), ("has", 230, "w"), ("updated", 96, "w"))
 
-    def __init__(self, master, ctl, on_close=None):
-        super().__init__(master)
+    def __init__(self, master, ctl):
+        super().__init__(master, bg=ED["bg"])
         self.ctl = ctl
-        self.on_close = on_close
         self.result = None
-        self.title("VoxPilot · Station finder")
-        self.configure(bg=ED["bg"])
-        self.geometry(ctl.settings.get("finder_geometry") or "1000x620")
-        self.minsize(820, 480)
-        self.protocol("WM_DELETE_WINDOW", self.close)
-        fam = _font_family(self)
-        self.f = lambda size, bold=False: (fam, size, "bold" if bold else "normal")
+        self.f = UF
         self._style()
 
         # title bar
         top = tk.Frame(self, bg=ED["bg"])
         top.pack(fill="x", padx=16, pady=(14, 4))
-        tk.Label(top, text="STATION FINDER", bg=ED["bg"], fg=ED["orange"], font=self.f(20, True)).pack(side="left")
+        tk.Label(top, text="STATION FINDER", bg=ED["bg"], fg=ED["orange"], font=self.f(18, True)).pack(side="left")
         self.where_lbl = tk.Label(top, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(11))
         self.where_lbl.pack(side="right")
         tk.Frame(self, bg=ED["orange"], height=2).pack(fill="x", padx=16)
@@ -101,6 +86,10 @@ class FinderWindow(tk.Toplevel):
         self.refresh_where()
         if ctl.finder_result is not None:
             self.show(ctl.finder_result)
+
+
+    def on_show(self):
+        self.refresh_where()
         self.entry.focus_set()
 
     # ---- look
@@ -173,6 +162,15 @@ class FinderWindow(tk.Toplevel):
         else:
             self._sel_changed()
 
+    def select(self, index: int):
+        """Highlight a result (e.g. the one you asked the navigator to plot a course to)."""
+        iid = str(index)
+        if self.tree.exists(iid):
+            self.tree.selection_set(iid)
+            self.tree.focus(iid)
+            self.tree.see(iid)
+            self._sel_changed()
+
     def _selected(self):
         sel = self.tree.selection()
         if not sel or not self.result:
@@ -192,7 +190,7 @@ class FinderWindow(tk.Toplevel):
             self.status.configure(text="Pick a station first.")
             return
         if self.ctl.plot_course(s, from_click=True):
-            self.status.configure(text=f"Plotting a course to {s.system} in Elite… (the galaxy map opens and "
+            self.status.configure(text=f"Plotting a course to {s.name}, {s.system} in Elite… (the galaxy map opens and "
                                        "searches for it). If it doesn't land on the right button, adjust PLOT STEPS.")
         else:
             self.copy()
@@ -238,13 +236,3 @@ class FinderWindow(tk.Toplevel):
         self._button(row, "SAVE", save, primary=True).pack(side="left")
         self._button(row, "RESET TO DEFAULT", reset).pack(side="left", padx=8)
         msg.pack(fill="x", padx=12, pady=(0, 10))
-
-    def close(self):
-        try:
-            self.ctl.settings["finder_geometry"] = self.geometry()
-            self.ctl.save_settings()
-        except Exception:
-            pass
-        if self.on_close:
-            self.on_close()
-        self.destroy()

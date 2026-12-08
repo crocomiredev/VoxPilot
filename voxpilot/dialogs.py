@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from . import keys
-from .theme import C
+from .theme import C, UF
 
 
 class Modal(tk.Toplevel):
@@ -60,7 +60,7 @@ class KeyCapture(ttk.Frame):
         self.on_change = on_change
         self._held: list[str] = []
         self._solo_mod: str | None = None
-        self.box = tk.Label(self, text="", bg=C["field"], fg=C["text"], font=("Segoe UI Semibold", 12),
+        self.box = tk.Label(self, text="", bg=C["field"], fg=C["text"], font=UF(12, True),
                             width=26, height=2, relief="flat", highlightthickness=2,
                             highlightbackground=C["border"], highlightcolor=C["accent"], takefocus=1)
         self.box.pack(fill="x")
@@ -389,9 +389,9 @@ class ImportResults(Modal):
         ttk.Label(self.body, text=head, style="H2.TLabel").pack(anchor="w")
         ttk.Label(self.body, text=os.path.basename(rep.get("file", "")), style="Dim.TLabel").pack(anchor="w", pady=(0, 8))
         t = tk.Text(self.body, width=88, height=22, bg=C["field"], fg=C["text"], relief="flat", wrap="word",
-                    font=("Segoe UI", 10), padx=10, pady=8)
+                    font=UF(10), padx=10, pady=8)
         t.pack(fill="both", expand=True)
-        t.tag_configure("h", foreground=C["accent"], font=("Segoe UI Semibold", 10))
+        t.tag_configure("h", foreground=C["accent"], font=UF(10, True))
         t.tag_configure("dim", foreground=C["dim"])
         t.tag_configure("good", foreground=C["good"])
 

@@ -541,9 +541,11 @@ class Controller:
         threading.Thread(target=work, daemon=True, name="finder").start()
         return q
 
-    def voice_plot(self, word, n):
+    def voice_plot(self, word, target):
+        """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial"."""
         if self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake():
             return
+        from . import finder
         word = self._finder_word(word)
         self.matcher.sleep()
         self.ui_events.append(("crew", ("idle",)))
@@ -553,12 +555,18 @@ class Controller:
                         generate=True)
             self.log("Plot a course: search for a station first.", "warn")
             return
-        idx = len(res.stations) - 1 if n == -1 else n - 1
-        if not 0 <= idx < len(res.stations):
-            self.say_as(word, f"I only have {len(res.stations)} results, sir.", generate=True)
+        st = finder.pick_station(res.stations, target)
+        if st is None:
+            if isinstance(target, int):
+                self.say_as(word, f"I only have {len(res.stations)} results, sir.", generate=True)
+                self.log(f"Plot a course: there are only {len(res.stations)} results.", "warn")
+            else:
+                self.say_as(word, f"I don't see {target} in the results, sir.", generate=True)
+                self.log(f'Plot a course: "{target}" isn\'t in the last results.', "warn")
             return
-        self.last_command = f"plot a course ({res.stations[idx].system})"
-        self.plot_course(res.stations[idx], word=word)
+        self.last_command = f"plot a course to {st.name}"
+        self.ui_events.append(("finder_pick", res.stations.index(st)))
+        self.plot_course(st, word=word)
 
     def elite_binds(self) -> dict:
         """{EliteBind: action} from your active Elite controls file, plus the profile's own keys."""

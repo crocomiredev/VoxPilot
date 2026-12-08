@@ -164,19 +164,13 @@ def board_data(profile: dict, matcher, settings: dict) -> list[dict]:
 
 
 # ---- the window ------------------------------------------------------------
-class CrewBoard(tk.Toplevel):
+class _Board:
+    """The board itself: a canvas with the animation. Used as a page in the main window (BoardView)
+    and as the pop-out always-on-top window (CrewBoard)."""
     FPS_MS = 16
 
-    def __init__(self, master, controller, on_close=None):
-        super().__init__(master)
+    def _init_board(self, controller):
         self.ctl = controller
-        self.on_close_cb = on_close
-        s = controller.settings
-        self.title("VoxPilot · Crew board")
-        self.configure(bg=ED["bg"])
-        self.geometry(s.get("crew_geom") or "760x500")
-        self.minsize(360, 260)
-        self.protocol("WM_DELETE_WINDOW", self.close)
         self.canvas = tk.Canvas(self, bg=ED["bg"], highlightthickness=0, takefocus=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self._request())
@@ -199,47 +193,7 @@ class CrewBoard(tk.Toplevel):
         self.secs_left, self.window = 0.0, 1.0
         self._loop_job = None
         self._last_sig_check = 0.0
-        self._apply_window_options()
         self.refresh(force=True)
-
-    # --- options
-    def _apply_window_options(self):
-        s = self.ctl.settings
-        try:
-            self.attributes("-topmost", bool(s.get("crew_topmost", True)))
-            self.attributes("-alpha", float(s.get("crew_alpha", 0.94)))
-        except tk.TclError:
-            pass
-
-    def _menu(self, e):
-        s = self.ctl.settings
-        m = tk.Menu(self, tearoff=0, bg=C["panel2"], fg=C["text"], activebackground=C["select"],
-                    activeforeground=C["text"], bd=0)
-        top = tk.BooleanVar(value=s.get("crew_topmost", True))
-        m.add_checkbutton(label="Always on top", variable=top,
-                          command=lambda: self._set("crew_topmost", top.get()))
-        sub = tk.Menu(m, tearoff=0, bg=C["panel2"], fg=C["text"], activebackground=C["select"])
-        for pct in (100, 90, 80, 70, 55):
-            sub.add_command(label=f"{pct}%", command=lambda p=pct: self._set("crew_alpha", p / 100))
-        m.add_cascade(label="Opacity", menu=sub)
-        m.add_separator()
-        m.add_command(label="Close", command=self.close)
-        m.tk_popup(e.x_root, e.y_root)
-
-    def _set(self, key, value):
-        self.ctl.settings[key] = value
-        self.ctl.save_settings()
-        self._apply_window_options()
-
-    def close(self):
-        try:
-            self.ctl.settings["crew_geom"] = self.geometry()
-            self.ctl.save_settings()
-        except tk.TclError:
-            pass
-        if self.on_close_cb:
-            self.on_close_cb()
-        self.destroy()
 
     # --- fonts
     def font(self, size: int, bold=False):
@@ -557,3 +511,78 @@ class CrewBoard(tk.Toplevel):
             pulse = 0.5 + 0.5 * math.sin(now * 2) if self.listening else 0
             cv.create_text(w - 16, h - 11, text=hint + "   ·   RIGHT-CLICK FOR OPTIONS", anchor="e",
                            fill=mix(ED["dim"], ED["mid"], pulse), font=self.font(8, True))
+
+    def _menu(self, e):
+        pass
+
+
+class BoardView(_Board, tk.Frame):
+    """The crew board as a page of the main window. Right-click to pop it out over the game."""
+
+    def __init__(self, master, controller, on_popout=None):
+        tk.Frame.__init__(self, master, bg=ED["bg"])
+        self.on_popout = on_popout
+        self._init_board(controller)
+
+    def _menu(self, e):
+        if not self.on_popout:
+            return
+        m = tk.Menu(self, tearoff=0, bg=C["panel2"], fg=C["text"], activebackground=C["accent"],
+                    activeforeground=C["ink"], bd=0)
+        m.add_command(label="Pop out over the game", command=self.on_popout)
+        m.tk_popup(e.x_root, e.y_root)
+
+
+class CrewBoard(_Board, tk.Toplevel):
+    """The crew board in its own window, for a second monitor or over a borderless game."""
+
+    def __init__(self, master, controller, on_close=None):
+        tk.Toplevel.__init__(self, master)
+        self.on_close_cb = on_close
+        s = controller.settings
+        self.title("VoxPilot · Crew board")
+        self.configure(bg=ED["bg"])
+        self.geometry(s.get("crew_geom") or "760x500")
+        self.minsize(360, 260)
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._init_board(controller)
+        self._apply_window_options()
+
+    # --- options
+    def _apply_window_options(self):
+        s = self.ctl.settings
+        try:
+            self.attributes("-topmost", bool(s.get("crew_topmost", True)))
+            self.attributes("-alpha", float(s.get("crew_alpha", 0.94)))
+        except tk.TclError:
+            pass
+
+    def _menu(self, e):
+        s = self.ctl.settings
+        m = tk.Menu(self, tearoff=0, bg=C["panel2"], fg=C["text"], activebackground=C["select"],
+                    activeforeground=C["text"], bd=0)
+        top = tk.BooleanVar(value=s.get("crew_topmost", True))
+        m.add_checkbutton(label="Always on top", variable=top,
+                          command=lambda: self._set("crew_topmost", top.get()))
+        sub = tk.Menu(m, tearoff=0, bg=C["panel2"], fg=C["text"], activebackground=C["select"])
+        for pct in (100, 90, 80, 70, 55):
+            sub.add_command(label=f"{pct}%", command=lambda p=pct: self._set("crew_alpha", p / 100))
+        m.add_cascade(label="Opacity", menu=sub)
+        m.add_separator()
+        m.add_command(label="Close", command=self.close)
+        m.tk_popup(e.x_root, e.y_root)
+
+    def _set(self, key, value):
+        self.ctl.settings[key] = value
+        self.ctl.save_settings()
+        self._apply_window_options()
+
+    def close(self):
+        try:
+            self.ctl.settings["crew_geom"] = self.geometry()
+            self.ctl.save_settings()
+        except tk.TclError:
+            pass
+        if self.on_close_cb:
+            self.on_close_cb()
+        self.destroy()

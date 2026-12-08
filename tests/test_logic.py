@@ -608,7 +608,8 @@ def test_crew_board_helpers():
     import types
     if "tkinter" not in sys.modules:  # the board module imports tkinter; logic below doesn't need a display
         fake = types.ModuleType("tkinter")
-        fake.Toplevel = object
+        fake.Toplevel = type("Toplevel", (), {})
+        fake.Frame = type("Frame", (), {})
         fake.TclError = Exception
         fake.font = types.ModuleType("tkinter.font")
         sys.modules["tkinter"], sys.modules["tkinter.font"] = fake, fake.font
@@ -932,3 +933,39 @@ def test_profile_upgrade_adds_natural_phrases_and_keeps_yours():
     assert "wheels please" in gear["phrases"]
     assert all(x in gear["phrases"] for x in EXTRA_PHRASES["LandingGearToggle"])
     assert len(gear["phrases"]) == len(set(gear["phrases"]))
+
+
+def test_plot_course_to_nearest_ordinal_farthest_or_name():
+    from voxpilot import finder as f
+    from voxpilot.engines.common import finder_event
+    from voxpilot.intent import IntentMatcher
+    S = [f.Station("Jameson Memorial", "Shinrarta Dezhra", 3.1, 300, "Orbis Starport", "L"),
+         f.Station("Big Port", "Wolf 359", 12.3, 80, "Orbis Starport", "L"),
+         f.Station("Galileo", "Sol", 14.0, 500, "Ocellus Starport", "L"),
+         f.Station("Far Port", "Barnard's Star", 30.5, 1200, "Coriolis Starport", "L")]
+    cases = {
+        "plot a course to the nearest station": "Jameson Memorial",
+        "plot a course to the closest result": "Jameson Memorial",
+        "plot a course to the closest one": "Jameson Memorial",
+        "set a course for the nearest station": "Jameson Memorial",
+        "navigate to the nearest one": "Jameson Memorial",
+        "plot a route to the second closest station": "Big Port",
+        "plot a course to the farthest one": "Far Port",
+        "plot a course to the second farthest station": "Galileo",
+        "plot a course to result number 3": "Galileo",
+        "plot a course to jameson memorial": "Jameson Memorial",
+        "plot a course to wolf three five nine": "Big Port",
+        "plot a course to barnards star": "Far Port",
+        "head to the closest station": "Jameson Memorial",
+    }
+    for said, want in cases.items():
+        target, _strong = f.plot_course_target(said)
+        assert f.pick_station(S, target).name == want, said
+    assert f.pick_station(S, f.plot_course_target("plot a course to hutton orbital")[0]) is None
+    assert f.pick_station(S, 9) is None
+    im = IntentMatcher.from_grammar(["go to supercruise", "jump to the next system", "[unk]"],
+                                    ["computer", "navigator"], {}, [])
+    assert finder_event(im, "computer go to supercruise") is None          # a ship command, not a course
+    assert finder_event(im, "computer jump to the next system") is None
+    assert finder_event(im, "navigator go to the closest one") == ("plot", "navigator", 1)
+    assert finder_event(im, "navigator plot a course to the nearest station") == ("plot", "navigator", 1)

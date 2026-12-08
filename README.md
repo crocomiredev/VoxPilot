@@ -7,7 +7,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 - **Multiple activation words per profile.** For example, "Computer" can handle ship systems, "Navigator" maps and panels, "Tactical" combat, and "Fighter" your ship-launched fighter. Each command can be tied to one or more of these words.
 - **A crew that talks back.** Each activation word has its own ElevenLabs voice and personality: a ship's AI, a navigator, a gruff tactical officer and a fighter pilot. They reply to commands ("Deploying hardpoints, sir!"), prompt you if you pause ("Sir?"), and sign off when they stop listening.
 - **Imports your Elite keybinds.** Point it at your `.binds` file and every command uses *your* keys.
-- **Command hub.** VoxPilot opens on an Elite-style home screen that launches its tools, Elite, your companion apps and websites. Listening keeps running in the background, and a listener panel in the corner shows it's alive.
+- **One window, one look.** Every program is a page of the same Elite-styled window: Home, Voice commands, Crew board, Station finder and HUD colour. A navigation bar switches between them, and the listener status in its corner shows listening is running on every page.
 - **Station finder.** Say **"Navigator, find the nearest station with a 4A gimballed multi-cannon"** and you get a list of stations near you. **"Plot a course to the first one"** sets the route in the galaxy map.
 - **Ship HUD colour.** 16 premade themes, your own saved themes and a different theme per ship. There's a preview on your own screenshot, and frame rate is unaffected.
 - **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
@@ -19,7 +19,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 2. Unzip VoxPilot anywhere, for example `Documents\VoxPilot`.
 3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB). It then offers to install **vJoy**, a free virtual joystick that lets voice commands press joystick buttons. Say **Y** if you fly with a HOTAS; Windows will ask permission to install the driver.
    - For better accuracy, run `setup.bat --large` instead. This model is about 130 MB and uses more RAM, and VoxPilot will use it automatically.
-4. Double-click **`run.bat`** to start. The **command hub** opens; the voice-commands window is the **Voice commands** tile. (Run `VoxPilot.pyw --classic` for the old single window.)
+4. Double-click **`run.bat`** to start. VoxPilot opens on its **Home** page; use the navigation bar along the top to move between programs. (Run `VoxPilot.pyw --classic` for the old voice-commands-only window.)
 
 ## Five-minute tour
 
@@ -105,16 +105,20 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 - **On top of the game:** it can stay above games in *borderless* or *windowed* mode. Exclusive fullscreen hides other windows, so in that case use a second monitor.
 - **Options:** right-click it for always on top and opacity. It remembers its size and position, and reopens if you left it open.
 
-## Command hub
+## The VoxPilot window
 
-VoxPilot starts on a home screen styled like Elite's panels.
+Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
-- **VoxPilot tiles:** Voice commands, Crew board, Station finder, Ship HUD colour and Import Elite controls.
-- **Game & tools:** Elite Dangerous (through Steam, or EDLaunch for Frontier and Epic installs), plus companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
-- **Your apps:** **Add an app** puts any program, file, folder or website on the hub. Right-click one to edit or remove it.
-- **Websites:** Inara, Spansh, EDSM and Coriolis.
-- **Listener panel (bottom-right):** shows whether VoxPilot is listening, which crew member is awake, your mic level and the last command, with a Start/Stop button. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring the hub back.
-- Listening carries on whatever you open. Closing the voice-commands window just hides it, and closing the hub quits VoxPilot.
+- **Navigation bar:** **HOME · VOICE COMMANDS · CREW BOARD · STATION FINDER · HUD COLOUR**. Click a tab, or press **Ctrl+1** to **Ctrl+5**. VoxPilot reopens on the page you last used.
+- **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
+- **Home:** launch tiles.
+  - VoxPilot's own pages, plus **Import Elite controls**.
+  - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
+  - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
+  - Inara, Spansh, EDSM and Coriolis.
+  - **Add an app**, for any program, file, folder or website. Right-click your own tiles to edit or remove them.
+- **Crew board page:** the same animated board as before. Right-click it, or use **Pop out crew board** on the Voice commands page, to open it in its own always-on-top window for a second monitor or over the game.
+- Closing the window quits VoxPilot.
 
 ## Station finder
 
@@ -129,7 +133,7 @@ It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", 
 
 - **Near you:** your current system and ship come from Elite's journal. Stations whose pads are too small for your ship are left out, and so are fleet carriers unless you ask for them.
 - **The crew answers:** the navigator reads out the nearest result, and the finder window opens with the full list: distance, arrival distance, pads, what they stock and when the data was last updated.
-- **Plot a course:** say "Navigator, **plot a course to the first one**" (or "the second one"), or double-click a result. VoxPilot copies the system name, opens the galaxy map with *your* keys, pastes it into the search and plots the route. Elite must be the active window. Galaxy-map timing varies between PCs, so if it doesn't land on the right button, adjust **Plot steps…** in the finder window (longer waits usually fix it). **Copy system name** always works: paste it with Ctrl+V in the galaxy map search.
+- **Plot a course:** say "Navigator, **plot a course to the nearest station**". Other forms work too: "…the closest result", "…the second closest one", "…the farthest one", "…result number 3", or a station or system name from the list ("…to Jameson Memorial", "…to Wolf 359"). "Set a course for…", "take me to…" and "navigate to…" work as well. Or double-click a result. VoxPilot copies the system name, opens the galaxy map with *your* keys, pastes it into the search and plots the route. Elite must be the active window. Galaxy-map timing varies between PCs, so if it doesn't land on the right button, adjust **Plot steps…** in the finder window (longer waits usually fix it). **Copy system name** always works: paste it with Ctrl+V in the galaxy map search.
 - **Data:** [Spansh](https://spansh.co.uk), which collects players' game data, so stock can be a few days old. Voice searches work with the Smart, Windows and Whisper engines. Plain Vosk only knows your fixed phrases, so use the finder window with that one.
 
 ## Ship HUD colour
@@ -138,7 +142,7 @@ The **Ship HUD colour** tile changes your HUD's colours using Elite's own colour
 
 - **No performance cost:** nothing is injected into the game, no DLLs or shader mods are installed and nothing runs in Elite, so your frame rate is unaffected. (Shader-injection mods like EDHM are what can cost frames.) A test checks that only that settings file is changed, and the previous file is backed up first.
 - **Themes:** 16 premade themes (ice blue, blue with red enemies and green friends, purple, gold, military green, night amber and more), **Pick a colour…**, **Save as theme…** for your own, and **Reset to default** for standard orange.
-- **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours.
+- **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours. You can also **Choose screenshot…** with one saved from the web, such as a Sidewinder cockpit. Set **taken with** to the colours that screenshot shows. VoxPilot picks "Standard orange" for pictures from outside Elite's screenshot folder.
 - **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships. Elite only reads the colour when it starts, so the new ship's theme is saved straight away and shows the next time you launch.
 
 ## Voices & replies

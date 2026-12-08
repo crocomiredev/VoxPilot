@@ -181,11 +181,17 @@ MOUNTS = {"fixed": "Fixed", "gimballed": "Gimballed", "gimbaled": "Gimballed", "
 TRIGGER = re.compile(
     r"^(?:please\s+)?(?:can you\s+|could you\s+)?(?:find|search(?:\s+for)?|locate|look\s+for|"
     r"where\s+can\s+i\s+(?:buy|get|find|sell))\b")
-PLOT = re.compile(r"^(?:plot|set|lay\s+in|make)\s+(?:a\s+|the\s+)?(?:course|route)\b|^take\s+me\s+(?:there|to)\b"
-                  r"|^(?:go|let's\s+go)\s+(?:there|to)\b")
-ORDINALS = {"first": 1, "1st": 1, "one": 1, "top": 1, "nearest": 1, "closest": 1, "second": 2, "2nd": 2, "two": 2,
-            "third": 3, "3rd": 3, "three": 3, "fourth": 4, "4th": 4, "four": 4, "fifth": 5, "5th": 5, "five": 5,
-            "last": -1}
+# "plot a course to ..." (strong: always a course request) / "go to the nearest one" (weak: only if it
+# isn't one of your commands, so "computer, go to supercruise" still works)
+PLOT_STRONG = re.compile(r"^(?:plot|set|lay\s+in|make)\s+(?:a\s+|the\s+|our\s+)?(?:course|route)(?:\s+(?:to|for))?\b"
+                         r"|^(?:navigate|take\s+(?:me|us))(?:\s+(?:to|there))?\b|^(?:take\s+(?:me|us)\s+)?there$")
+PLOT_WEAK = re.compile(r"^(?:let's\s+)?(?:go|head|fly|get\s+us|jump)\s+(?:over\s+)?(?:to|there)\b")
+ORDINALS = {"first": 1, "1st": 1, "top": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4,
+            "fifth": 5, "5th": 5, "sixth": 6, "6th": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
+NEAREST = {"nearest", "closest"}
+FARTHEST = {"farthest", "furthest", "last"}
+PLOT_FILLER = {"the", "a", "an", "to", "for", "that", "this", "station", "stations", "result", "results", "one", "ones",
+               "please", "system", "port", "starport", "there", "it", "on", "list", "in", "of", "from"}
 
 
 def _norm(text: str) -> str:
@@ -203,7 +209,17 @@ def _words_to_numbers(t: str) -> str:
         if w in NUM_WORDS and (not homophone or (acc is None and out and out[-1] in ("size", "class", "slot",
                                                                                      "rated", "grade"))):
             v = NUM_WORDS[w]
-            acc = v if acc is None else (acc * v if v in (100, 1000) else acc + v)
+            if acc is None:
+                acc = v
+            elif v in (100, 1000):
+                acc *= v                                   # "one hundred"
+            elif v < 10 and acc >= 20 and acc % 10 == 0:
+                acc += v                                   # "twenty one" -> 21
+            elif v < 100 and acc >= 100 and acc % 100 == 0:
+                acc += v                                   # "one hundred fifty" -> 150
+            else:                                          # "three five nine" -> 3 5 9
+                out.append(str(acc))
+                acc = v
             continue
         if acc is not None:
             out.append(str(acc))
@@ -261,16 +277,70 @@ def is_search(rest: str) -> bool:
     return bool(TRIGGER.match(_norm(rest)))
 
 
-def plot_request(rest: str) -> int | None:
-    """'plot a course to the second one' -> 2; 'plot a course' -> 1; not a plot request -> None."""
+def plot_course_target(rest: str):
+    """Understand a course request about the last search results.
+    Returns (target, strong) or None. target: 1-based position (-1 = farthest) or a station/system name.
+      "plot a course to the nearest station"      -> (1, True)
+      "plot a course to the second closest one"   -> (2, True)
+      "plot a course to the farthest result"      -> (-1, True)
+      "plot a course to result number 3"          -> (3, True)
+      "plot a course to Jameson Memorial"         -> ("jameson memorial", True)
+      "go to the closest one"                     -> (1, False)"""
     t = _norm(rest)
-    if not PLOT.match(t):
+    m = PLOT_STRONG.match(t)
+    strong = bool(m)
+    if not m:
+        m = PLOT_WEAK.match(t)
+        if not m:
+            return None
+    tail = t[m.end():].strip()
+    words = tail.split()
+    num = _words_to_numbers(tail)
+    n = re.search(r"\b(?:number|result|station|option|no)\s+(\d+)\b", num)
+    if n:
+        return int(n.group(1)), strong
+    pos = next((ORDINALS[w] for w in words if w in ORDINALS), None)
+    if any(w in FARTHEST for w in words):
+        return (-pos if pos else -1), strong       # "second farthest" -> -2
+    if pos is not None:
+        return pos, strong                         # "second", "second closest"
+    if any(w in NEAREST for w in words):
+        return 1, strong
+    name = " ".join(w for w in words if w not in PLOT_FILLER)
+    if not name:
+        return 1, strong                           # "plot a course there", "plot a course"
+    if not strong:
+        return None                                # "go to supercruise" is a command, not a course
+    return tail, strong
+
+
+def plot_request(rest: str):
+    """Compatibility: the target of a course request, or None."""
+    r = plot_course_target(rest)
+    return r[0] if r else None
+
+
+def pick_station(stations: list, target):
+    """The station a course request means. target: 1-based position, -N from the far end, or a name."""
+    if not stations:
         return None
-    for w in t.split():
-        if w in ORDINALS:
-            return ORDINALS[w]
-    m = re.search(r"\b(?:number|result|station)\s+(\d+)\b", _words_to_numbers(t))
-    return int(m.group(1)) if m else 1
+    if isinstance(target, int):
+        i = target - 1 if target > 0 else len(stations) + target
+        return stations[i] if 0 <= i < len(stations) else None
+    import difflib
+    squash = lambda x: re.sub(r"[^a-z0-9]", "", _words_to_numbers(_norm(x)))
+    want = squash(" ".join(w for w in _norm(target).split() if w not in PLOT_FILLER))
+    if not want:
+        return stations[0]
+    best, score = None, 0.0
+    for s in stations:
+        for cand in (s.name, s.system, f"{s.name} {s.system}"):
+            c = squash(cand)
+            r = 1.0 if c == want else 0.95 if (want in c or c in want) and len(want) >= 4 else \
+                difflib.SequenceMatcher(None, want, c).ratio()
+            if r > score:
+                best, score = s, r
+    return best if score >= 0.72 else None
 
 
 def _find_phrase(t: str, table: dict) -> tuple[str | None, str]:

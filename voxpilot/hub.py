@@ -1,8 +1,9 @@
-"""Program hub: VoxPilot's home screen, styled like Elite's panels.
+"""VoxPilot's main window: a navigation bar and one page per program, styled like Elite's panels.
 
-Launch VoxPilot's tools (voice commands, crew board, station finder, HUD colour), Elite itself,
-companion apps you have installed, handy websites, and your own apps. Listening keeps running
-in the background whatever you open, and the listener panel in the corner shows it's alive.
+Pages: Home (launch tiles for VoxPilot's tools, Elite, companion apps, websites and your own apps),
+Voice commands, Crew board, Station finder and HUD colour. Listening keeps running whatever page
+you're on, and the listener status sits in the navigation bar's corner (it can also pop out as a
+small always-on-top widget).
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .crewboard import ED, FONT_PREFS, mix
@@ -100,8 +101,8 @@ def hub_layout(w: float, h: float, sections, listener_w: float = 300, listener_h
     Returns (tile rects in order, section heading (x, y) list, listener panel rect)."""
     if isinstance(sections, int):
         sections = [sections]
-    top, pad, gap, head = 84, 22, 10, 20
-    bottom = h - pad - listener_h - 16
+    top, pad, gap, head = 58, 16, 10, 20
+    bottom = h - 34 - (listener_h + 16 if listener_h else 0)
     cols = max(2, min(5, int((w - 2 * pad + gap) // (190 + gap))))
     rows = sum(max(1, -(-n // cols)) for n in sections if n)
     secs = sum(1 for n in sections if n)
@@ -184,22 +185,20 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
 
 
 def draw_hub(cv, w, h, tiles, hover=None, state=None, font=lambda size, bold=False: ("Segoe UI", size),
-             listener=True):
+             listener=False):
     """tiles: [{"title", "sub", "icon", "section"}]. state: listener panel state dict."""
     state = state or {}
     cv.delete("all")
     cv.create_rectangle(0, 0, w, h, fill=ED["bg"], outline="")
     for y in range(0, int(h), 4):        # faint scan lines
         cv.create_line(0, y, w, y, fill=ED["scan"])
-    cv.create_text(22, 30, text="VOXPILOT", anchor="w", fill=ED["orange"], font=font(26, True))
-    cv.create_text(206, 34, text="COMMAND HUB", anchor="w", fill=ED["mid"], font=font(13, True))
-    cv.create_text(w - 22, 26, text=f"v{__version__}", anchor="e", fill=ED["dim"], font=font(10))
+    cv.create_text(16, 30, text="HOME", anchor="w", fill=ED["orange"], font=font(18, True))
     info = state.get("where") or ""
-    cv.create_text(w - 22, 46, text=info.upper(), anchor="e", fill=ED["mid"], font=font(10, True))
-    cv.create_line(22, 62, w - 22, 62, fill=ED["orange"], width=2)
-    cv.create_line(22, 66, w * 0.35, 66, fill=ED["dim"])
+    cv.create_text(w - 16, 30, text=info.upper(), anchor="e", fill=ED["mid"], font=font(11))
+    cv.create_line(16, 48, w - 16, 48, fill=ED["orange"], width=2)
     names, counts = _sections(tiles)
-    rects, heads, lst = hub_layout(w, h, counts)
+    rects, heads, lst = hub_layout(w, h, counts, listener_w=0 if not listener else 300,
+                                   listener_h=0 if not listener else 150)
     for name, hd in zip(names, heads):
         if hd and name:
             cv.create_text(hd[0], hd[1], text=name.upper(), anchor="w", fill=ED["mid"], font=font(9, True))
@@ -224,8 +223,9 @@ def draw_hub(cv, w, h, tiles, hover=None, state=None, font=lambda size, bold=Fal
             cv.create_text(x1 - 8, y0 + 10, text=t["badge"], anchor="e", fill=fg, font=font(8, True))
     if listener:
         draw_listener(cv, lst, state, font)
-    cv.create_text(22, h - 22, text="Listening keeps running while you use the hub. Closing the hub quits VoxPilot.",
-                   anchor="w", fill=ED["faint"], font=font(9))
+    cv.create_text(16, h - 16, text=f"VoxPilot {__version__}  ·  Listening keeps running on every page.  "
+                                    "Right-click your own apps to edit them.", anchor="w", fill=ED["faint"],
+                   font=font(9))
     return rects, lst
 
 
@@ -273,64 +273,110 @@ def _inside(r, x, y) -> bool:
     return r[0] <= x <= r[2] and r[1] <= y <= r[3]
 
 
-# ---- the window ----------------------------------------------------------------------
-class Hub:
-    def __init__(self, root: tk.Tk, ctl):
-        from .gui import App
-        from .theme import apply
-        self.root = root
-        self.ctl = ctl
-        apply(root)
-        root.title("VoxPilot · Command hub")
-        root.configure(bg=ED["bg"])
-        root.geometry(ctl.settings.get("hub_geometry") or "1080x660")
-        root.minsize(880, 600)
-        fams = set()
+# ---- navigation bar (pure drawing, also used for previews) ----------------------------
+PAGES = [("home", "HOME"), ("voice", "VOICE COMMANDS"), ("board", "CREW BOARD"), ("finder", "STATION FINDER"),
+         ("hud", "HUD COLOUR")]
+NAV_H = 54
+
+
+def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size)):
+    """The bar across the top: logo, one tab per program, and the listener in the right-hand corner.
+    Returns {name: rect} for the tabs and the listener's buttons."""
+    st = st or {}
+    h = NAV_H
+    cv.delete("all")
+    cv.create_rectangle(0, 0, w, h, fill=ED["panel"], outline="")
+    cv.create_line(0, h - 1, w, h - 1, fill=ED["orange"], width=2)
+    cv.create_polygon(14, 14, 24, 14, 14, 40, fill=ED["orange"], outline="")        # little ◢ mark
+    cv.create_text(30, h / 2 - 1, text="VOXPILOT", anchor="w", fill=ED["orange"], font=font(16, True))
+    hits = {}
+    x = 150
+    def measure(text, size):
         try:
             from tkinter import font as tkfont
-            fams = set(tkfont.families(root))
+            f = font(size, True)
+            return (f if hasattr(f, "measure") else tkfont.Font(font=f)).measure(text)
         except Exception:
-            pass
-        fam = next((f for f in FONT_PREFS if f in fams), "Segoe UI")
-        self.font = lambda size, bold=False: (fam, size, "bold" if bold else "normal")
-        self.cv = tk.Canvas(root, bg=ED["bg"], highlightthickness=0)
+            return len(text) * size * 0.75
+    for name, label in PAGES:
+        tw = measure(label, 11) + 30
+        on, hot = name == active, name == hover
+        if on:
+            cv.create_polygon(x, 10, x + tw, 10, x + tw, h - 8, x + 10, h - 8, x, h - 18, fill=ED["orange"],
+                              outline="")
+        elif hot:
+            cv.create_polygon(x, 10, x + tw, 10, x + tw, h - 8, x + 10, h - 8, x, h - 18, fill=ED["faint"],
+                              outline="")
+        cv.create_text(x + tw / 2, h / 2 - 1, text=label, fill=ED["ink"] if on else (ED["bright"] if hot else ED["mid"]),
+                       font=font(11, True))
+        hits[name] = (x, 6, x + tw, h - 6)
+        x += tw + 6
+    # listener, right-hand corner
+    on, awake = st.get("listening"), st.get("awake")
+    rx1 = w - 12
+    bw = 74
+    bx0 = rx1 - bw
+    hotb = hover == "toggle"
+    cv.create_rectangle(bx0, 14, rx1, h - 14, fill=ED["orange"] if (on or hotb) else ED["faint"], outline="")
+    cv.create_text((bx0 + rx1) / 2, h / 2, text="STOP" if on else "LISTEN",
+                   fill=ED["ink"] if (on or hotb) else ED["orange"], font=font(10, True))
+    hits["toggle"] = (bx0, 14, rx1, h - 14)
+    px1 = bx0 - 8
+    px0 = px1 - 26
+    hotp = hover == "pop"
+    cv.create_rectangle(px0, 14, px1, h - 14, fill=ED["orange"] if hotp else ED["faint"], outline="")
+    cv.create_rectangle(px0 + 7, 21, px1 - 7, h - 21, outline=ED["ink"] if hotp else ED["orange"])
+    hits["pop"] = (px0, 14, px1, h - 14)
+    lx1 = px0 - 12
+    lx0 = max(x + 10, lx1 - 230)
+    label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
+    dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
+    cv.create_oval(lx0, 15, lx0 + 9, 24, fill=dot, outline="")
+    cv.create_text(lx0 + 15, 19, text=label, anchor="w", fill=ED["orange"] if on else ED["mid"], font=font(10, True),
+                   width=lx1 - lx0 - 15)
+    n = 16
+    lvl = float(st.get("level", 0.0)) if on else 0.0
+    sw = (lx1 - lx0 - (n - 1) * 3) / n
+    for i in range(n):
+        sx = lx0 + i * (sw + 3)
+        cv.create_rectangle(sx, 32, sx + sw, 38, fill=ED["orange"] if i / n < lvl else ED["faint"], outline="")
+    hits["listener"] = (lx0, 8, lx1, h - 8)
+    return hits
+
+
+# ---- the main window -----------------------------------------------------------------
+class HomeView(tk.Frame):
+    """Launch tiles: VoxPilot's programs, Elite, companion apps, your apps and websites."""
+
+    def __init__(self, master, shell):
+        super().__init__(master, bg=ED["bg"])
+        self.shell = shell
+        self.ctl = shell.ctl
+        self.cv = tk.Canvas(self, bg=ED["bg"], highlightthickness=0)
         self.cv.pack(fill="both", expand=True)
         self.hover = None
-        self.hover_btn = None
-        self.rects, self.lst = [], (0, 0, 0, 0)
-        self.btns = {}
-        self.level = 0.0
-        self.awake = None
-        self.mini = None
+        self.rects = []
         self.tiles = []
         self.cv.bind("<Configure>", lambda e: self.redraw())
         self.cv.bind("<Motion>", self.on_motion)
-        self.cv.bind("<Leave>", lambda e: self._set_hover(None, None))
+        self.cv.bind("<Leave>", lambda e: self._set_hover(None))
         self.cv.bind("<Button-1>", self.on_click)
         self.cv.bind("<Button-3>", self.on_right_click)
-        root.protocol("WM_DELETE_WINDOW", self.quit)
-        # the voice-commands window lives on (hidden) so listening and its event pump keep running
-        self.app_win = tk.Toplevel(root)
-        self.app_win.withdraw()
-        self.app = App(self.app_win, ctl, hub=self)
         self.build_tiles()
-        if ctl.settings.get("hub_mini"):
-            root.after(400, self.toggle_mini)
-        self._loop()
 
-    # ---- tiles
     def build_tiles(self):
+        sh = self.shell
         t = [
             dict(title="Voice commands", sub="Commands, crew voices & settings", icon="mic", section="VoxPilot",
-                 action=self.app.show),
+                 action=lambda: sh.show("voice")),
             dict(title="Crew board", sub="See your crew's commands", icon="board", section="VoxPilot",
-                 action=self.app.toggle_board),
+                 action=lambda: sh.show("board")),
             dict(title="Station finder", sub='"Navigator, find …"', icon="finder", section="VoxPilot",
-                 action=self.app.open_finder),
+                 action=lambda: sh.show("finder")),
             dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="VoxPilot",
-                 action=self.app.open_hud_editor),
+                 action=lambda: sh.show("hud")),
             dict(title="Import Elite controls", sub="Use your own keybinds", icon="import", section="VoxPilot",
-                 action=self._import),
+                 action=lambda: sh.app.import_binds()),
             dict(title="Elite Dangerous", sub="Launch the game", icon="elite", section="Game & tools",
                  action=self.launch_elite),
         ]
@@ -343,23 +389,19 @@ class Hub:
             t.append(dict(title=app.get("name") or "App", sub=_short(app.get("target", "")), icon=(
                 "web" if "://" in app.get("target", "") else "app"), section="Your apps", user=app,
                 action=lambda a=app: self._open(a.get("target", ""), a.get("args", ""))))
-        for title, sub, url in WEBSITES:
-            t.append(dict(title=title, sub=sub, icon="web", section="Websites", action=lambda u=url: self._open(u)))
         t.append(dict(title="Add an app", sub="Program, file or website", icon="add", section="Your apps",
                       action=self.add_app))
-        # keep sections together, in this order
+        for title, sub, url in WEBSITES:
+            t.append(dict(title=title, sub=sub, icon="web", section="Websites", action=lambda u=url: self._open(u)))
         order = ["VoxPilot", "Game & tools", "Your apps", "Websites"]
         self.tiles = sorted(t, key=lambda d: order.index(d["section"]))
         self.redraw()
-
-    def _import(self):
-        self.app.import_binds()
 
     def _open(self, target, args=""):
         try:
             open_target(target, args)
         except Exception as e:
-            messagebox.showerror("Open", f"Couldn't open {target}:\n{e}", parent=self.root)
+            messagebox.showerror("Open", f"Couldn't open {target}:\n{e}", parent=self)
 
     def launch_elite(self):
         if steam_installed():
@@ -370,11 +412,11 @@ class Hub:
             self._open(str(p))
             return
         messagebox.showinfo("Elite Dangerous", "I couldn't find Elite's launcher. Add it with \"Add an app\" "
-                                               "(EDLaunch.exe in your Elite install folder).", parent=self.root)
+                                               "(EDLaunch.exe in your Elite install folder).", parent=self)
 
     def add_app(self, existing: dict | None = None):
-        d = AppDialog(self.root, existing, font=self.font)
-        self.root.wait_window(d)
+        d = AppDialog(self.winfo_toplevel(), existing, font=self.shell.font)
+        self.wait_window(d)
         if not d.result:
             return
         apps = self.ctl.settings.setdefault("hub_apps", [])
@@ -390,102 +432,198 @@ class Hub:
         if i is None or not self.tiles[i].get("user"):
             return
         app = self.tiles[i]["user"]
-        m = tk.Menu(self.root, tearoff=0, bg=ED["panel"], fg=ED["orange"], activebackground=ED["orange"],
+        m = tk.Menu(self, tearoff=0, bg=ED["panel"], fg=ED["orange"], activebackground=ED["orange"],
                     activeforeground=ED["ink"], bd=0)
         m.add_command(label="Edit…", command=lambda: self.add_app(app))
         m.add_command(label="Remove", command=lambda: self._remove(app))
         m.tk_popup(e.x_root, e.y_root)
 
     def _remove(self, app):
-        if messagebox.askyesno("Remove app", f'Remove "{app.get("name")}" from the hub?', parent=self.root):
+        if messagebox.askyesno("Remove app", f'Remove "{app.get("name")}" from the home page?', parent=self):
             self.ctl.settings["hub_apps"] = [a for a in self.ctl.settings.get("hub_apps", []) if a is not app]
             self.ctl.save_settings()
             self.build_tiles()
 
-    # ---- events from the controller (forwarded by the app's event pump)
+    def redraw(self):
+        w, h = self.cv.winfo_width(), self.cv.winfo_height()
+        if w < 50:
+            return
+        self.rects, _lst = draw_hub(self.cv, w, h, self.tiles, self.hover, self.shell.state(), self.shell.font)
+
+    def on_show(self):
+        self.redraw()
+
+    def _tile_at(self, x, y):
+        return next((i for i, r in enumerate(self.rects) if _inside(r, x, y)), None)
+
+    def _set_hover(self, i):
+        if i != self.hover:
+            self.hover = i
+            self.cv.configure(cursor="hand2" if i is not None else "")
+            self.redraw()
+
+    def on_motion(self, e):
+        self._set_hover(self._tile_at(e.x, e.y))
+
+    def on_click(self, e):
+        i = self._tile_at(e.x, e.y)
+        if i is not None:
+            try:
+                self.tiles[i]["action"]()
+            except Exception as ex:
+                messagebox.showerror("VoxPilot", str(ex), parent=self)
+
+
+class Shell:
+    """VoxPilot's one window: navigation bar on top, the chosen program below."""
+
+    def __init__(self, root: tk.Tk, ctl):
+        from .gui import App
+        from .theme import UF, apply
+        self.root = root
+        self.ctl = ctl
+        apply(root)
+        root.title("VoxPilot")
+        root.configure(bg=ED["bg"])
+        root.geometry(ctl.settings.get("hub_geometry") or "1240x800")
+        root.minsize(1000, 640)
+        self.font = UF
+        self.level = 0.0
+        self.awake = None
+        self.mini = None
+        self.hover = None
+        self.hits = {}
+        self.current = None
+        self.nav = tk.Canvas(root, height=NAV_H, bg=ED["panel"], highlightthickness=0)
+        self.nav.pack(fill="x", side="top")
+        self.nav.bind("<Configure>", lambda e: self.draw_nav())
+        self.nav.bind("<Motion>", self._nav_motion)
+        self.nav.bind("<Leave>", lambda e: self._nav_hover(None))
+        self.nav.bind("<Button-1>", self._nav_click)
+        self.body = tk.Frame(root, bg=ED["bg"])
+        self.body.pack(fill="both", expand=True)
+        self.pages: dict = {}
+        voice = ttk.Frame(self.body)
+        self.pages["voice"] = voice
+        self.app = App(voice, ctl, shell=self)   # its event pump keeps running on every page
+        self.pages["home"] = HomeView(self.body, self)
+        root.protocol("WM_DELETE_WINDOW", self.quit)
+        for i, (name, _label) in enumerate(PAGES, 1):
+            root.bind_all(f"<Control-Key-{i}>", lambda e, n=name: self.show(n))
+        self.show(ctl.settings.get("last_page") if ctl.settings.get("last_page") in dict(PAGES) else "home")
+        if ctl.settings.get("hub_mini"):
+            root.after(400, self.toggle_mini)
+        self._loop()
+
+    # ---- pages
+    def page(self, name):
+        if name not in self.pages:
+            if name == "board":
+                from .crewboard import BoardView
+                v = BoardView(self.body, self.ctl, on_popout=self.app.toggle_board)
+                v.set_listening(self.ctl.listening)
+                self.app.board_view = v
+            elif name == "finder":
+                from .finderwin import FinderPanel
+                v = FinderPanel(self.body, self.ctl)
+            elif name == "hud":
+                from .hudeditor import HudPanel
+                v = HudPanel(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
+            else:
+                raise KeyError(name)
+            self.pages[name] = v
+        return self.pages[name]
+
+    def show(self, name):
+        p = self.page(name)
+        if self.current == name:
+            return p
+        if self.current:
+            self.pages[self.current].pack_forget()
+        p.pack(fill="both", expand=True)
+        self.current = name
+        if hasattr(p, "on_show"):
+            p.on_show()
+        self.ctl.settings["last_page"] = name
+        self.draw_nav()
+        return p
+
+    # ---- events forwarded by the voice-commands page's event pump
     def on_event(self, kind, data):
         if kind == "level":
             self.level = max(float(data), self.level * 0.6)
         elif kind == "crew":
             k = data[0]
-            if k == "wake" or k == "prompt":
+            if k in ("wake", "prompt"):
                 self.awake = data[1]
-            elif k in ("idle", "command"):
+            elif k in ("idle", "command") or (k == "listening" and not data[1]):
                 self.awake = None
-            elif k == "listening" and not data[1]:
-                self.awake = None
+        elif kind == "finder_busy":
+            if "finder" in self.pages:
+                self.pages["finder"].busy(data)
+        elif kind == "finder":
+            res, spoken = data
+            if spoken and self.ctl.settings.get("finder_open", True):
+                self.show("finder")
+            if "finder" in self.pages:
+                self.pages["finder"].show(res)
+        elif kind == "finder_pick":
+            if "finder" in self.pages:
+                self.pages["finder"].select(data)
         elif kind in ("ship", "location"):
-            pass   # picked up by state() on the next redraw
+            if "finder" in self.pages:
+                self.pages["finder"].refresh_where()
+            if kind == "ship" and "hud" in self.pages:
+                self.pages["hud"].fill_ships()
+            if self.current == "home":
+                self.pages["home"].redraw()
 
     def state(self) -> dict:
         ctl = self.ctl
-        from .engines import ENGINES
-        eng = ENGINES.get(ctl.settings.get("engine", "smart"))
         where = ""
         if ctl.journal is not None:
             w = ctl.journal.where
             ship = ctl.journal.current
             where = "  ·  ".join(x for x in ((ship.label if ship else ""), (w.system or "")) if x)
         return {"listening": ctl.listening, "awake": self.awake if ctl.listening else None, "level": self.level,
-                "last": ctl.last_command, "engine": (eng.name.split(" (")[0].replace("VoxPilot ", "") if eng else "") + " engine",
-                "where": where, "hover_btn": self.hover_btn}
+                "last": ctl.last_command, "where": where}
 
-    # ---- drawing & input
-    def redraw(self):
-        w, h = self.cv.winfo_width(), self.cv.winfo_height()
+    # ---- navigation bar
+    def draw_nav(self):
+        w = self.nav.winfo_width()
         if w < 50:
             return
-        st = self.state()
-        self.rects, self.lst = draw_hub(self.cv, w, h, self.tiles, self.hover, st, self.font, listener=False)
-        self._draw_listener(st)
-        x0, y0, x1, y1 = self.lst
-        bw = 92
-        self.btns = {"toggle": (x1 - bw - 14, y1 - 38, x1 - 14, y1 - 12),
-                     "pop": (x1 - bw - 50, y1 - 38, x1 - bw - 22, y1 - 12)}
+        self.hits = draw_nav(self.nav, w, self.current, self.hover, self.state(), self.font)
 
-    def _draw_listener(self, st):
-        before = set(self.cv.find_all())
-        self.cv.delete("lst")
-        draw_listener(self.cv, self.lst, st, self.font)
-        for i in set(self.cv.find_all()) - before:
-            self.cv.addtag_withtag("lst", i)
+    def _hit(self, x, y):
+        return next((k for k, r in self.hits.items() if k != "listener" and _inside(r, x, y)), None)
 
-    def _tile_at(self, x, y):
-        return next((i for i, r in enumerate(self.rects) if _inside(r, x, y)), None)
+    def _nav_hover(self, k):
+        if k != self.hover:
+            self.hover = k
+            self.nav.configure(cursor="hand2" if k else "")
+            self.draw_nav()
 
-    def _set_hover(self, i, b):
-        if (i, b) != (self.hover, self.hover_btn):
-            self.hover, self.hover_btn = i, b
-            self.cv.configure(cursor="hand2" if (i is not None or b) else "")
-            self.redraw()
+    def _nav_motion(self, e):
+        self._nav_hover(self._hit(e.x, e.y))
 
-    def on_motion(self, e):
-        b = next((k for k, r in self.btns.items() if _inside(r, e.x, e.y)), None)
-        self._set_hover(None if b else self._tile_at(e.x, e.y), b)
-
-    def on_click(self, e):
-        if _inside(self.btns.get("toggle", (0, 0, 0, 0)), e.x, e.y):
+    def _nav_click(self, e):
+        k = self._hit(e.x, e.y)
+        if k == "toggle":
             self.app.toggle_listening()
-            return
-        if _inside(self.btns.get("pop", (0, 0, 0, 0)), e.x, e.y):
+        elif k == "pop":
             self.toggle_mini()
-            return
-        i = self._tile_at(e.x, e.y)
-        if i is not None:
-            try:
-                self.tiles[i]["action"]()
-            except Exception as ex:
-                messagebox.showerror("VoxPilot", str(ex), parent=self.root)
+        elif k in dict(PAGES):
+            self.show(k)
 
     def _loop(self):
-        """Refresh only the listener panel (cheap), and nothing while the hub is minimised."""
+        """Keep the listener status alive: redraws only the small navigation bar, and nothing while minimised."""
         self.level *= 0.85
         try:
-            st = self.state()
-            if self.root.state() != "iconic" and self.rects:
-                self._draw_listener(st)
+            if self.root.state() != "iconic":
+                self.draw_nav()
             if self.mini is not None:
-                self.mini.draw(st)
+                self.mini.draw(self.state())
         except tk.TclError:
             return
         self.root.after(120, self._loop)
@@ -507,6 +645,9 @@ class Hub:
         except tk.TclError:
             pass
         self.app.quit_all()
+
+
+Hub = Shell   # old name
 
 
 def _short(target: str) -> str:
@@ -582,6 +723,7 @@ class MiniListener(tk.Toplevel):
         else:
             self.hub.root.deiconify()
             self.hub.root.lift()
+            self.hub.root.focus_force()
 
 
 class AppDialog(tk.Toplevel):

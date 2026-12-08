@@ -58,14 +58,19 @@ def finder_event(intent, text: str, enabled: bool = True):
     Only these words are passed on (in memory) to the station finder; nothing else of the transcript."""
     if not enabled or not text or intent is None:
         return None
-    from ..finder import is_search, plot_request
+    from ..finder import is_search, plot_course_target
     word, rest = intent.split_word(text)
     if is_search(rest):
         return ("query", word, rest)
-    n = plot_request(rest)
-    if n is not None:
-        return ("plot", word, n)
-    return None
+    r = plot_course_target(rest)
+    if r is None:
+        return None
+    target, strong = r
+    if not strong:            # "go to ..." could be one of your commands: let a clear command win
+        m = intent.match(text)
+        if m.phrase and m.score >= 0.8:
+            return None
+    return ("plot", word, target)
 
 
 def snap_to_grammar(text: str, grammar: list[str], min_score: float = 0.72) -> tuple[str | None, float]:
