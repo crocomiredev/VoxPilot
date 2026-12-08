@@ -5,11 +5,12 @@ no download. It runs in a small PowerShell helper process that prints what it
 recognised. The microphone is whatever Windows has set as its default recording
 device.
 
-Two grammars are loaded:
-  * your command phrases (preferred), and
-  * Windows' built-in offline dictation (optional, on by default), so speech that
-    isn't an exact phrase ("navigator open the galaxy map") goes through VoxPilot's
-    intent matcher instead of being forced onto the nearest phrase.
+Grammars:
+  * your command phrases (preferred; the starter profile has many natural phrasings built in),
+  * station-finder grammars: dictation only *after* a search or course opener ("navigator, find ...",
+    "where can I buy ...", "plot a course to ..."), so free dictation never competes with your commands,
+  * plain dictation, switched on only while the navigator is waiting for the rest of a search
+    (or always, if you tick "also try free dictation" - less accurate, usually not needed).
 It also waits longer at pauses, so "navigator open…" isn't cut off after "open".
 
 PRIVACY: Windows' desktop recogniser runs locally. VoxPilot never receives audio
@@ -40,6 +41,21 @@ try {
     if ($l -eq $null -or $l -eq '__END__') { break }
     if ($l.Trim().Length -gt 0) { $phrases.Add($l) }
   }
+  # station finder: activation words, search/course openers and course targets
+  $words = @(); $searchHeads = @(); $plotHeads = @(); $plotTargets = @()
+  while ($true) {
+    $l = [Console]::In.ReadLine()
+    if ($l -eq $null -or $l -eq '__GO__') { break }
+    $kv = $l.Split("`t", 2)
+    if ($kv.Length -lt 2) { continue }
+    $items = @($kv[1].Split('|') | Where-Object { $_.Trim().Length -gt 0 })
+    switch ($kv[0]) {
+      'WORDS' { $words = $items }
+      'SEARCH' { $searchHeads = $items }
+      'PLOT' { $plotHeads = $items }
+      'TARGETS' { $plotTargets = $items }
+    }
+  }
   $rec = $null
   try {
     $ci = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
@@ -58,13 +74,49 @@ try {
   $cmd.Weight = 1.0
   $cmd.Priority = 10
   $rec.LoadGrammar($cmd)
-  if ($useDictation) {
-    $dict = New-Object System.Speech.Recognition.DictationGrammar
-    $dict.Name = 'dict'
-    $dict.Weight = 0.6
-    $dict.Priority = 0
-    $rec.LoadGrammar($dict)
+  function Add-VpGrammar($name, $heads, $tail, $dictation) {
+    $gb2 = New-Object System.Speech.Recognition.GrammarBuilder
+    $gb2.Culture = $rec.RecognizerInfo.Culture
+    if ($words.Count -gt 0) {
+      $wc = New-Object System.Speech.Recognition.Choices
+      $wc.Add([string[]]$words)
+      $gb2.Append((New-Object System.Speech.Recognition.GrammarBuilder($wc)), 0, 1)
+    }
+    $hc = New-Object System.Speech.Recognition.Choices
+    $hc.Add([string[]]$heads)
+    $gb2.Append($hc)
+    if ($tail -ne $null -and $tail.Count -gt 0) {
+      $tc = New-Object System.Speech.Recognition.Choices
+      $tc.Add([string[]]$tail)
+      $gb2.Append($tc)
+    }
+    if ($dictation) { $gb2.AppendDictation() }
+    $g = New-Object System.Speech.Recognition.Grammar($gb2)
+    $g.Name = $name
+    $g.Priority = 5
+    $rec.LoadGrammar($g)
   }
+  try {
+    if ($searchHeads.Count -gt 0) { Add-VpGrammar 'search' $searchHeads $null $true }
+    if ($plotHeads.Count -gt 0) {
+      if ($plotTargets.Count -gt 0) { Add-VpGrammar 'plot' $plotHeads $plotTargets $false }
+      Add-VpGrammar 'plotname' $plotHeads $null $true
+    }
+  } catch {
+    [Console]::Out.WriteLine("WARN`tStation finder grammar unavailable: " + $_.Exception.Message)
+  }
+  # plain dictation: always on only if you asked for it; otherwise only while the crew waits for you
+  $dict = New-Object System.Speech.Recognition.DictationGrammar
+  $dict.Name = 'dict'
+  $dict.Weight = 0.6
+  $dict.Priority = 0
+  $rec.LoadGrammar($dict)
+  $dict.Enabled = $useDictation
+  # VoxPilot tells this helper (on stdin) when to switch plain dictation on and off
+  $sync = [hashtable]::Synchronized(@{ cmd = $null })
+  $reader = [PowerShell]::Create()
+  [void]$reader.AddScript({ param($s) while ($true) { $x = [Console]::In.ReadLine(); if ($x -eq $null) { break }; $s.cmd = $x } }).AddArgument($sync)
+  [void]$reader.BeginInvoke()
   # wait for the end of the whole command; longer when what you've said could be the start of a longer phrase
   $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(550)
   $rec.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(1100)
@@ -73,6 +125,11 @@ try {
   [Console]::Out.WriteLine("READY`t" + $rec.RecognizerInfo.Name)
   [Console]::Out.Flush()
   while ($true) {
+    $c = $sync.cmd
+    if ($c -ne $null) {
+      $sync.cmd = $null
+      if ($c -eq 'DICT 1') { $dict.Enabled = $true } elseif ($c -eq 'DICT 0') { $dict.Enabled = $useDictation }
+    }
     $e = Wait-Event -SourceIdentifier vp_rec -Timeout 0.1
     if ($e) {
       $r = $e.SourceEventArgs.Result
@@ -135,9 +192,11 @@ class WindowsSpeechListener(BaseListener):
                  "-EncodedCommand", enc],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 text=True, encoding="utf-8", creationflags=0x08000000)
-            dictation = "DICTATION 1" if self.options.get("windows_dictation", True) else "DICTATION 0"
-            proc.stdin.write(dictation + "\n" + "\n".join(phrases) + "\n__END__\n")
+            dictation = "DICTATION 1" if self.options.get("windows_dictation", False) else "DICTATION 0"
+            proc.stdin.write(dictation + "\n" + "\n".join(phrases) + "\n__END__\n" + self._finder_sections()
+                             + "__GO__\n")
             proc.stdin.flush()
+            self._dict_on = False
         except Exception as e:
             self._emit("error", f"Couldn't start Windows Speech Recognition: {e}")
             return None
@@ -145,6 +204,26 @@ class WindowsSpeechListener(BaseListener):
                                                   self.options.get("groups", {}), self.options.get("disabled", []))
         self._emit("status", "Starting Windows Speech Recognition…")
         return proc
+
+    def _finder_sections(self) -> str:
+        """Search/course openers for the station-finder grammars (dictation only after one of these)."""
+        if not self.options.get("finder", True):
+            return ""
+        from ..finder import SAPI_PLOT_HEADS, SAPI_PLOT_TARGETS, SAPI_SEARCH_HEADS
+        words = [w for w in self.options.get("activation_words", []) if w and "|" not in w]
+        return ("WORDS\t" + "|".join(words) + "\n" + "SEARCH\t" + "|".join(SAPI_SEARCH_HEADS) + "\n"
+                + "PLOT\t" + "|".join(SAPI_PLOT_HEADS) + "\n" + "TARGETS\t" + "|".join(SAPI_PLOT_TARGETS) + "\n")
+
+    def _sync_dictation(self, proc):
+        """Plain dictation on only while the crew is waiting for the rest of a search (or results follow-up)."""
+        want = time.monotonic() < float(self.options.get("finder_followup", 0) or 0)
+        if want != getattr(self, "_dict_on", False):
+            self._dict_on = want
+            try:
+                proc.stdin.write("DICT 1\n" if want else "DICT 0\n")
+                proc.stdin.flush()
+            except Exception:
+                pass
 
     def _pump(self, proc) -> bool:
         """Read results until stopped. Returns True if the grammar changed (restart needed)."""
@@ -164,6 +243,7 @@ class WindowsSpeechListener(BaseListener):
             if self._grammar_dirty:
                 stop_reader.set()
                 return True
+            self._sync_dictation(proc)
             with lock:
                 batch, lines[:] = list(lines), []
             for line in batch:
@@ -180,6 +260,8 @@ class WindowsSpeechListener(BaseListener):
                         except ValueError:
                             pass
                         last_level = now
+                elif kind == "WARN":
+                    self._emit("warn", rest)
                 elif kind == "READY":
                     self._emit("ready", rest or "Windows Speech")
                     self._emit("grammar", len(self._grammar) - 1, [])
@@ -235,6 +317,9 @@ def decide_windows(intent: IntentMatcher, grammar_name: str, text: str, conf: fl
     """Pure decision logic (unit-tested). Returns a list of (event, payload-tuple)."""
     if not text:
         return []
+    if grammar_name in ("search", "plot", "plotname"):     # dictation only after a search/course opener
+        fe = finder_event(intent, text, finder, True)
+        return [(fe[0], fe[1:])] if fe and fe[0] != "followup" else []
     if grammar_name == "dict":
         fe = finder_event(intent, text, finder, followup)
         if fe:

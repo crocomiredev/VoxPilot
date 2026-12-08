@@ -798,9 +798,10 @@ class App:
             ttk.Label(card, text=info.summary + "  ✓ " + "  ✓ ".join(info.pros[:2]) + "   ✗ " + info.cons[0],
                       style="CardDim.TLabel", wraplength=640, justify="left").pack(anchor="w", padx=(24, 0))
             if eid == "windows":
-                self.wdict_var = tk.BooleanVar(value=s.get("windows_dictation", True))
-                ttk.Checkbutton(card, text="Also understand natural phrasing (uses Windows' offline dictation; "
-                                           "the text is matched to a command and discarded)",
+                self.wdict_var = tk.BooleanVar(value=s.get("windows_dictation", False))
+                ttk.Checkbutton(card, text="Also try free dictation for everything (less accurate; usually not "
+                                           "needed: commands already accept natural phrasing, and station "
+                                           "searches use their own dictation)",
                                 variable=self.wdict_var, style="Card.TCheckbutton",
                                 command=self.on_engine_change).pack(anchor="w", padx=(24, 0), pady=(4, 0))
             if eid == "whisper":

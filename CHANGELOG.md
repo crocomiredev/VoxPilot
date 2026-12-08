@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.4
+- **Windows Speech is more accurate:** the "also understand natural phrasing" option ran Windows' free dictation alongside your commands. Dictation is far less accurate than your command list, and it often won with a misheard sentence. It's now off by default, and turned off once for everyone upgrading. Commands don't need it any more: the starter profile has over 1,300 built-in phrasings, including natural ones.
+- **Station finder on Windows Speech without dictation getting in the way:** searches and course requests have their own grammars. Free dictation is only allowed *after* an opener such as "find…", "where can I buy…", "I need…", "take me to the nearest…" or "plot a course to…", so it can't compete with ordinary commands. While the navigator waits for the rest of a search, plain dictation switches on for just those few seconds.
+- The option is still there, renamed "Also try free dictation for everything", if you want it.
+- "I'll take number two" and "go with result three" now plot a course too.
+
 ## 1.5.3
 - **Full-sentence commands, no waiting:** say "Computer, deploy landing gear" in one go. When you pause briefly after the activation word, the speech engine often ends the sentence there. Before this version, the crew then answered "Online. Awaiting input." straight away, talking over the rest of your sentence and making you wait for it. Now the crew only says its "listening" line once you've actually stopped after the activation word. If the command follows, you just hear the command's reply. Saying the activation word on its own and waiting still works as before.
 - New setting `wake_ack_delay` (seconds, default 0.9): how long the crew waits after an activation word before answering. 0 means at once, as before.

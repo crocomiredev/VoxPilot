@@ -1096,3 +1096,32 @@ def test_full_sentence_commands_dont_wait_for_the_crew(tmp_path):
     _t.sleep(1.0)
     ctl.poll()
     assert len(said) == 1                                                        # you paused: now it answers
+
+
+def test_windows_speech_free_dictation_only_for_finder(tmp_path):
+    """Windows Speech: free dictation is off by default (it hurt accuracy); station searches use their own
+    grammars, where dictation only follows a search/course opener."""
+    import json as _json
+    from voxpilot import finder as f
+    from voxpilot.engines.windows_engine import PS_SCRIPT, decide_windows
+    from voxpilot.profiles import DEFAULT_SETTINGS, Store
+    assert DEFAULT_SETTINGS["windows_dictation"] is False
+    st = Store(tmp_path)
+    st.settings_file.parent.mkdir(parents=True, exist_ok=True)
+    st.settings_file.write_text(_json.dumps({"settings_version": 4, "windows_dictation": True}))
+    s = st.load_settings()
+    assert s["windows_dictation"] is False and s["settings_version"] == 5          # upgraded once...
+    s["windows_dictation"] = True
+    st.save_settings(s)
+    assert st.load_settings()["windows_dictation"] is True                          # ...and you can turn it on
+    _cmds, im = _elite_intent()
+    assert decide_windows(im, "search", "navigator find the nearest station with 5 slot gatling guns", 0.9)[0][0] \
+        == "query"
+    assert decide_windows(im, "plot", "navigator plot a course to the second one", 0.9) == [("plot", ("navigator", 2))]
+    assert decide_windows(im, "dict", "five slot gatling guns", 0.9, followup=True)[0][0] == "followup"
+    for h in f.SAPI_SEARCH_HEADS:   # every opener the grammar allows is one the finder understands
+        assert f.is_search(h + " gold") or f.is_weak_search(h + " gold") or f.plot_course_target(h + " gold"), h
+    for h in f.SAPI_PLOT_HEADS:
+        for t in f.SAPI_PLOT_TARGETS:
+            assert f.plot_course_target(h + " " + t) is not None, (h, t)
+    assert "AppendDictation" in PS_SCRIPT and "$dict.Enabled = $useDictation" in PS_SCRIPT

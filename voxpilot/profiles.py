@@ -39,11 +39,11 @@ DEFAULT_SETTINGS = {
     "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
     "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}
     "hub_geometry": "",
-    "settings_version": 4,
+    "settings_version": 5,
     "engine": "smart",             # smart | vosk | windows | whisper
     "whisper_model": "base.en",
     "whisper_device": "auto",      # auto | cpu | cuda
-    "windows_dictation": True,     # Windows engine: also understand natural phrasing
+    "windows_dictation": False,    # Windows engine: free dictation for everything (less accurate; off)
     "check_updates": True,         # check GitHub for a new version on startup
     "skip_version": "",
     "crew_open": False,            # reopen the crew board on start
@@ -139,6 +139,9 @@ class Store:
             if saved.get("settings_version", 1) < 4:  # 1.2.0: crew stop listening once a command fires
                 saved["settings_version"] = 4
                 saved["continuous"] = False
+            if saved.get("settings_version", 1) < 5:  # 1.5.4: free dictation hurt Windows Speech accuracy
+                saved["settings_version"] = 5
+                saved["windows_dictation"] = False
             s.update(saved)
         except (OSError, ValueError):
             pass

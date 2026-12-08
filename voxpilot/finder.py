@@ -204,7 +204,7 @@ PLOT_STRONG = re.compile(
     r"(?:navigate|route|guide|direct|fly|take|bring|get)\s+(?:me|us)\s+(?:to|there|over\s+there|over\s+to)|"
     r"navigate\s+to|take\s+(?:me|us)\s+there|there|"
     r"(?:that|this)\s+(?:one|station|place)\s+(?:please|will\s+do|looks\s+good)?|"
-    r"let'?s\s+go\s+(?:with|to)|i'?ll\s+take\s+(?:the|that|this)|go\s+with\s+(?:the|that|this))\b")
+    r"let'?s\s+go\s+(?:with|to)|i'?ll\s+(?:take|go\s+with)|i\s+will\s+take|go\s+with)\b")
 PLOT_WEAK = re.compile(_POLITE + r"(?:let's\s+)?(?:go|head|fly|jump|move|warp)\s+(?:over\s+)?(?:to|there|for)\b")
 # right after results, "the second one" / "number three" / "the closest one" alone means plot a course
 PLOT_BARE = re.compile(r"^(?:the\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|nearest|closest|"
@@ -295,6 +295,30 @@ class Query:
             bits.append(("a market buying " if self.selling else "") + self.commodity +
                         ("" if self.selling else " for sale"))
         return " and ".join(bits) or "anything"
+
+
+# Windows Speech: free dictation is only allowed after one of these openers, so it never competes with
+# your commands (see engines/windows_engine.py).
+SAPI_SEARCH_HEADS = [
+    "find", "find me", "find us", "find the nearest", "find the closest", "find a station with",
+    "find the nearest station with", "find the nearest station that sells", "search for", "locate", "look for",
+    "look up", "where can I buy", "where can I sell", "where can I get", "where can I find", "where can we buy",
+    "where can we sell", "where can I offload", "where can I fit", "who sells", "who buys", "I'm looking for",
+    "I need", "we need", "is there a", "is there an", "nearest", "closest", "take me to the nearest",
+    "take me to the closest", "get me to the nearest", "plot a course to the nearest", "plot a course to the closest",
+]
+SAPI_PLOT_HEADS = [
+    "plot a course", "plot a course to", "plot a route to", "set a course for", "set course for", "set course to",
+    "lay in a course to", "lay in a course for", "route me to", "take me to", "take us to", "navigate to",
+    "plot it", "plot that", "plot that one", "take me there", "let's go with", "I'll take", "go with",
+]
+SAPI_PLOT_TARGETS = [
+    "the nearest station", "the closest station", "the nearest one", "the closest one", "the nearest result",
+    "the closest result", "the first one", "the second one", "the third one", "the fourth one", "the fifth one",
+    "the farthest one", "the last one", "the second closest one", "the third closest one", "result number one",
+    "result number two", "result number three", "result number four", "result number five", "number one",
+    "number two", "number three", "number four", "number five", "it", "there", "that one",
+]
 
 
 def is_search(rest: str) -> bool:

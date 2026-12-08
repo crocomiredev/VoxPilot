@@ -150,7 +150,7 @@ class Controller:
         if binds:  # Elite profile: also recognise Elite commands that aren't set up yet, to explain why
             from .starter import TEMPLATES
             opts["disabled"] += [x for t in TEMPLATES if t[0] not in binds for raw in t[3] for x in expand(raw)]
-        opts["windows_dictation"] = bool(s.get("windows_dictation", True))
+        opts["windows_dictation"] = bool(s.get("windows_dictation", False))
         opts["finder"] = bool(s.get("finder_voice", True))
         opts["show_words"] = bool(s.get("show_words", True))
         return opts
