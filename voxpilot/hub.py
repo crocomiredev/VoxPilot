@@ -172,6 +172,10 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
     elif kind == "elite":
         cv.create_polygon(cx - s * .3, cy - s * .5, cx + s * .5, cy, cx - s * .3, cy + s * .5, outline=col,
                           fill="", width=3)
+    elif kind == "riches":                       # a planet with a ring and a credit mark
+        cv.create_oval(cx - s * .32, cy - s * .32, cx + s * .32, cy + s * .32, outline=col, width=2)
+        cv.create_oval(cx - s * .58, cy - s * .12, cx + s * .58, cy + s * .12, outline=col, width=2)
+        cv.create_text(cx, cy, text="Cr", fill=col, font=("Segoe UI", max(6, int(s * .22)), "bold"))
     elif kind == "web":
         cv.create_oval(cx - s * .48, cy - s * .48, cx + s * .48, cy + s * .48, outline=col, width=2)
         cv.create_oval(cx - s * .2, cy - s * .48, cx + s * .2, cy + s * .48, outline=col, width=1)
@@ -275,8 +279,8 @@ def _inside(r, x, y) -> bool:
 
 # ---- navigation bar (pure drawing, also used for previews) ----------------------------
 TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
-PAGES = [("home", "HOME"), ("voice", "VOICE COMMANDS"), ("board", "CREW BOARD"), ("finder", "STATION FINDER"),
-         ("hud", "HUD COLOUR")]
+PAGES = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
+         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR")]
 NAV_H = 54
 
 
@@ -435,6 +439,8 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("board")),
             dict(title="Station finder", sub='"Navigator, find …"', icon="finder", section="VoxPilot",
                  action=lambda: sh.show("finder")),
+            dict(title="Road to Riches", sub="Exploration money route", icon="riches", section="VoxPilot",
+                 action=lambda: sh.show("riches")),
             dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="VoxPilot",
                  action=lambda: sh.show("hud")),
             dict(title="Import Elite controls", sub="Use your own keybinds", icon="import", section="VoxPilot",
@@ -590,6 +596,9 @@ class Shell:
             elif name == "finder":
                 from .finderwin import FinderPanel
                 v = FinderPanel(self.body, self.ctl)
+            elif name == "riches":
+                from .richeswin import RichesPanel
+                v = RichesPanel(self.body, self.ctl)
             elif name == "hud":
                 from .hudeditor import HudPanel
                 v = HudPanel(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
@@ -644,6 +653,18 @@ class Shell:
                 self.show("finder")                  # show your search straight away, while it runs
             if "finder" in self.pages:
                 self.pages["finder"].busy(q, text)
+        elif kind == "riches_busy":
+            if "riches" in self.pages:
+                self.pages["riches"].busy(data)
+        elif kind == "riches":
+            self.show("riches")
+            self.pages["riches"].show(data)
+        elif kind in ("riches_progress", "riches_cleared"):
+            if "riches" in self.pages:
+                self.pages["riches"].show(self.ctl.riches)
+        elif kind == "riches_pick":
+            if "riches" in self.pages:
+                self.pages["riches"].select_system(data)
         elif kind == "finder_cleared":
             if "finder" in self.pages:
                 self.pages["finder"].clear_view()
@@ -659,6 +680,8 @@ class Shell:
         elif kind in ("ship", "location"):
             if "finder" in self.pages:
                 self.pages["finder"].refresh_where()
+            if "riches" in self.pages:
+                self.pages["riches"].refresh_where()
             if kind == "ship" and "hud" in self.pages:
                 self.pages["hud"].fill_ships()
             if self.current == "home":

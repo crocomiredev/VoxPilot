@@ -37,7 +37,9 @@ DEFAULT_SETTINGS = {
     "finder_open": True,           # open the Station finder window with the results
     "finder_plot_steps": "",       # custom galaxy-map steps for "plot a course" (blank = default)
     "finder_insystem_steps": "",   # steps when the station is in your current system (blank = default)
-    "finder_role": "navigator",    # who answers searches when you didn't say an activation word
+    "finder_role": "navigator",
+    "riches": {},                  # road to riches planner choices (radius, min value, mapping, loop ...)
+    "riches_announce": True,       # navigator tells you about each stop when you arrive    # who answers searches when you didn't say an activation word
     "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
     "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}
     "hub_geometry": "",
@@ -151,6 +153,22 @@ class Store:
 
     def save_settings(self, s: dict):
         _atomic_write(self.settings_file, s)
+
+    # small saved data (e.g. the road to riches route), kept next to settings.json
+    def save_data(self, name: str, d: dict):
+        _atomic_write(self.settings_file.parent / f"{name}.json", d)
+
+    def load_data(self, name: str) -> dict | None:
+        try:
+            return json.loads((self.settings_file.parent / f"{name}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def clear_data(self, name: str):
+        try:
+            (self.settings_file.parent / f"{name}.json").unlink()
+        except OSError:
+            pass
 
     # the last station search (its reading and results, not your words), shown again next time
     @property

@@ -851,6 +851,7 @@ class Whereabouts:
     coords: tuple | None = None
     ship_kind: str | None = None
     docked_at: str | None = None
+    jump_range: float | None = None   # laden max jump range from your loadout (for route planners)
 
 
 def location_from_events(events, start: Whereabouts | None = None) -> Whereabouts:
@@ -870,6 +871,11 @@ def location_from_events(events, start: Whereabouts | None = None) -> Whereabout
             w.docked_at = None
         elif e in ("LoadGame", "Loadout") and ev.get("Ship"):
             w.ship_kind = str(ev["Ship"]).lower()
+            if e == "Loadout" and ev.get("MaxJumpRange"):
+                try:
+                    w.jump_range = round(float(ev["MaxJumpRange"]), 1)
+                except (TypeError, ValueError):
+                    pass
         elif e == "ShipyardSwap" and ev.get("ShipType"):
             w.ship_kind = str(ev["ShipType"]).lower()
     return w

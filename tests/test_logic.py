@@ -175,7 +175,8 @@ def test_store_roundtrip():
 def test_privacy_no_audio_or_transcript_writing():
     """No module may record audio, write audio/log files, or use the network, except:
     profiles.py writes config JSON; voicegen.py sends *reply text* to ElevenLabs and caches clips;
-    updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh.
+    updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh; riches.py sends
+    *route requests* (start system, jump range, preferences) to Spansh.
     None of those may touch the microphone or recognisers. Reading files is allowed only where it's
     needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
     Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, binds backups)."""
@@ -193,7 +194,7 @@ def test_privacy_no_audio_or_transcript_writing():
                     imported.add("." + (node.module or ""))
                 else:
                     imported.add((node.module or "").split(".")[0])
-        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py")
+        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
@@ -1386,3 +1387,155 @@ def test_last_search_is_remembered_shown_and_clearable(tmp_path):
     ctl2.clear_search()
     assert ctl2.finder_result is None and not (tmp_path / "finder_last.json").exists()
     assert Controller(_store(tmp_path)).finder_result is None
+
+
+def test_road_to_riches_plan_and_progress(tmp_path):
+    from voxpilot import riches
+    calls = {"results": 0}
+
+    class FakeSpansh:
+        def submit(self, body):
+            calls["body"] = body
+            return "job-1"
+
+        def results(self, job):
+            calls["results"] += 1
+            if calls["results"] < 3:
+                return None                                       # still planning
+            return {"status": "ok", "result": [
+                {"name": "Sol", "jumps": 0, "x": 0, "y": 0, "z": 0, "bodies": []},
+                {"name": "Wolf 359", "jumps": 1, "x": 3.9, "y": 6.5, "z": -1.7, "bodies": [
+                    {"name": "Wolf 359 A 2", "subtype": "Water world", "distance_to_arrival": 900,
+                     "estimated_scan_value": 400000, "estimated_mapping_value": 1400000, "is_terraformable": True},
+                    {"name": "Wolf 359 A 1", "subtype": "Earth-like world", "distance_to_arrival": 120,
+                     "estimated_scan_value": 270000, "estimated_mapping_value": 2600000}]},
+                {"name": "Ross 128", "jumps": 2, "bodies": [
+                    {"name": "Ross 128 B", "subtype": "High metal content world", "distance_to_arrival": 40,
+                     "estimated_scan_value": 50000, "estimated_mapping_value": 600000}]}]}
+    st = riches.Settings(start="Sol", jump_range=42.5)
+    route = riches.plan(st, client=FakeSpansh(), sleep=lambda s: None)
+    assert not route.error and calls["results"] == 3
+    b = calls["body"]
+    assert b["from"] == "Sol" and b["range"] == 42.5 and b["use_mapping_value"] == 1 and b["loop"] == 1
+    assert [s.name for s in route.systems] == ["Sol", "Wolf 359", "Ross 128"] and route.systems[0].visited
+    assert route.systems[1].bodies[0].name == "Wolf 359 A 1"                     # nearest body first
+    assert route.total_value == 4_600_000 and route.total_jumps == 3
+    assert route.next_system().name == "Wolf 359"
+    assert route.mark_arrived("Ross 128") and route.next_system() is None          # jumped ahead: all reached
+    assert route.mark_body("Wolf 359 A 1", mapped=True) and route.systems[1].bodies[0].mapped
+    again = riches.from_dict(riches.to_dict(route))                                # survives a restart
+    assert again.total_value == route.total_value and again.systems[1].bodies[0].mapped
+    assert riches.Settings(start="Sol", finish="Colonia").body()["to"] == "Colonia"
+    assert riches.Settings(start="Sol", finish="Colonia").body()["loop"] == 0
+    assert "Couldn't reach" in riches.plan(st, client=type("Off", (), {
+        "submit": lambda self, b: (_ for _ in ()).throw(OSError("offline"))})()).error
+    assert riches.credits(4_600_000) == "4.6 m"
+
+
+def test_road_to_riches_journal_and_voice(tmp_path):
+    import time as _t
+    from voxpilot import riches
+    from voxpilot.controller import Controller
+    from voxpilot.engines.common import finder_event
+    ctl = Controller(_store(tmp_path))
+    said = []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.riches = riches.Route(riches.Settings(start="Sol"), [
+        riches.System("Sol", 0, None, [], True),
+        riches.System("Wolf 359", 1, None, [riches.Body("Wolf 359 A 1", "Earth-like world", 120, 270000, 2600000)])])
+    ctl._riches_arrived("Wolf 359")
+    _t.sleep(0.3)
+    assert ctl.riches.systems[1].visited and "stop 2" in said[-1] and "earth-like world" in said[-1]
+    assert (tmp_path / "riches_route.json").exists()
+    _cmds, im = _elite_intent()
+    from voxpilot.matcher import Matcher
+    from voxpilot.intent import IntentMatcher
+    from voxpilot.starter import APP_COMMANDS, make_app_command
+    cmds = _cmds + [make_app_command(a) for a in APP_COMMANDS]
+    m = Matcher(commands=cmds, activation_words=["computer", "navigator", "tactical", "fighter"], mode="activation")
+    groups = {ph: c["id"] for ph, c in m.phrase_map.items()}
+    im = IntentMatcher.from_grammar(m.grammar(), ["computer", "navigator", "tactical", "fighter"], groups, [])
+    for said_text, action in (("navigator plot a road to riches", "riches_plot"),
+                              ("navigator find me a road to riches", None),
+                              ("navigator next riches system", "riches_next"),
+                              ("navigator take me to the next riches system", "riches_next"),
+                              ("navigator show the road to riches", "riches_open")):
+        assert finder_event(im, said_text, True) is None, said_text                 # not a station search
+        r = im.match(said_text)
+        got = next(c for c in cmds if c["id"] == groups[im.split_word(r.phrase)[1]]).get("app_action")
+        assert got == (action or "riches_plot"), (said_text, got)
+
+
+def test_starter_phrases_fit_the_expansion_limit():
+    """Each [a|b] phrase expands to at most MAX_EXPANSIONS variants; anything beyond is silently dropped."""
+    import re
+    from voxpilot.matcher import MAX_EXPANSIONS
+    from voxpilot.starter import APP_COMMANDS, TEMPLATES, four_pips_command
+
+    def combos(p):
+        n = 1
+        for part in re.findall(r"\[([^\]]*)\]", p):
+            n *= len(re.split(r"[|;]", part))
+        return n
+    phrases = [p for t in TEMPLATES for p in t[3]] + [p for a in APP_COMMANDS for p in a[2]] + \
+        four_pips_command()["phrases"]
+    too_big = [p for p in phrases if combos(p) > MAX_EXPANSIONS]
+    assert not too_big, too_big
+
+
+def test_spansh_client_against_a_local_stand_in(monkeypatch):
+    """The real HTTP code: JSON refused -> form fallback, 202 'queued' polling, session cookie sent back."""
+    import http.server
+    import json as _json
+    import threading
+    import urllib.parse as up
+    from voxpilot import riches
+    seen = {"posts": [], "gets": 0, "cookie_ok": False}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            seen["posts"].append(self.headers["Content-Type"])
+            if self.headers["Content-Type"] == "application/json":
+                self.send_response(415)
+                self.end_headers()
+                return
+            assert up.parse_qs(body)["from"] == ["Sol"]
+            self.send_response(200)
+            self.send_header("Set-Cookie", "mojolicious=abc123; Path=/; HttpOnly")
+            self.end_headers()
+            self.wfile.write(_json.dumps({"job": "J1", "status": "queued"}).encode())
+
+        def do_GET(self):
+            seen["gets"] += 1
+            seen["cookie_ok"] = "mojolicious=abc123" in (self.headers.get("Cookie") or "")
+            if seen["gets"] < 3:
+                self.send_response(202)
+                self.end_headers()
+                self.wfile.write(b'{"status": "queued"}')
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(_json.dumps({"status": "ok", "result": [
+                {"name": "Sol", "jumps": 0, "bodies": []},
+                {"name": "Wolf 359", "jumps": 1, "bodies": [{"name": "Wolf 359 A 1", "subtype": "Water world",
+                                                            "distance_to_arrival": 10,
+                                                            "estimated_scan_value": 1,
+                                                            "estimated_mapping_value": 2}]}]}).encode())
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    monkeypatch.setattr(riches, "ROUTE_URL", base + "/api/riches/route")
+    monkeypatch.setattr(riches, "RESULTS_URL", base + "/api/results/{job}")
+    try:
+        route = riches.plan(riches.Settings(start="Sol"), sleep=lambda s: None)
+    finally:
+        srv.shutdown()
+    assert not route.error, route.error
+    assert seen["posts"] == ["application/json", "application/x-www-form-urlencoded"]
+    assert seen["gets"] == 3 and seen["cookie_ok"]
+    assert [s.name for s in route.systems] == ["Sol", "Wolf 359"]

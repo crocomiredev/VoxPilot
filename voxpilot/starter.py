@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 6
+PROFILE_VERSION = 7
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -324,9 +324,30 @@ APP_COMMANDS = [
      ["[close|hide|dismiss|put away] [the|] crew board", "crew board [off|away|down]"],
      ["Crew board closed.", "Hiding crew board."]),
     ("finder_open", "navigator",
-     ["[show|open|bring up|pull up|display] [me|] [the|my|our] [last|latest|previous|] [search|search results|results|"
-      "station finder|station search]", "[back to|go to] [the|] [station finder|search results]"],
+     ["[show|open|bring up|pull up] [me|] the [search results|results|station finder]",
+      "[show|open|bring up|pull up] [my|the] last [search|search results]",
+      "[show|bring up] [the|my] [latest|previous] [search|results]",
+      "[display|show] [the|my] [search|station search]", "[back to|go to] [the|] [station finder|search results]"],
      ["Here are the results, sir.", "Station finder, sir."]),
+    ("riches_open", "navigator",
+     ["[show|open|bring up|pull up|display] [me|] the road to riches",
+      "[show|open|bring up|pull up] [the|my|our] [riches route|exploration route|riches planner]"],
+     ["Road to riches, sir.", "Here's the route, sir."]),
+    ("riches_plot", "navigator",
+     ["[plot|plan|find|get|make] [me|us|] a road to riches",
+      "[plot|plan|find|get|make] [a|the|a new] [riches route|exploration route|road to riches route]",
+      "[plot|plan|start|find] [another|a new] road to riches", "[start|build|create] [a|the] [road to riches|riches route]",
+      "let's go exploring", "let's make some money exploring"],
+     []),
+    ("riches_next", "navigator",
+     ["[plot a course to|take me to|take us to|set course for] the next [riches|exploration|route] [system|stop]",
+      "[go to|head to|on to] the next [riches|exploration] [system|stop]",
+      "[plot a course to|take me to|set course for] the next road to riches [system|stop]",
+      "next [riches|exploration] [system|stop]", "where to next", "what's our next stop"],
+     []),
+    ("riches_clear", "navigator",
+     ["[clear|delete|wipe|cancel|reset] [the|my|our] [road to riches|riches route|exploration route]"],
+     ["Route cleared, sir.", "Cleared, sir."]),
     ("finder_clear", "navigator",
      ["[clear|delete|wipe|reset] [the|my|our] [search|search results|results|station search]"],
      ["Search results cleared, sir.", "Cleared, sir."]),
@@ -338,7 +359,7 @@ def make_app_command(spec) -> dict:
     return {"id": new_id(), "phrases": list(phrases), "category": "VoxPilot", "enabled": True,
             "activation": [wake], "no_activation": False, "app_action": action,
             "actions": [{"type": "app", "action": action}],
-            "reply": {"mode": "custom", "lines": list(lines)}}
+            "reply": {"mode": "custom", "lines": list(lines)} if lines else {"mode": "none", "lines": []}}
 
 
 def default_roles(words) -> dict:
@@ -392,8 +413,8 @@ def upgrade_profile(p: dict) -> bool:
     if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
-    if is_elite and v < 6:
-        # 1.5.9: "Computer, open/close the crew board"; 1.5.11: "Navigator, show/clear the search results"
+    if is_elite and v < 7:
+        # 1.5.9: crew board; 1.5.11: search results; 1.6.0: road to riches
         have = {c.get("app_action") for c in p["commands"]}
         words = p.get("activation_words", [])
         p["commands"] += [make_app_command(a) for a in APP_COMMANDS if a[0] not in have and a[1] in words]

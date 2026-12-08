@@ -113,7 +113,7 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 
 Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
-- **Navigation bar:** **HOME · VOICE COMMANDS · CREW BOARD · STATION FINDER · HUD COLOUR**. Click a tab, or press **Ctrl+1** to **Ctrl+5**. VoxPilot reopens on the page you last used.
+- **Navigation bar:** **HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR**. Click a tab, or press **Ctrl+1** to **Ctrl+6**. VoxPilot reopens on the page you last used.
 - **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
 - **Home:** launch tiles.
   - VoxPilot's own pages, plus **Import Elite controls**.
@@ -145,6 +145,17 @@ It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", 
 - **Already in that system?** Then there's no route to plot. VoxPilot opens your navigation panel, where the station is listed, copies its name, and the navigator tells you how far it is from the star. Select it there and lock it as your destination. Elite has no keyboard search for stations inside a system, so VoxPilot can't make that last click for you.
 - **Last results:** the most recent search stays on the Station finder page, even after a restart. Say "Navigator, **show the search results**" to bring it up, or "Navigator, **clear the search results**" (or click **CLEAR RESULTS**) to wipe it. Only the search's meaning and the stations are saved (in `data\finder_last.json`), never your words.
 - **Data:** [Spansh](https://spansh.co.uk), which collects players' game data, so stock can be a few days old. Voice searches work with the Smart, Windows and Whisper engines. With Windows Speech, free dictation only listens after an opener like "find…", "where can I buy…" or "plot a course to…", so it never interferes with your commands. Plain Vosk only knows your fixed phrases, so use the finder window with that one.
+
+## Road to Riches
+
+The **ROAD TO RICHES** tab plans an exploration money route: a loop of nearby systems with valuable planets (Earth-likes, water worlds, terraformables) to scan with the FSS and map with the detailed surface scanner. Sell the data at Universal Cartographics afterwards.
+
+- **Planner:** starts from your current system and uses your ship's jump range, both read from Elite's journal. You can change the start, add a destination, and set the search radius, number of systems, minimum body value and maximum distance from the arrival star. Tick mapping value (much more money with the detailed surface scanner), loop back and avoid Thargoids. Click **PLOT ROUTE**: Spansh plans it, which takes up to a minute.
+- **The route** lists each stop with its bodies, their type, distance from the star, value and terraformable flag, plus the total value and jumps.
+- **Progress** comes from your journal. Stops you reach are ticked off, bodies are marked scanned or mapped, and the next stop is highlighted. When you arrive at a stop, the navigator tells you what's there and what it's worth.
+- **Plot course to next stop** (or double-click any stop) sets it in the galaxy map, using the same steps as the station finder.
+- **Voice:** "Navigator, **plot a road to riches**" · "Navigator, **next riches system**" (or "where to next") · "Navigator, **show the road to riches**" · "Navigator, **clear the road to riches**".
+- The route is kept between sessions. Spansh only receives your start (and optional destination) system, jump range and planner choices.
 
 ## Ship HUD colour
 
@@ -210,6 +221,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
   - the update check, which is a single request to GitHub
   - ElevenLabs, if you add a key
   - station searches: Spansh receives only what you asked for (e.g. "Multi-Cannon, size 4") and your current system
+  - Road to Riches: Spansh receives your start/destination system, jump range and planner choices
 - The free voices (Windows voices, eSpeak NG) run entirely on your PC. Station-finder lines only ever use these.
 - ElevenLabs only ever receives the *reply text* ("Deploying hardpoints, sir."), once per line, to make a clip. Your microphone audio is never sent. The code that talks to ElevenLabs can't access the microphone (a test enforces this).
 - Your ElevenLabs API key is stored encrypted with Windows DPAPI, so only your Windows account can read it.

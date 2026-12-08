@@ -2103,6 +2103,9 @@ class App:
         elif name == "finder_open":
             if self.shell is not None:
                 self.shell.show("finder", bring_up=True)
+        elif name == "riches_open":
+            if self.shell is not None:
+                self.shell.show("riches", bring_up=True)
 
     def _toplevel_master(self):
         return self.shell.root if self.shell is not None else self.root
@@ -2128,6 +2131,30 @@ class App:
         self._destroy_all()
 
 
+def set_app_identity():
+    """On Windows, show VoxPilot (not Python) on the taskbar, with VoxPilot's icon. Call before any window."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("VoxPilot.VoxPilot")
+        except Exception:
+            pass
+
+
+def set_icon(root):
+    """VoxPilot's icon on every window and the taskbar."""
+    from .profiles import APP_DIR
+    ico, png = APP_DIR / "assets" / "voxpilot.ico", APP_DIR / "assets" / "voxpilot.png"
+    try:
+        if sys.platform == "win32" and ico.exists():
+            root.iconbitmap(default=str(ico))           # default=: every window opened later gets it too
+        if png.exists():
+            root._vp_icon = tk.PhotoImage(file=str(png), master=root)
+            root.iconphoto(True, root._vp_icon)
+    except Exception:
+        pass
+
+
 def main():
     if sys.platform == "win32":
         try:
@@ -2135,7 +2162,9 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
+    set_app_identity()
     root = tk.Tk()
+    set_icon(root)
     try:
         ctl = Controller()
     except Exception as e:

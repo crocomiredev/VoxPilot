@@ -75,12 +75,15 @@ def finder_event(intent, text: str, enabled: bool = True, followup: bool = False
     if not rest:
         return None
     rest = elite_fix(rest)
-    if is_search(rest):
-        return ("query", word, rest)
-
     def clear_command():
         m = intent.match(text)
         return bool(m.phrase and m.score >= 0.8)
+
+    if is_search(rest):
+        from ..finder import incomplete
+        if incomplete(rest) and clear_command():   # "find me a road to riches" is a command, not a station
+            return None
+        return ("query", word, rest)
 
     r = plot_course_target(rest)
     if r is not None:

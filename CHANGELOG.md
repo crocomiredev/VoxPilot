@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0
+- **Road to Riches route planner** (new **ROAD TO RICHES** tab and home tile): plans an exploration money route of nearby systems with valuable planets (Earth-likes, water worlds, terraformables…), using Spansh's free planner.
+  - **Planner:** starts from where you are and uses your ship's jump range from the journal. You can set a destination, search radius, number of systems, minimum body value and maximum distance from the star, and choose mapping value (detailed surface scanner), looping back to the start and avoiding Thargoid space.
+  - **The route:** each stop with its bodies, type, distance, credit value and terraformable flag, plus the totals.
+  - **Progress from your journal:** systems you reach are ticked off, bodies show as scanned or mapped, and the next stop is highlighted. When you arrive at a stop, the navigator tells you what to scan and what it's worth.
+  - **Plot course to next stop** or to a selected stop uses the same galaxy-map steps as the station finder. **Copy system name** and **Clear route** are there too.
+  - **Voice:** "Navigator, plot a road to riches", "Navigator, next riches system" ("where to next"), "Navigator, show the road to riches" and "Navigator, clear the road to riches". These lines use the free voice.
+  - The route is kept between sessions (`data\riches_route.json`).
+- **Taskbar icon:** VoxPilot has its own icon (an Elite-orange "V" with sound waves) on every window and the taskbar. On Windows it also shows as VoxPilot rather than Python.
+- Navigation tabs: HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR (Ctrl+1 to Ctrl+6).
+- Fixed: a few long VoxPilot command phrasings (e.g. "show me my last search results") had more variants than the phrase limit and weren't all recognised. They're split up now, and a test checks every phrase fits.
+
 ## 1.5.11
 - **Elite vocabulary for better recognition:**
   - **All engines:** common mishearings of Elite words are fixed before matching, e.g. "material traitor" → material trader, "gimble" → gimballed, "multi canon" → multi-cannon, "heat sync" → heat sink, "shin rata dez ra" → Shinrarta Dezhra, "crate mark two" → Krait Mk II.

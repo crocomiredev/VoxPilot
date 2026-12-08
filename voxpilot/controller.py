@@ -55,8 +55,11 @@ class Controller:
         self.said_at = 0.0
         self.journal = None              # journal.JournalWatcher, made on first poll
         self._journal_next = 0.0
+        self.riches = None               # road to riches route (restored from data/riches_route.json)
+        self.riches_busy = False
         self._ensure_profile()
         self._load_last_search()
+        self._load_riches()
 
     # ---- logging (memory only) ------------------------------------------
     def log(self, msg: str, level: str = "info"):
@@ -169,6 +172,12 @@ class Controller:
         """A VoxPilot action from a command (runs on the executor thread; the GUI does the work)."""
         if name == "finder_clear":
             self.clear_search()
+        elif name == "riches_plot":
+            self.riches_plan(spoken=True)
+        elif name == "riches_next":
+            self.riches_next(spoken=True)
+        elif name == "riches_clear":
+            self.clear_riches()
         elif name == "test_mode_on":
             self.set_test_mode(True)
         elif name == "test_mode_off":
@@ -543,6 +552,11 @@ class Controller:
                     self.apply_ship_hud(data)
                 elif kind == "location":
                     self.ui_events.append(("location", data))
+                    self._riches_arrived(data)
+                elif kind in ("body_scanned", "body_mapped"):
+                    if self.riches is not None and self.riches.mark_body(data, kind == "body_mapped"):
+                        self._save_riches()
+                        self.ui_events.append(("riches_progress", None))
         except Exception as e:     # the journal is a nice-to-have; never break listening
             self.log(f"Couldn't read Elite's journal: {e}", "dim")
 
@@ -773,6 +787,122 @@ class Controller:
         self.store.clear_finder_last()
         self.ui_events.append(("finder_cleared", None))
         self.log("Station search results cleared.", "info")
+
+    # ---- road to riches ------------------------------------------------------------------
+    def _load_riches(self):
+        from . import riches
+        d = self.store.load_data("riches_route")
+        self.riches = riches.from_dict(d) if d else None
+
+    def _save_riches(self):
+        from . import riches
+        if self.riches is not None:
+            try:
+                self.store.save_data("riches_route", riches.to_dict(self.riches))
+            except OSError:
+                pass
+
+    def riches_settings(self):
+        """Your planner choices, with the start and jump range filled in from the journal."""
+        from . import riches
+        st = riches.Settings(**{k: v for k, v in (self.settings.get("riches") or {}).items()
+                                if k in riches.Settings.__dataclass_fields__})
+        w = self.whereabouts()
+        if not st.start and w.system:
+            st.start = w.system
+        if w.jump_range and not (self.settings.get("riches") or {}).get("jump_range_set"):
+            st.jump_range = w.jump_range
+        return st
+
+    def riches_plan(self, st=None, spoken=False, word=None):
+        """Plan a route in the background. Arrives as a ("riches", Route) UI event."""
+        from . import riches
+        if self.riches_busy:
+            return
+        st = st or self.riches_settings()
+        word = word or ("navigator" if self.role("navigator") else self._finder_word(None))
+        if not st.start:
+            msg = "I don't know where we are, sir. Start Elite, or type a start system."
+            self.log("Road to Riches: " + msg.replace(", sir", ""), "warn")
+            if spoken:
+                self.say_as(word, msg, live=True)
+            return
+        self.riches_busy = True
+        self.ui_events.append(("riches_busy", st))
+        self.log(f"💰 Planning a Road to Riches route from {st.start} ({st.jump_range:g} ly jumps, "
+                 f"{st.radius:g} ly radius, {st.max_systems} systems)…", "info")
+        if spoken:
+            self.say_as(word, "Plotting a road to riches, sir. This can take a minute.", live=True)
+
+        def work():
+            try:
+                route = riches.plan(st)
+            except Exception as e:
+                route = riches.Route(st, [], f"Planning failed: {e}")
+            self.riches_busy = False
+            if not route.error:
+                self.riches = route
+                self._save_riches()
+                n = len([s for s in route.systems if s.bodies])
+                self.log(f"💰 Road to Riches: {n} systems, {route.total_jumps} jumps, about "
+                         f"{riches.credits(route.total_value)} credits.", "good")
+                nxt = route.next_system()
+                if spoken and nxt:
+                    self.say_as(word, f"Route ready, sir. {n} systems worth about "
+                                      f"{riches.spoken_credits(route.total_value)}. First stop is {nxt.name}. "
+                                      "Say next riches system when you're ready.", live=True)
+            else:
+                self.log("Road to Riches: " + route.error, "warn")
+                if spoken:
+                    self.say_as(word, "I couldn't plot that route, sir. " + route.error, live=True)
+            self.ui_events.append(("riches", route))
+        threading.Thread(target=work, daemon=True, name="riches").start()
+
+    def riches_next(self, spoken=False, word=None, system=None):
+        """Plot a course to the next stop (or a chosen one)."""
+        from . import riches
+        word = word or ("navigator" if self.role("navigator") else self._finder_word(None))
+        r = self.riches
+        if r is None or not r.systems:
+            if spoken:
+                self.say_as(word, "There's no road to riches route yet, sir. Say plot a road to riches.", live=True)
+            self.log("Road to Riches: plan a route first.", "warn")
+            return False
+        nxt = next((s for s in r.systems if s.name == system), None) if system else r.next_system()
+        if nxt is None:
+            if spoken:
+                self.say_as(word, "That's the whole route done, sir. Time to cash in.", live=True)
+            self.log("Road to Riches: every stop reached.", "good")
+            return False
+        idx = r.systems.index(nxt) + 1
+        worth = riches.spoken_credits(nxt.value(r.settings.use_mapping))
+        line = (f"Plotting a course to {nxt.name}, sir. Stop {idx} of {len(r.systems)}, "
+                f"{len(nxt.bodies)} bodies worth about {worth}.")
+        self.last_command = f"road to riches: {nxt.name}"
+        self.ui_events.append(("riches_pick", nxt.name))
+        return self.plot_course(nxt.name, word=word, from_click=not spoken, line=line if spoken else None)
+
+    def _riches_arrived(self, system):
+        from . import riches
+        r = self.riches
+        if r is None or not r.mark_arrived(system):
+            return
+        self._save_riches()
+        self.ui_events.append(("riches_progress", None))
+        here = next((s for s in r.systems if s.name.lower() == (system or "").lower()), None)
+        if here and here.bodies and self.settings.get("riches_announce", True):
+            kinds = ", ".join(sorted({b.kind.lower() for b in here.bodies}))
+            word = "navigator" if self.role("navigator") else None
+            self.say_as(word, f"Road to riches stop {r.systems.index(here) + 1}, sir. {len(here.bodies)} "
+                              f"{'body' if len(here.bodies) == 1 else 'bodies'} to "
+                              f"{'map' if r.settings.use_mapping else 'scan'}: {kinds}. Worth about "
+                              f"{riches.spoken_credits(here.value(r.settings.use_mapping))}.", live=True)
+
+    def clear_riches(self):
+        self.riches = None
+        self.store.clear_data("riches_route")
+        self.ui_events.append(("riches_cleared", None))
+        self.log("Road to Riches route cleared.", "info")
 
     def voice_plot(self, word, target, need_word=True):
         """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial"."""

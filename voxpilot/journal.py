@@ -191,6 +191,10 @@ class JournalWatcher:
                 events.append(("location", self.where.system))
             if ev.get("event") == "Shutdown":
                 events.append(("shutdown", None))
+            elif ev.get("event") == "Scan" and ev.get("BodyName"):
+                events.append(("body_scanned", ev["BodyName"]))     # road to riches progress
+            elif ev.get("event") == "SAAScanComplete" and ev.get("BodyName"):
+                events.append(("body_mapped", ev["BodyName"]))
                 continue
             s = ship_from_event(ev)
             if not s:
