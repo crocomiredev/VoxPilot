@@ -13,8 +13,122 @@ from .crewboard import ED, mix
 from .theme import UF
 
 EXAMPLES = ["4A gimballed multi-cannon", "5A frame shift drive", "raw material trader", "interstellar factors",
-            "where can I buy a Python", "where can I sell tritium", "guardian tech broker",
+            "where can I buy a Python", "where can I sell tritium", "guardian tech broker", "where can I buy a Taipan",
             "large pad selling low temperature diamonds within 50 ly"]
+
+
+class Autofill:
+    """Suggestions under the search box while you type. Up/Down to pick, Enter or Tab or a click to take one,
+    Escape to close. Enter with nothing picked searches as normal."""
+
+    def __init__(self, panel, entry, var, on_enter, font):
+        self.panel, self.entry, self.var, self.on_enter = panel, entry, var, on_enter
+        self.items: list = []
+        self.index = -1
+        self._last = None
+        self._muted = False
+        self.box = tk.Listbox(panel, bg=ED["panel"], fg=ED["bright"], font=font(12), relief="flat", bd=0,
+                              highlightthickness=1, highlightbackground=ED["orange"], highlightcolor=ED["orange"],
+                              selectbackground=ED["orange"], selectforeground=ED["bg"], activestyle="none",
+                              exportselection=False, takefocus=0)
+        self.box.bind("<ButtonRelease-1>", self._click)
+        self.box.bind("<Motion>", self._hover)
+        entry.bind("<KeyRelease>", self._typed, add="+")
+        entry.bind("<Down>", lambda e: self._move(1))
+        entry.bind("<Up>", lambda e: self._move(-1))
+        entry.bind("<Return>", self._enter)
+        entry.bind("<Tab>", self._tab)
+        entry.bind("<Escape>", lambda e: self.hide())
+        entry.bind("<FocusOut>", lambda e: entry.after(180, self._focus_gone), add="+")
+        self.visible = False
+
+    def _typed(self, e):
+        if e.keysym in ("Up", "Down", "Return", "KP_Enter", "Tab", "Escape", "Shift_L", "Shift_R",
+                        "Control_L", "Control_R", "Alt_L", "Alt_R"):
+            return
+        self.refresh()
+
+    def refresh(self):
+        text = self.var.get()
+        if text == self._last and self.visible:
+            return
+        self._last = text
+        self.items = finder.suggestions(text) if text.strip() else []
+        # don't offer exactly what's already typed
+        if len(self.items) == 1 and self.items[0].text.lower() == text.strip().lower():
+            self.items = []
+        if not self.items:
+            self.hide()
+            return
+        self.box.delete(0, "end")
+        width = max(len(s.label) for s in self.items)
+        for s in self.items:
+            self.box.insert("end", f"  {s.label.ljust(width)}    {s.hint}")
+        self.index = -1
+        self.box.configure(height=len(self.items))
+        self.box.place(in_=self.entry, x=0, rely=1.0, y=2, relwidth=1.0)
+        self.box.lift()
+        self.visible = True
+
+    def hide(self):
+        if self.visible:
+            self.box.place_forget()
+        self.visible = False
+        self.index = -1
+
+    def _select(self, i):
+        self.box.selection_clear(0, "end")
+        self.index = i
+        if 0 <= i < len(self.items):
+            self.box.selection_set(i)
+            self.box.see(i)
+
+    def _move(self, step):
+        if not self.visible:
+            self.refresh()
+            return "break"
+        n = len(self.items)
+        i = self.index + step
+        self._select(-1 if i < 0 else min(i, n - 1))
+        return "break"
+
+    def take(self, i):
+        if not (0 <= i < len(self.items)):
+            return
+        text = self.items[i].text + " "
+        self.var.set(text)
+        self._last = text
+        self.entry.icursor("end")
+        self.entry.xview_moveto(1.0)
+        self.hide()
+        self.entry.focus_set()
+
+    def _enter(self, e=None):
+        if self.visible and self.index >= 0:
+            self.take(self.index)
+        else:
+            self.hide()
+            self.on_enter()
+        return "break"
+
+    def _tab(self, e=None):
+        if self.visible and self.items:
+            self.take(self.index if self.index >= 0 else 0)
+            return "break"
+        return None
+
+    def _click(self, e):
+        self.take(self.box.nearest(e.y))
+
+    def _hover(self, e):
+        self._select(self.box.nearest(e.y))
+
+    def _focus_gone(self):
+        try:
+            if self.panel.focus_get() is not self.entry:
+                self.hide()
+        except (KeyError, tk.TclError):
+            self.hide()
 
 
 class FinderPanel(tk.Frame):
@@ -44,9 +158,9 @@ class FinderPanel(tk.Frame):
                               relief="flat", font=self.f(14), highlightthickness=1,
                               highlightbackground=ED["dim"], highlightcolor=ED["orange"])
         self.entry.pack(side="left", fill="x", expand=True, ipady=6)
-        self.entry.bind("<Return>", lambda e: self.search())
         self.btn = self._button(row, "SEARCH", self.search, primary=True)
         self.btn.pack(side="left", padx=(8, 0))
+        self.auto = Autofill(self, self.entry, self.q, self.search, self.f)
         self.hint = tk.Label(self, text="Try: " + "  ·  ".join(EXAMPLES[:4]), bg=ED["bg"], fg=ED["dim"],
                              font=self.f(10), anchor="w", justify="left")
         self.hint.pack(fill="x", padx=16)
@@ -126,6 +240,7 @@ class FinderPanel(tk.Frame):
         self.where_lbl.configure(text="   ·   ".join(bits))
 
     def search(self):
+        self.auto.hide()
         text = self.q.get().strip()
         if not text:
             return
@@ -137,6 +252,7 @@ class FinderPanel(tk.Frame):
         self.busy(q)
 
     def busy(self, q, text=None):
+        self.auto.hide()
         if text:                                   # what you said, in the search box
             self.q.set(text)
         self.understood.configure(text=f"SEARCHING FOR  {q.describe().upper()}…")
@@ -144,6 +260,7 @@ class FinderPanel(tk.Frame):
         self.status.configure(text="")
 
     def show(self, res):
+        self.auto.hide()
         self.result = res
         self.refresh_where()
         # the search box shows what you asked for (or, after a restart, VoxPilot's reading of it)
@@ -179,6 +296,7 @@ class FinderPanel(tk.Frame):
             self._sel_changed()
 
     def clear(self):
+        self.auto.hide()
         self.ctl.clear_search()
 
     def clear_view(self):

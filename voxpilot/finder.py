@@ -119,6 +119,47 @@ SHIPS = {
     "Panther Clipper Mk II": ["panther clipper", "panther"], "Caspian Explorer": ["caspian"],
 }
 
+# Fighters and SRVs aren't listed in station data: Elite sells them by rule, so VoxPilot searches for stations
+# that match the rule (with outfitting). name -> (spoken synonyms, kind, rule)
+VEHICLES = {
+    "GU-97 Imperial Fighter": (["gu 97", "gu97", "imperial fighter", "imperial fighters", "gu ninety seven"],
+                               "fighter", {"allegiance": ["Empire"]}),
+    "F63 Condor": (["f63 condor", "f 63 condor", "condor", "condors", "federal fighter", "federal fighters"],
+                   "fighter", {"allegiance": ["Federation"]}),
+    "Taipan": (["taipan", "taipans", "type pan", "independent fighter"], "fighter",
+               {"allegiance": ["Independent", "Alliance"]}),
+    "XG7 Trident": (["xg7 trident", "xg 7 trident", "trident"], "fighter", {"broker": "Guardian"}),
+    "XG8 Javelin": (["xg8 javelin", "xg 8 javelin", "javelin"], "fighter", {"broker": "Guardian"}),
+    "XG9 Lance": (["xg9 lance", "xg 9 lance", "lance fighter", "guardian lance"], "fighter", {"broker": "Guardian"}),
+    "Guardian fighter": (["guardian fighter", "guardian fighters"], "fighter", {"broker": "Guardian"}),
+    "Scorpion SRV": (["scorpion srv", "scorpion s r v", "scorpion", "scorpions", "combat srv"], "srv",
+                     {"economy": "Military"}),
+    "Scarab SRV": (["scarab srv", "scarab s r v", "scarab", "scarabs"], "srv", {}),
+}
+VEHICLE_NOTES = {
+    "fighter": "Fighters are bought for your fighter hangar at stations with outfitting: GU-97 at Empire stations, "
+               "the Condor at Federation stations, the Taipan at Independent and Alliance stations, and Guardian "
+               "fighters (once unlocked) wherever there's a Guardian tech broker.",
+    "srv": "SRVs come with a planetary vehicle hangar: the Scarab anywhere with outfitting, the Scorpion (Odyssey) "
+           "at stations in military economies (and Jameson Memorial).",
+}
+
+
+
+def vehicle_note(name: str) -> str:
+    """One short spoken line explaining which stations sell this fighter or SRV."""
+    _syn, kind, rule = VEHICLES[name]
+    plural = {"GU-97 Imperial Fighter": "GU-97s", "Scorpion SRV": "Scorpions", "Scarab SRV": "Scarabs",
+              "Guardian fighter": "Guardian fighters"}.get(name, name + "s")
+    if rule.get("allegiance"):
+        return f"{plural} are sold at {' and '.join(rule['allegiance'])} stations with a fighter hangar in outfitting."
+    if rule.get("broker"):
+        return f"{plural} are fitted where there's a Guardian tech broker, once you've unlocked them."
+    if rule.get("economy"):
+        return f"{plural} need Odyssey and are sold at military economy stations with outfitting."
+    return f"{plural} come with a planetary vehicle hangar, sold at stations with outfitting."
+
+
 SERVICES = {
     "Material Trader": ["material trader", "mat trader", "materials trader"],
     "Technology Broker": ["technology broker", "tech broker"],
@@ -261,6 +302,7 @@ class Query:
     rating: str | None = None
     mount: str | None = None
     ship: str | None = None            # SHIPS key (for sale)
+    vehicle: str | None = None         # VEHICLES key (fighter or SRV for your vehicle bay)
     services: list = field(default_factory=list)
     trader: str | None = None          # Raw / Encoded / Manufactured
     broker: str | None = None          # Guardian / Human
@@ -272,7 +314,8 @@ class Query:
     notes: list = field(default_factory=list)
 
     def empty(self) -> bool:
-        return not (self.module or self.ship or self.services or self.trader or self.broker or self.commodity)
+        return not (self.module or self.ship or self.vehicle or self.services or self.trader or self.broker
+                    or self.commodity)
 
     def describe(self) -> str:
         bits = []
@@ -284,6 +327,8 @@ class Query:
             bits.append(" ".join(x for x in (cls, (self.mount or "").lower(), self.module) if x))
         if self.ship:
             bits.append(("an " if self.ship[0] in "AEIOU" else "a ") + f"{self.ship} for sale")
+        if self.vehicle:
+            bits.append(f"the {self.vehicle} for your vehicle bay")
         if self.trader:
             bits.append(("an " if self.trader[0] in "AEIOU" else "a ") + f"{self.trader.lower()} material trader")
         if self.broker:
@@ -332,6 +377,10 @@ def sapi_item_phrases() -> list[str]:
         out.update(syns)
         out.update("a " + s for s in syns)
         out.update("an " + s for s in syns if s[0] in "aeiou")
+    for syns, _kind, _rule in VEHICLES.values():
+        out.update(syns)
+        out.update("a " + v for v in syns)
+        out.update("an " + v for v in syns if v[0] in "aeiou")
     for syns in SERVICES.values():
         out.update(syns)
     for k in TRADER_KINDS:
@@ -342,6 +391,117 @@ def sapi_item_phrases() -> list[str]:
     out.update(c.lower() for c in COMMODITIES)
     out.update(COMMODITY_SYN)
     return sorted(p for p in out if "|" not in p and p.strip())
+
+
+# ---- autofill for the search box ----------------------------------------------------
+@dataclass
+class Suggestion:
+    label: str      # shown in the list
+    text: str       # what goes in the search box
+    hint: str       # module, ship for sale, fighter, ...
+
+
+_CATALOGUE: list | None = None
+
+
+def _catalogue() -> list:
+    """(label, hint, keys) for everything the finder understands."""
+    global _CATALOGUE
+    if _CATALOGUE is None:
+        cat = []
+        for key, (_n, syns, _kind, _sizes) in MODULES.items():
+            cat.append((key, "module", [key.lower()] + [x for x in syns if "|" not in x]))
+        for key, syns in SHIPS.items():
+            cat.append((key, "ship for sale", [key.lower()] + list(syns)))
+        for key, (syns, kind, _rule) in VEHICLES.items():
+            cat.append((key, "fighter for your hangar" if kind == "fighter" else "SRV for your vehicle bay",
+                        [key.lower()] + list(syns)))
+        for key, syns in SERVICES.items():
+            cat.append((key, "service", [key.lower()] + list(syns)))
+        for k in TRADER_KINDS:
+            cat.append((f"{k.title()} Material Trader", "service", [f"{k} material trader", f"{k} trader"]))
+        for k in BROKER_KINDS:
+            cat.append((f"{k.title()} Tech Broker", "service", [f"{k} tech broker", f"{k} technology broker"]))
+        syn_by = {}
+        for syn, name in COMMODITY_SYN.items():
+            syn_by.setdefault(name, []).append(syn)
+        for c in COMMODITIES:
+            keys = [c.lower()] + syn_by.get(c, [])
+            cat.append((c, "commodity to buy", keys))
+            cat.append((f"sell {c}", "commodity to sell", ["sell " + k for k in keys]))
+        cat += [("with a large pad", "filter", ["with a large pad", "large pad"]),
+                ("with a medium pad", "filter", ["with a medium pad", "medium pad"]),
+                ("within 50 ly", "filter", ["within 50 ly", "within 50 light years"]),
+                ("including fleet carriers", "filter", ["including fleet carriers", "fleet carriers"])]
+        _CATALOGUE = cat
+    return _CATALOGUE
+
+
+def _score(frag: str, keys: list) -> tuple[int, str]:
+    """(how well, which name matched)."""
+    best, via = 0, ""
+    fw = frag.split()
+    for k in keys:
+        sc = 0
+        if k.startswith(frag):
+            sc = 4 if len(k) - len(frag) < 3 and len(frag) >= 3 else 3
+        else:
+            kw = k.split()
+            if fw and len(fw) <= len(kw) and any(all(a.startswith(b) for a, b in zip(kw[i:], fw))
+                                                 for i in range(len(kw) - len(fw) + 1)):
+                sc = 2
+            elif len(frag) >= 4 and frag in k:
+                sc = 1
+        if sc > best:
+            best, via = sc, k
+    return best, via
+
+
+_POPULAR = {"Frame Shift Drive", "Multi-Cannon", "Shield Generator", "Power Plant", "Thrusters", "Fuel Scoop",
+            "Power Distributor", "Material Trader", "Interstellar Factors Contact", "Shipyard", "Painite",
+            "Low Temperature Diamonds", "Tritium", "Anaconda", "Python", "Krait MkII", "Taipan", "Scarab SRV"}
+_SIZE_LEAD = re.compile(r"\b(size|class) ?\d|\b\d ?slot\b|\b\d[a-e]\b|\b[a-e] ?rated\b|\bgrade\b")
+
+
+def suggestions(text: str, limit: int = 8) -> list[Suggestion]:
+    """What to offer while someone types in the search box: the end of what they typed is completed to a
+    module, ship, fighter or SRV, service, commodity or filter; the start ("5A ", "where can I sell ") is kept."""
+    raw = text.rstrip()
+    if not raw or text.endswith("  "):
+        return []
+    words = raw.split(" ")
+    low = [w.lower() for w in words]
+    for i in range(len(words)):                  # longest typed tail that matches something
+        frag = " ".join(low[i:]).strip()
+        if len(frag) < 2:
+            continue
+        lead = " ".join(words[:i]).strip()
+        lead_low = lead.lower()
+        sized = bool(_SIZE_LEAD.search(lead_low))
+        selling = bool(re.search(r"\bsell\b", lead_low))
+        found = []
+        for label, hint, keys in _catalogue():
+            if hint == "commodity to sell" and (selling or lead):
+                continue                         # "sell" already typed, or mid-sentence: plain names
+            if sized and hint != "module":
+                continue
+            sc, via = _score(frag, keys)
+            if sc:
+                if via and via != label.lower() and not via.startswith("sell ") and via not in label.lower():
+                    hint = f"{hint} · {via}"     # say why "gat" offered Multi-Cannon
+                found.append((-sc, label not in _POPULAR, len(label), label, hint))
+        if found:
+            found.sort()
+            out, seen = [], set()
+            for _sc, _pop, _ln, label, hint in found:
+                if label.lower() in seen:
+                    continue
+                seen.add(label.lower())
+                out.append(Suggestion(label, (lead + " " + label).strip(), hint))
+                if len(out) >= limit:
+                    break
+            return out
+    return []
 
 
 SAPI_SIZES = ([f"size {w}" for w in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
@@ -471,7 +631,7 @@ def parse(text: str) -> Query:
     t = _words_to_numbers(text)
     t = TRIGGER.sub("", t).strip()
     t = WEAK_TRIGGER.sub("", t).strip()
-    selling = bool(re.search(r"\b(where can (i|we) (sell|offload|unload|dump|cash in)|i want to sell|i need to sell|"
+    selling = bool(re.search(r"^sell\b|\b(where can (i|we) (sell|offload|unload|dump|cash in)|i want to sell|i need to sell|"
                              r"we need to sell|to sell|sell my|sell our|offload|unload|buys|buying|who buys|"
                              r"demand for|high demand|best price for)\b", _norm(text)))
     # distance limit
@@ -506,6 +666,14 @@ def parse(text: str) -> Query:
         if svc not in q.services:
             q.services.append(svc)
         t = t2
+    # fighter or SRV for your vehicle bay
+    veh, t2 = _find_phrase(t, {k: v[0] for k, v in VEHICLES.items()})
+    # "guardian fighter hangar" is the module, "a taipan for my fighter bay" is the fighter
+    if veh and not (veh == "Guardian fighter" and re.search(r"\bhangars?\b", t2)):
+        q.vehicle, t = veh, t2
+        q.notes.append(vehicle_note(veh))
+        _check_sizes(q)
+        return q
     # module
     mod, t = _find_phrase(t, {k: v[1] for k, v in MODULES.items()})
     if mod:
@@ -638,6 +806,16 @@ def build_request(q: Query, ref_system: str | None = None, ref_coords=None, size
         f["modules"] = [g] if shape == 0 else [{k: {"value": v} for k, v in g.items()}]
     if q.ship:
         f["ships"] = {"value": [q.ship]} if shape == 0 else [{"name": [q.ship]}]
+    if q.vehicle:
+        _syn, kind, rule = VEHICLES[q.vehicle]
+        hangar = "Fighter Hangar" if kind == "fighter" else "Planetary Vehicle Hangar"
+        f["modules"] = [{"name": [hangar]}] if shape == 0 else [{"name": {"value": [hangar]}}]
+        if rule.get("allegiance"):
+            f["allegiance"] = {"value": list(rule["allegiance"])}
+        if rule.get("economy"):
+            f["primary_economy"] = {"value": [rule["economy"]]}
+        if rule.get("broker"):
+            f["technology_broker"] = {"value": [rule["broker"]]}
     svcs = [s for s in q.services]
     if svcs:
         groups = [{"name": {"value": [s]}} for s in svcs]
@@ -723,6 +901,24 @@ def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | Non
                 return None
             st.matched = sorted(set(hits))
         st.updated = str(row.get("outfitting_updated_at") or st.updated)
+    if q.vehicle:
+        _syn, kind, rule = VEHICLES[q.vehicle]
+        hangar = "fighter hangar" if kind == "fighter" else "planetary vehicle hangar"
+        mods = row.get("modules")
+        if mods is not None and not any(str(m.get("name", "")).lower() == hangar for m in mods):
+            return None
+        alleg = str(row.get("allegiance") or "")
+        if rule.get("allegiance") and alleg and alleg not in rule["allegiance"]:
+            return None
+        econ = str(row.get("primary_economy") or row.get("economy") or "")
+        if rule.get("economy") and econ and rule["economy"].lower() not in econ.lower():
+            if not (q.vehicle == "Scorpion SRV" and st.name == "Jameson Memorial"):
+                return None
+        if rule.get("broker") and row.get("technology_broker") and \
+                str(row["technology_broker"]).lower() != rule["broker"].lower():
+            return None
+        st.matched = [q.vehicle]
+        st.updated = str(row.get("outfitting_updated_at") or st.updated)
     if q.ship:
         ships = row.get("ships")
         if ships is not None:
@@ -787,7 +983,7 @@ def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: s
             data = post(body)
         except urllib.error.HTTPError as e:
             last_err = f"Spansh said: HTTP {e.code}"
-            if e.code in (400, 422) and (q.module or q.ship):
+            if e.code in (400, 422) and (q.module or q.ship or q.vehicle):
                 continue         # try the other filter layout
             break
         except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -803,7 +999,7 @@ def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: s
                 continue
             break
         stations = [s for s in (match_row(q, r, need_pad) for r in rows) if s]
-        if not stations and rows and shape == 0 and (q.module or q.ship):
+        if not stations and rows and shape == 0 and (q.module or q.ship or q.vehicle):
             continue   # filter layout probably ignored: results didn't contain the item. Try the other layout.
         return SearchResult(q, stations[:limit], ref, "", int(data.get("count") or len(rows)))
     return SearchResult(q, [], ref, last_err or "No stations found.")

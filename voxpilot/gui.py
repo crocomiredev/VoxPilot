@@ -2131,26 +2131,73 @@ class App:
         self._destroy_all()
 
 
-def set_app_identity():
+def set_app_identity() -> str:
     """On Windows, show VoxPilot (not Python) on the taskbar, with VoxPilot's icon. Call before any window."""
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("VoxPilot.VoxPilot")
-        except Exception:
-            pass
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        hr = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("VoxPilot.VoxPilot")
+        return "" if hr == 0 else f"taskbar identity not set (code {hr})"
+    except Exception as e:
+        return f"taskbar identity not set ({e})"
 
 
-def set_icon(root):
-    """VoxPilot's icon on every window and the taskbar."""
+def _win_window_icon(root, ico) -> None:
+    """Give the real Windows window VoxPilot's icon in both sizes (the taskbar uses the big one, which Tk
+    doesn't always set)."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+                                  wintypes.UINT]
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.GetParent.restype = wintypes.HWND
+    root.update_idletasks()
+    hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+    IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON = 1, 0x10, 0x80
+    big_px = max(48, user32.GetSystemMetrics(11) * 2)        # SM_CXICON, doubled so it stays sharp when scaled
+    small_px = user32.GetSystemMetrics(49) or 16              # SM_CXSMICON
+    big = user32.LoadImageW(None, str(ico), IMAGE_ICON, big_px, big_px, LR_LOADFROMFILE)
+    small = user32.LoadImageW(None, str(ico), IMAGE_ICON, small_px, small_px, LR_LOADFROMFILE)
+    if not big:
+        raise OSError(f"Windows couldn't load {ico.name}")
+    user32.SendMessageW(hwnd, WM_SETICON, 1, big)            # ICON_BIG: taskbar, Alt+Tab
+    user32.SendMessageW(hwnd, WM_SETICON, 0, small or big)   # ICON_SMALL: title bar
+    root._vp_hicons = (big, small)                           # keep the handles alive
+
+
+def set_icon(root) -> list[str]:
+    """VoxPilot's icon on every window and the taskbar. Returns problems (empty when all went well)."""
     from .profiles import APP_DIR
     ico, png = APP_DIR / "assets" / "voxpilot.ico", APP_DIR / "assets" / "voxpilot.png"
-    try:
-        if sys.platform == "win32" and ico.exists():
-            root.iconbitmap(default=str(ico))           # default=: every window opened later gets it too
-        if png.exists():
+    problems = []
+    if not ico.exists() and not png.exists():
+        return [f"icon files missing from {ico.parent}"]
+    if sys.platform == "win32" and ico.exists():
+        try:
+            root.iconbitmap(str(ico))                       # this window
+            root.iconbitmap(default=str(ico))               # and every window opened later
+        except Exception as e:
+            problems.append(f"Tk couldn't use voxpilot.ico ({e})")
+        try:
+            _win_window_icon(root, ico)
+            root.after(400, lambda: _quiet(_win_window_icon, root, ico))   # again once the window is mapped
+        except Exception as e:
+            problems.append(f"Windows taskbar icon not set ({e})")
+    if png.exists():
+        try:
             root._vp_icon = tk.PhotoImage(file=str(png), master=root)
             root.iconphoto(True, root._vp_icon)
+        except Exception as e:
+            problems.append(f"voxpilot.png not usable ({e})")
+    return problems
+
+
+def _quiet(fn, *a):
+    try:
+        fn(*a)
     except Exception:
         pass
 
@@ -2162,14 +2209,16 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
-    set_app_identity()
+    ident = set_app_identity()
     root = tk.Tk()
-    set_icon(root)
+    problems = set_icon(root)
     try:
         ctl = Controller()
     except Exception as e:
         messagebox.showerror("VoxPilot", f"Couldn't start:\n{e}")
         raise
+    for p in ([ident] if ident else []) + problems:
+        ctl.log(f"Icon: {p}", "warn")
     if "--classic" in sys.argv:       # the old single window, without the navigation bar
         App(root, ctl)
     else:

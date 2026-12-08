@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1
+- **Station finder: fighters and SRVs for your vehicle bay.** "Navigator, where can I buy a Taipan", "…find a Condor", "…a GU-97", "…guardian fighters", "…a Scorpion SRV", "…a Scarab". Elite sells these by rule rather than by stock, so the finder searches for stations with the right hangar in outfitting plus the matching allegiance (fighters), Guardian tech broker (Guardian fighters) or military economy (Scorpion), and says which rule it used. Windows Speech and Whisper know the names.
+- **Search autofill:** suggestions drop down under the search box as you type: modules, ships, fighters and SRVs, services, commodities and filters, including everyday names ("gat" → Multi-Cannon). What you typed first ("5A ", "where can I sell ") is kept. Up/Down, Enter, Tab, click or Escape.
+- "sell painite" on its own now searches for buyers.
+- **Taskbar icon:** VoxPilot now also sets the icon directly on the Windows window in both sizes (the taskbar uses the large one, which Tk doesn't always set), and the activity log says why if the icon can't be applied.
+
 ## 1.6.0
 - **Road to Riches route planner** (new **ROAD TO RICHES** tab and home tile): plans an exploration money route of nearby systems with valuable planets (Earth-likes, water worlds, terraformables…), using Spansh's free planner.
   - **Planner:** starts from where you are and uses your ship's jump range from the journal. You can set a destination, search radius, number of systems, minimum body value and maximum distance from the star, and choose mapping value (detailed surface scanner), looping back to the start and avoiding Thargoid space.

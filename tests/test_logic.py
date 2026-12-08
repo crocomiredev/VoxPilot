@@ -1539,3 +1539,58 @@ def test_spansh_client_against_a_local_stand_in(monkeypatch):
     assert seen["posts"] == ["application/json", "application/x-www-form-urlencoded"]
     assert seen["gets"] == 3 and seen["cookie_ok"]
     assert [s.name for s in route.systems] == ["Sol", "Wolf 359"]
+
+
+def test_vehicle_bay_searches():
+    from voxpilot import finder as f
+    q = f.parse("where can I buy a taipan")
+    assert q.vehicle == "Taipan" and f.is_search("where can I buy a taipan")
+    body = f.build_request(q)["filters"]
+    assert body["modules"] == [{"name": ["Fighter Hangar"]}]
+    assert body["allegiance"] == {"value": ["Independent", "Alliance"]}
+    assert "Independent" in q.notes[0]
+    assert f.parse("find condor fighters").vehicle == "F63 Condor"
+    assert f.parse("find a gu 97").vehicle == "GU-97 Imperial Fighter"
+    assert f.build_request(f.parse("find an xg8 javelin"))["filters"]["technology_broker"] == {"value": ["Guardian"]}
+    scorp = f.parse("find a scorpion srv with a large pad")
+    assert scorp.vehicle == "Scorpion SRV" and scorp.pad == "L"
+    assert f.build_request(scorp)["filters"]["primary_economy"] == {"value": ["Military"]}
+    assert f.build_request(f.parse("where can i get a scarab"))["filters"]["modules"] == \
+        [{"name": ["Planetary Vehicle Hangar"]}]
+    # the hangar modules themselves still mean the module
+    assert f.parse("find a size 5 fighter hangar").module == "Fighter Hangar"
+    assert f.parse("find a guardian fighter hangar").module == "Fighter Hangar"
+    assert f.parse("find a taipan for my fighter bay").vehicle == "Taipan"
+    # results are double-checked against the rule
+    row = {"name": "A", "system_name": "S", "distance": 3, "type": "Coriolis Starport", "has_large_pad": True,
+           "allegiance": "Federation", "modules": [{"name": "Fighter Hangar"}]}
+    cq = f.parse("find a condor")
+    assert f.match_row(cq, row).matched == ["F63 Condor"]
+    assert f.match_row(cq, dict(row, allegiance="Empire")) is None
+    assert f.match_row(cq, dict(row, modules=[{"name": "Cargo Rack"}])) is None
+    # Windows Speech hears them
+    phrases = f.sapi_item_phrases()
+    assert "taipan" in phrases and "scorpion srv" in phrases and "a condor" in phrases
+
+
+def test_search_autofill():
+    from voxpilot import finder as f
+    def texts(t):
+        return [s.text for s in f.suggestions(t)]
+    assert texts("gat")[0] == "Multi-Cannon"
+    assert f.suggestions("gat")[0].hint.endswith("gatling")
+    assert texts("5a fr")[0] == "5a Frame Shift Drive"            # size kept, modules only
+    assert all(s.hint.startswith("module") for s in f.suggestions("5a fr"))
+    assert texts("where can I sell pai") == ["where can I sell Painite"]
+    assert texts("sell trit") == ["sell Tritium"]
+    assert texts("tai")[0] == "Taipan"
+    assert "Scorpion SRV" in texts("scor")
+    assert "Raw Material Trader" in texts("raw")
+    assert texts("") == [] and texts("zzzz") == []
+    assert len(f.suggestions("a")) == 0 and len(f.suggestions("s")) == 0   # one letter: too early
+    # every suggestion is something the finder actually understands
+    for t in ("gat", "fsd", "ana", "tai", "condor", "xg", "scar", "int", "guar", "pain", "sell lt", "large", "5 slot gat"):
+        for s in f.suggestions(t):
+            if s.hint != "filter":
+                assert not f.parse(s.text).empty(), s.text
+    assert f.parse("sell painite").selling

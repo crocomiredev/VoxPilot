@@ -134,6 +134,15 @@ Ask your crew, or type into the **Station finder** tile:
 - "Navigator, **find** low temperature diamonds **within 50 light years**"
 - "Navigator, **I'm looking for** a 5A fuel scoop" / "…**I need** interstellar factors" / "…**is there** a shipyard with an Anaconda nearby" / "…**who sells** gold" / "…**nearest** material trader"
 - "Navigator, **take me to** the nearest material trader" searches *and* plots a course to the nearest result in one go
+- "Navigator, **where can I buy** a Taipan" / "…**find** a Condor" / "…a GU-97" / "…guardian fighters" / "…a Scorpion SRV" / "…a Scarab": fighters and SRVs for your vehicle bay (see below)
+
+**Autofill:** as you type in the search box, suggestions drop down underneath (modules, ships, fighters and SRVs, services, commodities and filters). What you've already typed at the start is kept, so "5A fr" offers "5A Frame Shift Drive" and "where can I sell pai" offers "…Painite". Everyday names work too ("gat" offers Multi-Cannon, "afm" the AFMU). Use Up/Down and Enter, Tab for the first suggestion, a click, or Escape to close. Enter with nothing picked searches as normal.
+
+**Fighters and SRVs:** station data doesn't list them, because Elite sells them by rule, so the finder looks for stations that match the rule and have the hangar in outfitting:
+- **GU-97** at Empire stations, **F63 Condor** at Federation stations, **Taipan** at Independent and Alliance stations.
+- **Guardian fighters** (XG7 Trident, XG8 Javelin, XG9 Lance), once unlocked, at stations with a Guardian tech broker.
+- **Scorpion SRV** (Odyssey) at stations with a military economy (and Jameson Memorial); the **Scarab** comes with any planetary vehicle hangar.
+The navigator says which rule it used. Saying "fighter hangar" or "vehicle hangar" still finds the module itself.
 
 Pausing mid-sentence is fine. If you stop after "find the nearest station with…", the navigator waits for the rest, and you don't need to repeat the activation word. It only asks what to look for once you've gone quiet.
 
