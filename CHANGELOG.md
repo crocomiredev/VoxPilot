@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.2
+- **Ship hologram recoloured again after the December game update.** The update gave the hologram shaders new fingerprints; the mod now knows the new ones (found with a shader check).
+- **The shader check now finds hologram shaders itself.** It recognises them by their structure, not only by fingerprint. Any it finds are remembered on your PC and switched on in the mod straight away, so the next game update that changes them only needs a shader check, not a VoxPilot update.
+
 ## 1.17.1
 - **Nebula detail** on the Skybox detail tab: fixes nebulae that look blocky or striped until you get close. Elite only draws the nearest nebula in full detail and the rest at a quarter of the resolution. **Sharp** draws distant ones in full detail and three at the highest level; **Very sharp** also doubles the nearest ones' detail. Your own nebula values in the file stay unless you pick a level.
 

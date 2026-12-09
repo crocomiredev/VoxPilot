@@ -634,3 +634,39 @@ def test_reloads_close_together_are_merged(monkeypatch):
     assert keys.count("F24") == 2 and "F13" in keys
     f24 = [w for k, w in sent if k == "F24"]
     assert f24[1] - f24[0] >= 0.25
+
+
+OUTLINE_PS = """ps_5_0
+dcl_constantbuffer cb1[332], immediateIndexed
+dcl_constantbuffer cb2[5], immediateIndexed
+dcl_output o0.xyzw
+dcl_temps 3
+mul r1.xyz, r0.xxxx, cb2[4].xyzx
+mad r2.xyz, -cb2[4].xyzx, r0.xxxx, cb2[3].xyzx
+mul o0.xyz, r0.xyzx, cb1[90].yyyy
+ret
+"""
+
+
+def test_hologram_shaders_recognised_and_learned(tmp_path, monkeypatch):
+    monkeypatch.setattr(hm, "HOLO_LEARNED", tmp_path / "data" / "holograms.json")
+    assert hm.holo_mode(OUTLINE_PS) == 3 and hm.holo_mode(HUD_PS) == 0 and hm.holo_mode(WORLD_PS) == 0
+    hull = HOLO_PS.replace("dcl_constantbuffer CB1[280], immediateIndexed",
+                           "dcl_immediateConstantBuffer { { 1.000000, 0, 0, 0} }\\ndcl_constantbuffer cb1[279], "
+                           "immediateIndexed\\ndcl_constantbuffer cb2[23], immediateIndexed\\n"
+                           + "dcl_resource_texture2d (float,float,float,float) t0\\n" * 7)
+    assert hm.holo_mode(hull) == 1
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    (g / "ShaderCache").mkdir(exist_ok=True)
+    (g / "ShaderCache" / "1111111111111111-ps.txt").write_text(OUTLINE_PS)
+    (g / "ShaderCache" / "2222222222222222-ps.txt").write_text(hull)
+    (g / "ShaderCache" / "3333333333333333-ps.txt").write_text(HOLO_PS)       # shared, but not a hologram
+    cands = hm.holo_candidates(g)
+    assert set(cands) == {"1111111111111111", "2222222222222222", "3333333333333333"}
+    assert sorted(hm.learn_holograms(g, cands)) == ["1111111111111111", "2222222222222222"]
+    assert hm.holo_shaders()["1111111111111111"] == 3 and "3333333333333333" not in hm.holo_shaders()
+    ini = (g / "d3dx.ini").read_text()
+    assert "[ShaderOverrideVoxPilotHolo-1111111111111111]" in ini and ini.count("ShaderOverrideVoxPilotHolo-b8091a679addbe1b") == 1
+    assert hm.learn_holograms(g, cands) == []                                # nothing new the second time
+    assert (g / "d3dx.ini").read_text().count("[ShaderOverrideVoxPilotHolo-") == len(hm.holo_shaders())

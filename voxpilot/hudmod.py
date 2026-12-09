@@ -76,7 +76,39 @@ IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 #   3  everything that shader draws (the hologram's outline)
 # A game update that changes a hologram shader's hash only stops that hologram recolouring.
 HOLO = 15
-HOLO_SHADERS = {"c4f04894e3f6ae79": 1, "29cb4ffbc78ebdfe": 1, "9798f7cba8194a6c": 2, "9c8893e01f362425": 3}
+HOLO_SHADERS = {
+    # December 2026 game update (from a shader check)
+    "b8091a679addbe1b": 1, "c99fe0e26fb7d976": 1, "96734f22312d1645": 3,
+    # before it (EDHM's shader set)
+    "c4f04894e3f6ae79": 1, "29cb4ffbc78ebdfe": 1, "9798f7cba8194a6c": 2, "9c8893e01f362425": 3,
+}
+HOLO_LEARNED = DATA_DIR / "hudmod" / "holograms.json"     # hologram shaders a shader check found on this PC
+
+
+def holo_mode(asm: str) -> int:
+    """Recognise a hologram shader by its structure (so a game update that changes its hash is caught by the
+    next shader check): the outline (edge glow lerping between two material colours) or the hull family
+    (7 textures, 23-entry material buffer, identity matrix table). 0 if it's neither."""
+    low = asm.lower()
+    if "cb1[90].yyyy" not in low or not _SHARED_RE.search(asm):
+        return 0
+    if "dcl_constantbuffer cb2[5]," in low and re.search(r"-cb2\[4\]\.xyzx, r\d+\.xxxx, cb2\[3\]\.xyzx", low):
+        return 3
+    if ("dcl_constantbuffer cb2[23]," in low and "dcl_immediateconstantbuffer" in low
+            and low.count("dcl_resource_texture2d") == 7):
+        return 1
+    return 0
+
+
+def holo_shaders() -> dict:
+    """The known hologram shaders plus the ones shader checks found on this PC."""
+    out = dict(HOLO_SHADERS)
+    try:
+        learned = json.loads(_read(HOLO_LEARNED) or "{}")
+        out.update({h: int(m) for h, m in learned.items() if re.fullmatch(r"[0-9a-f]{16}", h) and int(m) in (1, 2, 3)})
+    except (ValueError, AttributeError):
+        pass
+    return out
 HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])"
 SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])"
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
@@ -492,6 +524,44 @@ def _matrix_lines(m) -> list[str]:
     return out
 
 
+def _holo_lines() -> list[str]:
+    L = []
+    for h, mode in holo_shaders().items():
+        L += ["", f"[ShaderOverrideVoxPilotHolo-{h}]", f"hash={h}", f"x{HOLO} = {mode}", f"post x{HOLO} = 0"]
+    return L
+
+
+def learn_holograms(game_dir, hashes) -> list[str]:
+    """Remember hologram shaders found by a check and add them to the installed d3dx.ini straight away.
+    Returns the newly learned hashes."""
+    folder = Path(game_dir) / "ShaderCache"
+    known = holo_shaders()
+    new = {}
+    for h in hashes:
+        if h not in known:
+            mode = holo_mode(_read(folder / f"{h}-ps.txt"))
+            if mode:
+                new[h] = mode
+    if not new:
+        return []
+    try:
+        learned = json.loads(_read(HOLO_LEARNED) or "{}")
+    except ValueError:
+        learned = {}
+    learned.update(new)
+    HOLO_LEARNED.parent.mkdir(parents=True, exist_ok=True)
+    _write(HOLO_LEARNED, json.dumps(learned, indent=1))
+    ini = Path(game_dir) / "d3dx.ini"
+    text = _read(ini)
+    if _is_ours(ini) and "[ShaderRegex" in text:
+        text = re.sub(r"\r?\n\[ShaderOverrideVoxPilotHolo-[0-9a-f]{16}\]\r?\n(?:[^\[\r\n][^\r\n]*\r?\n)*", "\r\n",
+                      text)
+        i = text.index("[ShaderRegex")
+        text = text[:i].rstrip("\r\n") + "\r\n" + "\r\n".join(_holo_lines()) + "\r\n\r\n" + text[i:]
+        _write(ini, text)
+    return list(new)
+
+
 def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True,
                 accent=None) -> str:
     """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload (with `accent`, the menu
@@ -538,8 +608,7 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
         L += _matrix_lines(m) + _accent_lines(acc)
         if fade_ms:
             L += [f"transition={int(fade_ms)}", "transition_type=cosine"]
-    for h, mode in HOLO_SHADERS.items():
-        L += ["", f"[ShaderOverrideVoxPilotHolo-{h}]", f"hash={h}", f"x{HOLO} = {mode}", f"post x{HOLO} = 0"]
+    L += _holo_lines()
     for name, pat, rep in REGEX_GROUPS:
         L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}",
               "", f"[ShaderRegex{name}.Pattern]", pat,
@@ -879,7 +948,7 @@ def save_check(game_dir, res: dict):
     try:
         CHECK_REPORT.parent.mkdir(parents=True, exist_ok=True)
         cands = holo_candidates(game_dir)
-        res = dict(res, holo=cands)
+        res = dict(res, holo=cands, learned=learn_holograms(game_dir, cands))
         if cands:
             # keep these (a few dozen at most): the rest of the export is deleted when the check stops
             CHECK_KEEP.mkdir(parents=True, exist_ok=True)
@@ -977,8 +1046,10 @@ def check_report(game_dir, res: dict) -> str:
             lines.append("")
     holo = res.get("holo", [])
     lines.append(f"Possible hologram shaders: {len(holo)} (copies kept in {CHECK_KEEP})")
-    lines.append("  " + " ".join(h + ("*" if h in HOLO_SHADERS else "") for h in holo))
-    lines.append("  * = already a known hologram shader")
+    known = holo_shaders()
+    lines.append("  " + " ".join(h + ("*" if h in known else "") for h in holo))
+    lines.append("  * = a hologram shader the mod recolours" + (f" (new this check: {' '.join(res['learned'])})"
+                                                                 if res.get("learned") else ""))
     lines.append("HUD recoloured: " + " ".join(res["patched"]))
     lines.append("Panels recoloured: " + " ".join(res.get("ui_patched", [])))
     return "\n".join(lines)
