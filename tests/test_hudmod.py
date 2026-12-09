@@ -504,10 +504,11 @@ def test_hologram_recoloured_only_where_hud_coloured():
     pytest.importorskip("numpy")
     new, hit = hm.patch_groups(HOLO_PS)
     assert hit == ["VoxPilotHudHolo1"] and hm.patch_groups(new)[1] == []
-    # Elite's orange hologram (blue exactly 0): through the matrix (the test matrix swaps red and blue)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (1.0, 0.45, 0.0, 1)) == (0.0, 0.45, 1.0)
-    # anything else the shader draws (blue above 0): untouched
+    # the hologram is drawn in pure "HUD red": through the matrix (the test matrix swaps red and blue)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (0.7, 0.0, 0.0, 1)) == (0.0, 0.0, 0.7)
+    # anything else the shader draws is untouched, even orange or yellow with no blue at all
     assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (0.8, 0.5, 0.3, 1)) == (0.8, 0.5, 0.3)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (1.0, 0.45, 0.0, 1)) == (1.0, 0.45, 0.0)
     # the flat HUD shaders still recolour everything
     assert hm.patch_groups(HUD_PS)[1][0] == "VoxPilotHud1"
 

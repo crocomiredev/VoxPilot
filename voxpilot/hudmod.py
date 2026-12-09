@@ -68,9 +68,9 @@ IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 # identical groups (3DMigoto applies one match per group, in name order) cover shaders with up to three lines.
 #
 # The ship/target holograms are drawn by bigger shared 3D shaders (CB1 with 205-333 entries) that also draw
-# other things (cockpit lights, scene effects). There only HUD-coloured pixels are changed: the game's HUD
-# colours have a blue channel of exactly 0 (orange, red, yellow), which nothing else in those shaders hits by
-# chance, so everything else they draw passes through untouched.
+# other things (cockpit lights, scene effects). There only HUD-coloured pixels are changed: Elite draws the HUD
+# in pure red (red > 0, green and blue exactly 0) and maps that to the HUD colour later, so the test matches
+# nothing else those shaders draw.
 HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])"
 SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])"
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
@@ -88,7 +88,8 @@ _DCL_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[1-9]|[1-9]\d\d+)\]", re.I)
 def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False) -> list[str]:
     """Asm: dest = max(0, c1·row0 + c2·row1 + c3·row2), where c1..c3 are the colour's components `comps`
     (xyz, or yzw when the shader keeps the colour there). Uses temps vpA, vpB (and vpP when gated: then only
-    a HUD colour, first component > 0 and third exactly 0, is changed; anything else keeps its colour)."""
+    a HUD colour is changed: Elite draws those in pure "HUD red" (first component > 0, the other two exactly 0)
+    before its colour matrix; anything else keeps its colour)."""
     ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
     a, b, c = comps
     swz = "xyzx" if comps == "xyz" else "xxyz"         # vpB.xyz -> dest's three components
@@ -103,8 +104,10 @@ def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False
     keep = colour + "." + ("xyzx" if comps == "xyz" else "xxyz")
     return code + ["max ${vpB}.xyz, ${vpB}.xyzx, l(0.000000, 0.000000, 0.000000, 0.000000)\\n",
                    f"lt ${{vpP}}.x, l(0.000000), {colour}.{a}\\n",
-                   f"eq ${{vpP}}.y, {colour}.{c}, l(0.000000)\\n",
+                   f"eq ${{vpP}}.y, {colour}.{b}, l(0.000000)\\n",
+                   f"eq ${{vpP}}.z, {colour}.{c}, l(0.000000)\\n",
                    "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+                   "and ${vpP}.x, ${vpP}.z, ${vpP}.x\\n",
                    f"movc {dest}.{comps}, ${{vpP}}.xxxx, ${{vpB}}.{swz}, {keep}\\n"]
 
 

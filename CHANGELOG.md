@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.16.2
+- **HUD mod: the hologram fix no longer recolours other things.** Before, the shared 3D shaders that draw the holograms recoloured any pixel with no blue in it. That caught orange, red and yellow lights, glows and surfaces as well as the hologram. Now they only recolour the exact colour Elite draws HUD elements in (pure red before its colour matrix), the same test EDHM uses there.
+
 ## 1.16.1
 - **Course plotting gets into the galaxy map search box.** New default steps, based on a sequence known to work in the current galaxy map:
   - After the map opens, VoxPilot waits 2.5 s more for it to finish loading. It reports open before it takes input, which is why the presses were lost.
