@@ -2244,3 +2244,24 @@ def test_rhino_and_nomad_search_for_their_hangars():
     assert f.parse("find a krait mk 2").ship == "Krait MkII"
     assert "rhino" in f.sapi_item_phrases() and "nomad" in f.sapi_item_phrases()
     assert f.suggestions("rhi")[0].text == "Rhino SRV"
+
+
+def test_hud_theme_saved_again_after_elite_closes(monkeypatch):
+    """Elite reads its HUD colours only when it starts, and may write its own settings back as it quits: once the
+    game has closed, VoxPilot saves the current ship's theme again so it shows next launch."""
+    import threading as _t
+    import types
+    from voxpilot import binds_import, controller
+    runs = iter([True, True, False])
+    monkeypatch.setattr(binds_import, "elite_running", lambda: next(runs))
+    monkeypatch.setattr(controller.time, "sleep", lambda s: None)
+    done = _t.Event()
+    applied = []
+    ship = types.SimpleNamespace(key="krait", label="Krait Mk II")
+
+    def apply(s, startup=False):
+        applied.append((s, startup))
+        done.set()
+    fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply)
+    controller.Controller._hud_after_exit(fake)
+    assert done.wait(5) and applied == [(ship, True)]

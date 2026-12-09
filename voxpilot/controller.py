@@ -554,6 +554,8 @@ class Controller:
                 if kind == "ship":
                     self.ui_events.append(("ship", data))
                     self.apply_ship_hud(data)
+                elif kind == "shutdown":
+                    self._hud_after_exit()
                 elif kind == "location":
                     self.ui_events.append(("location", data))
                     self._riches_arrived(data)
@@ -609,6 +611,22 @@ class Controller:
         from .finder import Whereabouts
         return Whereabouts()
 
+    def _hud_after_exit(self):
+        """Elite has quit. Once its process is gone, save the HUD theme again, in case the game wrote its own
+        settings back on the way out. Then the theme for the ship you were flying shows next launch."""
+        ship = self.current_ship()
+        if not ship:
+            return
+
+        def work():
+            from .binds_import import elite_running
+            for _ in range(45):                      # up to 90 s for the game to close
+                time.sleep(2)
+                if not elite_running():
+                    self.apply_ship_hud(ship, startup=True)
+                    return
+        threading.Thread(target=work, daemon=True, name="hud-after-exit").start()
+
     def apply_ship_hud(self, ship, startup: bool = False):
         """Save the HUD theme for this ship (Elite shows it next time it starts)."""
         from . import hudcolor as hc
@@ -629,8 +647,11 @@ class Controller:
             return
         store.data["applied"] = name
         store.save()
-        when = "It's ready for when you start Elite." if startup else "You'll see it next time Elite starts."
-        self.log(f'HUD theme "{name}" saved for your {ship.label}. {when}', "good")
+        when = ("It's ready for when you start Elite." if startup else
+                "Elite only reads its HUD colours when the game starts, so you'll see it after you restart Elite.")
+        self.log(f'🎨 HUD theme "{name}" saved for your {ship.label}. {when}', "good")
+        if not startup:
+            self.ui_events.append(("hud_pending", {"theme": name, "ship": ship.label}))
 
     # ---- station finder ------------------------------------------------------------
     def _finder_word(self, word):

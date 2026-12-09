@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.4
+- **Per-ship HUD colours are more reliable.** When Elite quits, VoxPilot waits until the game has fully closed, then saves the current ship's theme again. So if the game writes its own settings back on the way out, your ship's colours still show next launch.
+- **Clearer message:** switching ships says plainly that Elite only reads HUD colours when it starts, so the new colours appear after you restart Elite. The HUD colour page shows that too.
+
 ## 1.10.3
 - **Back button** in the navigation bar (and **Alt+Left**): steps back through the pages you've visited, like a web browser, all the way to Home. It's dimmed when there's nowhere to go back to. "Close the crew board" goes back the same way.
 

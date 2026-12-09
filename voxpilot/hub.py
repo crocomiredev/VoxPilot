@@ -805,6 +805,10 @@ class Shell:
                 self.pages["riches"].refresh_where()
             if kind == "ship" and "hud" in self.pages:
                 self.pages["hud"].fill_ships()
+        elif kind == "hud_pending" and "hud" in self.pages:
+            self.pages["hud"].status.configure(
+                text=f'Saved "{data["theme"]}" for your {data["ship"]}. Elite only reads HUD colours when it starts: '
+                     "restart Elite to see it.")
             if self.current == "home":
                 self.pages["home"].redraw()
 
