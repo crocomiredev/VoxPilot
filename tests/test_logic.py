@@ -1728,6 +1728,9 @@ def test_nav_tabs_hidden_on_home():
     # only quick-access pages get a tab; the rest open from Home's tiles
     assert [n for n, _ in hub.NAV_TABS] == ["home", "voice", "board", "finder", "settings"]
     assert all(name in full for name, _ in hub.NAV_TABS) and "loadout" not in full and "trade" not in full
+    # BACK: clickable only when there's somewhere to go back to
+    assert "back" not in full and "back" in hub.draw_nav(Cv(), 1240, "finder", st={}, can_back=True)
+    assert "back" in hub.draw_nav(Cv(), 1240, "home", st={}, tabs=False, can_back=True)
 
 
 def test_trade_route_against_a_local_stand_in(monkeypatch):

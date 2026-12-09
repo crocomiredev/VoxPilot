@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.10.3
+- **Back button** in the navigation bar (and **Alt+Left**): steps back through the pages you've visited, like a web browser, all the way to Home. It's dimmed when there's nowhere to go back to. "Close the crew board" goes back the same way.
+
 ## 1.10.2
 - **Station finder: the Rhino and the Nomad.** "Where can I buy a Rhino" and "find a Nomad" now work. Both come from the Elite store rather than stations for now, so the finder says so and lists the nearest stations selling the hangar they need:
   - **Rhino:** Large Planetary Vehicle Hangar or its Mk II.

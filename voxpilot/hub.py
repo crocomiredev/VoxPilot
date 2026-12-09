@@ -338,9 +338,11 @@ NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
 
 
-def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size), tabs=True):
-    """The bar across the top: logo, one tab per program, and the listener in the right-hand corner.
-    tabs=False (on Home, whose tiles open every program) shows only the logo and the listener.
+def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size), tabs=True,
+             can_back=False):
+    """The bar across the top: logo, a back button, one tab per program, and the listener in the right-hand
+    corner. tabs=False (on Home, whose tiles open every program) shows only the logo, back and the listener.
+    can_back: there's a page to go back to (otherwise the back button is dimmed).
     Returns {name: rect} for the tabs and the listener's buttons."""
     st = st or {}
     h = NAV_H
@@ -358,9 +360,19 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
             return (f if hasattr(f, "measure") else tkfont.Font(font=f)).measure(text)
         except Exception:
             return len(text) * size * 0.75
+    # back
+    bw_ = measure("‹  BACK", 10) + 20
+    hot = hover == "back" and can_back
+    cv.create_rectangle(x, 14, x + bw_, h - 14, fill=ED["faint"] if hot else ED["panel"],
+                        outline=ED["orange"] if can_back else ED["faint"])
+    cv.create_text(x + bw_ / 2, h / 2, text="‹  BACK", font=font(10, True),
+                   fill=(ED["bright"] if hot else ED["orange"]) if can_back else ED["faint"])
+    if can_back:
+        hits["back"] = (x, 10, x + bw_, h - 10)
+    x += bw_ + 14
     pages = NAV_TABS if tabs else []
     # narrow window: short tab names, so the listener keeps its room
-    if pages and 142 + sum(measure(lb, 10) + 26 for _n, lb in pages) > w - 420:
+    if pages and x + sum(measure(lb, 10) + 26 for _n, lb in pages) > w - 420:
         pages = [(n, SHORT_TABS.get(n, lb)) for n, lb in pages]
     for name, label in pages:
         tw = measure(label, 10) + 22
@@ -641,6 +653,7 @@ class Shell:
         self.hits = {}
         self.current = None
         self.previous = None
+        self.history: list[str] = []                 # pages you came from, newest last (for BACK)
         self.ticker = ""              # what the ticker shows now (types in towards ctl.said_text())
         self._ticker_target = ""
         self.nav = tk.Canvas(root, height=NAV_H, bg=ED["panel"], highlightthickness=0)
@@ -660,6 +673,7 @@ class Shell:
         root.protocol("WM_DELETE_WINDOW", self.quit)
         for i, (name, _label) in enumerate(NAV_TABS, 1):
             root.bind_all(f"<Control-Key-{i}>", lambda e, n=name: self.show(n))
+        root.bind_all("<Alt-Left>", lambda e: self.back())        # like a web browser
         self.show(ctl.settings.get("last_page") if ctl.settings.get("last_page") in dict(PAGES) else "home")
         if ctl.settings.get("hub_mini"):
             root.after(400, self.toggle_mini)
@@ -698,11 +712,11 @@ class Shell:
             self.pages[name] = v
         return self.pages[name]
 
-    def show(self, name, bring_up=False):
+    def show(self, name, bring_up=False, _going_back=False):
         """Switch to a page. bring_up: also restore VoxPilot if it's minimised (by voice), handing keyboard
         focus straight back to Elite if Elite had it, so your next commands still reach the game."""
         if name == "riches":                         # Road to Riches lives in the Exploration tool, as a tab
-            ex = self.show("exploration", bring_up)
+            ex = self.show("exploration", bring_up, _going_back)
             ex.pick_section("riches")
             return self.page("riches")
         p = self.page(name)
@@ -711,6 +725,9 @@ class Shell:
         if self.current == name:
             return p
         if self.current:
+            if not _going_back:                      # remember where you were, for BACK
+                self.history.append(self.current)
+                del self.history[:-40]
             self.previous = self.current
             self.pages[self.current].pack_forget()
         p.pack(fill="both", expand=True)
@@ -722,8 +739,17 @@ class Shell:
         return p
 
     def back(self):
-        """Back to the page you were on before (e.g. after "close the crew board")."""
-        self.show(self.previous if self.previous and self.previous != self.current else "home")
+        """Back to the page you were on before: the nav bar's BACK, Alt+Left, or "close the crew board"."""
+        while self.history and self.history[-1] == self.current:
+            self.history.pop()
+        if self.history:
+            self.show(self.history.pop(), _going_back=True)
+        elif self.current != "home":
+            self.show("home", _going_back=True)
+
+    @property
+    def can_back(self) -> bool:
+        return any(p != self.current for p in self.history) or self.current != "home"
 
     def _bring_up(self):
         from . import keys
@@ -808,7 +834,7 @@ class Shell:
         if w < 50:
             return
         self.hits = draw_nav(self.nav, w, self.current, self.hover, self.state(), self.font,
-                             tabs=self.current != "home")
+                             tabs=self.current != "home", can_back=self.can_back)
 
     def _hit(self, x, y):
         return next((k for k, r in self.hits.items() if k != "listener" and _inside(r, x, y)), None)
@@ -831,6 +857,8 @@ class Shell:
         elif k == "test":
             self.ctl.set_test_mode(not self.ctl.test_mode)
             self.draw_nav()
+        elif k == "back":
+            self.back()
         elif k in dict(NAV_TABS):
             self.show(k)
 
