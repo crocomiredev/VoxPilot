@@ -333,7 +333,11 @@ HELP["hud"] = {
                      "mod, the HUD fades to the new ship's theme as you switch. The themes your ships use (up to "
                      "10) sit on instant keys; others load with a quick settings reload."),
         ("PANELS AND MENUS", "RECOLOUR PANELS AND MENUS TOO also themes starport services, ship panels and other "
-                             "menus. Portraits and other pictures keep their own colours."),
+                             "menus: the window takes the theme's colour and text in Elite's orange takes the "
+                             "ACCENT colour (on the Themes tab; DEFAULT picks a lighter shade of the theme). "
+                             "Portraits and other pictures keep their own colours."),
+        ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. They share their shaders with "
+                      "other things, so only HUD-coloured pixels change there."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. STOP THE CHECK when "
                          "done (it slows loading)."),

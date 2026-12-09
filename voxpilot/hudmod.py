@@ -61,43 +61,66 @@ FADE_MS = 500
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 # ---- the shader patterns (PCRE2, applied by 3DMigoto as shaders load) -----------------------------------
-# Elite's HUD pixel shaders declare constant buffer 1 with 91 entries and scale the HUD colour by cb1[90].y
-# just before output. We match that line (only in shaders with that declaration), and run the colour through
-# the matrix right after it. A marker comment stops the same line being patched twice, and three identical
-# groups (3DMigoto applies one match per group, in name order) cover shaders with up to three such lines.
-HUD_ANCHOR = r"dcl_constantbuffer CB1\[91\]"
+# Elite's flat HUD pixel shaders declare constant buffer 1 with exactly 91 entries and scale the HUD colour by
+# cb1[90].y just before output. We match that line (only in shaders with that declaration) and run the colour
+# through the matrix right after it. A marker comment stops the same line being patched twice, and three
+# identical groups (3DMigoto applies one match per group, in name order) cover shaders with up to three lines.
+#
+# The ship/target holograms are drawn by bigger shared 3D shaders (CB1 with 205-333 entries) that also draw
+# other things (cockpit lights, scene effects). There only HUD-coloured pixels are changed: the game's HUD
+# colours have a blue channel of exactly 0 (orange, red, yellow), which nothing else in those shaders hits by
+# chance, so everything else they draw passes through untouched.
+HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])"
+SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])"
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
-PATTERN_REG = (HUD_ANCHOR + r"(?P<pre>[\s\S]*?)"
-               r"(?P<line>mul (?P<reg>r\d+)\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)")
-PATTERN_YZW = (HUD_ANCHOR + r"(?P<pre>[\s\S]*?)"
-               r"(?P<line>mul (?P<reg>r\d+)\.yzw, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)")
-PATTERN_OUT = (HUD_ANCHOR + r"(?P<pre>[\s\S]*?)"
-               r"mul o0\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n")
-_DCL = "dcl_constantbuffer CB1[91]"
+_REG_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
+_YZW_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.yzw, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
+_OUT_TAIL = r"mul o0\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n"
+PATTERN_REG = HUD_ANCHOR + r"(?P<pre>[\s\S]*?)" + _REG_TAIL
+PATTERN_YZW = HUD_ANCHOR + r"(?P<pre>[\s\S]*?)" + _YZW_TAIL
+PATTERN_OUT = HUD_ANCHOR + r"(?P<pre>[\s\S]*?)" + _OUT_TAIL
+PATTERN_SHARED_REG = SHARED_ANCHOR + r"(?P<pre>[\s\S]*?)" + _REG_TAIL
+PATTERN_SHARED_OUT = SHARED_ANCHOR + r"(?P<pre>[\s\S]*?)" + _OUT_TAIL
+_DCL_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[1-9]|[1-9]\d\d+)\]", re.I)
 
 
-def _matrix_code(colour: str, dest: str, comps: str = "xyz") -> list[str]:
+def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False) -> list[str]:
     """Asm: dest = max(0, c1·row0 + c2·row1 + c3·row2), where c1..c3 are the colour's components `comps`
-    (xyz, or yzw when the shader keeps the colour there). Uses temps vpA, vpB."""
+    (xyz, or yzw when the shader keeps the colour there). Uses temps vpA, vpB (and vpP when gated: then only
+    a HUD colour, first component > 0 and third exactly 0, is changed; anything else keeps its colour)."""
     ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
     a, b, c = comps
     swz = "xyzx" if comps == "xyz" else "xxyz"         # vpB.xyz -> dest's three components
-    return [ld % ROWS[0],
+    code = [ld % ROWS[0],
             f"mul ${{vpB}}.xyz, ${{vpA}}.xyzx, {colour}.{a * 4}\\n",
             ld % ROWS[1],
             f"mad ${{vpB}}.xyz, ${{vpA}}.xyzx, {colour}.{b * 4}, ${{vpB}}.xyzx\\n",
             ld % ROWS[2],
-            f"mad ${{vpB}}.xyz, ${{vpA}}.xyzx, {colour}.{c * 4}, ${{vpB}}.xyzx\\n",
-            f"max {dest}.{comps}, ${{vpB}}.{swz}, l(0.000000, 0.000000, 0.000000, 0.000000)\\n"]
+            f"mad ${{vpB}}.xyz, ${{vpA}}.xyzx, {colour}.{c * 4}, ${{vpB}}.xyzx\\n"]
+    if not gated:
+        return code + [f"max {dest}.{comps}, ${{vpB}}.{swz}, l(0.000000, 0.000000, 0.000000, 0.000000)\\n"]
+    keep = colour + "." + ("xyzx" if comps == "xyz" else "xxyz")
+    return code + ["max ${vpB}.xyz, ${vpB}.xyzx, l(0.000000, 0.000000, 0.000000, 0.000000)\\n",
+                   f"lt ${{vpP}}.x, l(0.000000), {colour}.{a}\\n",
+                   f"eq ${{vpP}}.y, {colour}.{c}, l(0.000000)\\n",
+                   "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+                   f"movc {dest}.{comps}, ${{vpP}}.xxxx, ${{vpB}}.{swz}, {keep}\\n"]
 
 
-_KEEP = ["dcl_constantbuffer CB1[91]${pre}${line}", "// voxpilot-hud\\n"]
+_KEEP = ["${dcl}${pre}${line}", "// voxpilot-hud\\n"]
 REPLACE_REG = _KEEP + _matrix_code("${reg}", "${reg}")
 REPLACE_YZW = _KEEP + _matrix_code("${reg}", "${reg}", "yzw")
-REPLACE_OUT = (["dcl_constantbuffer CB1[91]${pre}", "// voxpilot-hud\\n",
+REPLACE_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
                 "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0"))
+REPLACE_SHARED_REG = _KEEP + _matrix_code("${reg}", "${reg}", gated=True)
+REPLACE_SHARED_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
+                       "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0", gated=True))
 HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
-              ("VoxPilotHud3", PATTERN_REG, REPLACE_REG), ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
+              ("VoxPilotHud3", PATTERN_REG, REPLACE_REG),
+              ("VoxPilotHudHolo1", PATTERN_SHARED_REG, REPLACE_SHARED_REG),
+              ("VoxPilotHudHolo2", PATTERN_SHARED_REG, REPLACE_SHARED_REG),
+              ("VoxPilotHudHoloOut", PATTERN_SHARED_OUT, REPLACE_SHARED_OUT),
+              ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
               ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
 
 # ---- panels and menus (starport services, ship panels, galaxy map...) -----------------------------------
@@ -110,14 +133,13 @@ HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTE
 # also multiplied by x13 in d3dx.ini, so panels can be switched on and off live. Each pattern is anchored on
 # the flags line that identifies that shader's family.
 PANELS = 13                                          # IniParams x13: 1 = recolour panels and menus, 0 = don't
-_CX = r"(?P<cx>mad (?P<c>r\d+)\.xyzw, (?P=c)\.xyzw, v1\.xyzw, v2\.xyzw\n)(?!// voxpilot-ui)"
+ACCENT = 14                                          # IniParams x14, y14, z14: the theme's accent colour (menu text)
+_CX = r"(?P<cx>mad (?P<c>r\d+)\.xyzw, r\d+\.xyzw, v1\.xyzw, v2\.xyzw\n)(?!// voxpilot-ui)"
 _ZERO4 = r"l\(0\.000000, 0\.000000, 0\.000000, 0\.000000\)"
 # the main UI shader: source = lerp(fill colour v3, picture, flag4 · v0.z), or the picture alone (no flags
-# 4/64), or white (flag 1). We note how much of the colour is the picture (p) while the flags are still there.
-PATTERN_UI_MAIN = (r"(?P<a>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(4, 64, 68, 1\)\n"
-                   r"itof (?P=f)\.xyzw, (?P=f)\.xyzw\n"
-                   r"ne (?P=f)\.xyzw, " + _ZERO4 + r", (?P=f)\.xyzw\n"
-                   r"and (?P=f)\.x, (?P=f)\.x, v0\.z\n)(?P<pre>[\s\S]*?)" + _CX)
+# 4/64), or white (flag 1). How much of the colour is the picture is worked out again at the tint line from
+# the flags in cb2[2] and v0.z, so it doesn't depend on how Elite's code around it is compiled.
+PATTERN_UI_MAIN = r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(4, 64, 68, 1\)\n[\s\S]*?)" + _CX
 # text and vector shapes: the colour is always the fill colour (only the glyph's alpha comes from a texture)
 PATTERN_UI_TEXT = r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(64, 68, 1, 128\)\n[\s\S]*?)" + _CX
 # two-texture fills (gradients, pictures): the colour is the textures', unless flag 1 makes it white
@@ -125,40 +147,62 @@ PATTERN_UI_FILL = (r"(?P<pre>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0
                    r"[\s\S]*?)" + _CX)
 
 
-def _ui_recolour(keep_line: str | None) -> list[str]:
+def _ui_recolour(keep_lines: list | None, accent: bool = False) -> list[str]:
     """Asm run on the tinted colour ${c}: amount = x13 · max(not-a-picture, tint is a HUD colour), then
-    ${c}.rgb = lerp(${c}.rgb, matrix · ${c}.rgb, amount). `keep_line` sets ${vpP}.y = how much of the colour
-    is NOT a picture (None: always 1, nothing to work out)."""
+    ${c}.rgb = lerp(${c}.rgb, new, amount), where new = matrix · colour, or for text in Elite's orange
+    (`accent`) the theme's accent colour at the text's brightness. `keep_lines` set ${vpP}.y = how much of
+    the colour is NOT a picture (None: always 1)."""
     ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
     code = ["// voxpilot-ui\\n"]
-    if keep_line is None:
+    if keep_lines is None:
         code += ["mov ${vpT}.x, l(1.000000)\\n"]
     else:
-        code += [keep_line,
-                 # how coloured the tint is: (max - min) / max of v1.rgb, 0.15 -> 0, 0.35 -> 1
-                 "max ${vpT}.x, v1.y, v1.x\\n", "max ${vpT}.x, ${vpT}.x, v1.z\\n",
-                 "min ${vpT}.y, v1.y, v1.x\\n", "min ${vpT}.y, ${vpT}.y, v1.z\\n",
-                 "add ${vpT}.y, ${vpT}.x, -${vpT}.y\\n", "max ${vpT}.x, ${vpT}.x, l(0.000100)\\n",
-                 "div ${vpT}.x, ${vpT}.y, ${vpT}.x\\n",
-                 "mad_sat ${vpT}.x, ${vpT}.x, l(5.000000), l(-0.750000)\\n",
-                 "max ${vpT}.x, ${vpT}.x, ${vpP}.y\\n"]
+        code += list(keep_lines) + [
+            # how coloured the tint is: (max - min) / max of v1.rgb, 0.15 -> 0, 0.35 -> 1
+            "max ${vpT}.x, v1.y, v1.x\\n", "max ${vpT}.x, ${vpT}.x, v1.z\\n",
+            "min ${vpT}.y, v1.y, v1.x\\n", "min ${vpT}.y, ${vpT}.y, v1.z\\n",
+            "add ${vpT}.y, ${vpT}.x, -${vpT}.y\\n", "max ${vpT}.x, ${vpT}.x, l(0.000100)\\n",
+            "div ${vpT}.x, ${vpT}.y, ${vpT}.x\\n",
+            "mad_sat ${vpT}.x, ${vpT}.x, l(5.000000), l(-0.750000)\\n",
+            "max ${vpT}.x, ${vpT}.x, ${vpP}.y\\n"]
     code += ["ld_indexable(texture1d)(float,float,float,float) ${vpA}.x, l(%d, 0, 0, 0), t120.xyzw\\n" % PANELS,
              "mul ${vpT}.x, ${vpT}.x, ${vpA}.x\\n",
              ld % ROWS[0], "mul ${vpB}.xyz, ${vpA}.xyzx, ${c}.xxxx\\n",
              ld % ROWS[1], "mad ${vpB}.xyz, ${vpA}.xyzx, ${c}.yyyy, ${vpB}.xyzx\\n",
-             ld % ROWS[2], "mad ${vpB}.xyz, ${vpA}.xyzx, ${c}.zzzz, ${vpB}.xyzx\\n",
-             "add ${vpB}.xyz, ${vpB}.xyzx, -${c}.xyzx\\n",
+             ld % ROWS[2], "mad ${vpB}.xyz, ${vpA}.xyzx, ${c}.zzzz, ${vpB}.xyzx\\n"]
+    if accent:
+        code += [
+            # how "Elite orange" the text is: red the brightest, saturated, green between (~0.42 of the way)
+            "max ${vpP}.x, ${c}.y, ${c}.x\\n", "max ${vpP}.x, ${vpP}.x, ${c}.z\\n",          # max
+            "min ${vpP}.y, ${c}.y, ${c}.x\\n", "min ${vpP}.y, ${vpP}.y, ${c}.z\\n",          # min
+            "add ${vpP}.z, ${vpP}.x, -${vpP}.y\\n",                                           # chroma
+            "max ${vpP}.w, ${vpP}.x, l(0.000100)\\n", "div ${vpP}.w, ${vpP}.z, ${vpP}.w\\n",    # saturation
+            "mad_sat ${vpP}.w, ${vpP}.w, l(4.000000), l(-1.600000)\\n",                       # 0.4 -> 0, 0.65 -> 1
+            "add ${vpT}.y, ${c}.y, -${vpP}.y\\n", "max ${vpT}.z, ${vpP}.z, l(0.000100)\\n",
+            "div ${vpT}.y, ${vpT}.y, ${vpT}.z\\n",                                            # (g - min) / chroma
+            "add ${vpT}.y, ${vpT}.y, l(-0.420000)\\n",
+            "mad_sat ${vpT}.y, -|${vpT}.y|, l(3.300000), l(1.000000)\\n",                     # 1 at 0.42, 0 at +-0.3
+            "eq ${vpT}.z, ${vpP}.x, ${c}.x\\n", "and ${vpT}.y, ${vpT}.z, ${vpT}.y\\n",       # red is the brightest
+            "mul ${vpP}.w, ${vpP}.w, ${vpT}.y\\n",                                            # orangeness
+            ld % ACCENT, "mul ${vpA}.xyz, ${vpA}.xyzx, ${vpP}.xxxx\\n",                       # accent, same brightness
+            "add ${vpA}.xyz, ${vpA}.xyzx, -${vpB}.xyzx\\n",
+            "mad ${vpB}.xyz, ${vpP}.wwww, ${vpA}.xyzx, ${vpB}.xyzx\\n"]
+    code += ["add ${vpB}.xyz, ${vpB}.xyzx, -${c}.xyzx\\n",
              "mad ${c}.xyz, ${vpT}.xxxx, ${vpB}.xyzx, ${c}.xyzx\\n"]
     return code
 
 
-REPLACE_UI_MAIN = (["${a}",
-                    # p = flag1 ? 0 : (flags 4/64 ? flag4 · v0.z : 1); keep ${vpP}.x until the tint line
-                    "movc ${vpP}.x, ${f}.z, ${f}.x, l(1.000000)\\n",
-                    "movc ${vpP}.x, ${f}.w, l(0.000000), ${vpP}.x\\n",
-                    "${pre}${cx}"] + _ui_recolour("add ${vpP}.y, -${vpP}.x, l(1.000000)\\n"))
-REPLACE_UI_TEXT = ["${pre}${cx}"] + _ui_recolour(None)
-REPLACE_UI_FILL = ["${pre}${cx}"] + _ui_recolour("movc ${vpP}.y, ${f}.x, l(1.000000), l(0.000000)\\n")
+REPLACE_UI_MAIN = ["${pre}${cx}"] + _ui_recolour([
+    # p = flag1 ? 0 : (flags 4/64 ? (flag4 ? v0.z : 0) : 1), from cb2[2] and v0.z; vpP.y = 1 - p
+    "and ${vpP}.xyz, cb2[2].xxxx, l(4, 68, 1, 0)\\n",
+    "ine ${vpP}.xyz, ${vpP}.xyzx, l(0, 0, 0, 0)\\n",
+    "movc ${vpT}.y, ${vpP}.x, v0.z, l(0.000000)\\n",
+    "movc ${vpT}.y, ${vpP}.y, ${vpT}.y, l(1.000000)\\n",
+    "movc ${vpT}.y, ${vpP}.z, l(0.000000), ${vpT}.y\\n",
+    "add ${vpP}.y, -${vpT}.y, l(1.000000)\\n"])
+REPLACE_UI_TEXT = ["${pre}${cx}"] + _ui_recolour(None, accent=True)
+REPLACE_UI_FILL = (["${pre}${cx}"] +
+                   _ui_recolour(["movc ${vpP}.y, ${f}.x, l(1.000000), l(0.000000)\\n"]))
 UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
              ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
              ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
@@ -391,6 +435,19 @@ def _num(v) -> str:
     return str(int(v)) if v == int(v) else f"{v:.4f}".rstrip("0").rstrip(".")
 
 
+def default_accent(matrix) -> tuple:
+    """The accent (menu text) colour when you haven't picked one: the theme's main colour, lightened, so
+    text stands out on the main-coloured window. Elite's own orange stays orange."""
+    main = tuple(max(0.0, min(1.0, 1.0 * matrix[0][i] + 0.45 * matrix[1][i])) for i in range(3))
+    if all(abs(matrix[r][c] - IDENTITY[r][c]) < 1e-6 for r in range(3) for c in range(3)):
+        return main
+    return tuple(round(0.55 * v + 0.45, 3) for v in main)
+
+
+def _accent_lines(a) -> list[str]:
+    return [f"x{ACCENT} = {_num(a[0])}", f"y{ACCENT} = {_num(a[1])}", f"z{ACCENT} = {_num(a[2])}"]
+
+
 def _matrix_lines(m) -> list[str]:
     out = []
     for row, vals in zip(ROWS, m):
@@ -398,9 +455,11 @@ def _matrix_lines(m) -> list[str]:
     return out
 
 
-def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True) -> str:
-    """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload; `slots` is up to 10
-    (name, matrix) presets on F13–F22; `panels` recolours panels and menus too (starport services etc.)."""
+def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True,
+                accent=None) -> str:
+    """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload (with `accent`, the menu
+    text colour); `slots` is up to 10 (name, matrix[, accent]) presets on F13–F22; `panels` recolours panels
+    and menus too (starport services etc.)."""
     L = [MARK + f" (3DMigoto {ENGINE_VERSION}). Written by VoxPilot: changes here are replaced.",
          "; Remove it from VoxPilot (Ship HUD colour > VoxPilot mod > Uninstall).",
          "",
@@ -429,11 +488,15 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
          "",
          "[Constants]", "; the HUD colour matrix: (r, g, b) becomes r*row10 + g*row11 + b*row12"]
     L += _matrix_lines(current)
+    L += ["; the accent colour: menu text in Elite's orange becomes this"] + \
+        _accent_lines(accent or default_accent(current))
     L += ["; panels and menus (starport services, ship panels): 1 = recolour, 0 = leave (pictures never change)",
           f"x{PANELS} = {1 if panels else 0}"]
-    for key, (name, m) in zip(SLOT_KEYS, slots):
+    for key, slot in zip(SLOT_KEYS, slots):
+        name, m = slot[0], slot[1]
+        acc = slot[2] if len(slot) > 2 and slot[2] else default_accent(m)
         L += ["", f"[KeyVoxPilot{key}]", f"; {name}"[:120], f"key=no_modifiers VK_{key}", "type=activate"]
-        L += _matrix_lines(m)
+        L += _matrix_lines(m) + _accent_lines(acc)
         if fade_ms:
             L += [f"transition={int(fade_ms)}", "transition_type=cosine"]
     for name, pat, rep in REGEX_GROUPS:
@@ -453,7 +516,7 @@ def _write(path: Path, text: str):
 
 # ---- install / uninstall --------------------------------------------------------------------------------
 def install(game_dir, zip_path: Path | None = None, current=IDENTITY, slots=(), manifest: Path | None = None,
-            panels: bool = True) -> dict:
+            panels: bool = True, accent=None) -> dict:
     """Copy 3DMigoto's x64 engine into the game folder and write VoxPilot's d3dx.ini. Refuses to touch
     another mod's files."""
     g = Path(game_dir)
@@ -470,7 +533,7 @@ def install(game_dir, zip_path: Path | None = None, current=IDENTITY, slots=(), 
     for name, data in files.items():
         (g / name).write_bytes(data)
         record["files"][name] = hashlib.sha256(data).hexdigest()
-    _write(g / "d3dx.ini", config_text(current, list(slots), panels=panels))
+    _write(g / "d3dx.ini", config_text(current, list(slots), panels=panels, accent=accent))
     mf = Path(manifest or MANIFEST)
     mf.parent.mkdir(parents=True, exist_ok=True)
     mf.write_text(json.dumps(record, indent=2), encoding="utf-8")
@@ -650,7 +713,7 @@ def restore_set_aside(game_dir, folder: Path):
 # ---- applying themes ------------------------------------------------------------------------------------
 def plan_slots(data: dict, wanted: str | None, lookup) -> list:
     """Which themes sit on the 10 instant keys: every theme a ship uses comes first (so switching ships is
-    instant), then `wanted`, then whatever was there before. Returns [(name, matrix)]."""
+    instant), then `wanted`, then whatever was there before. Returns [(name, matrix, accent)]."""
     order = []
 
     def add(n):
@@ -671,10 +734,19 @@ def plan_slots(data: dict, wanted: str | None, lookup) -> list:
     for n in keep:
         if n not in slots:
             slots[slots.index(None)] = n
-    return [(n, lookup(n)) for n in slots if n]
+    return [(n, lookup(n), accent_of(data, n, lookup(n))) for n in slots if n]
 
 
-def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking: bool | None = None) -> dict:
+def accent_of(data: dict, name: str | None, matrix) -> tuple:
+    """A theme's accent (menu text) colour: the one you picked for it, else a lighter shade of its colour."""
+    a = (data.get("accents") or {}).get(name or "")
+    if isinstance(a, (list, tuple)) and len(a) == 3:
+        return tuple(float(v) for v in a)
+    return default_accent(matrix)
+
+
+def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking: bool | None = None,
+                accent=None) -> dict:
     """Show a theme live. Returns {"key": key VoxPilot should press (or None), "written": bool}.
 
     If the theme is already on a preset key and the presets haven't changed, the key alone switches it
@@ -687,14 +759,17 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
     if checking is None:
         checking = "export_shaders=1" in old_text
     slots = plan_slots(data, name, lookup)
-    data["mod_slots"] = [n for n, _ in slots]
+    data["mod_slots"] = [sl[0] for sl in slots]
     fade = int(data.get("mod_fade_ms", FADE_MS))
-    text = config_text(matrix, slots, checking=checking, fade_ms=fade, panels=bool(data.get("mod_panels", True)))
+    if accent is None:
+        accent = accent_of(data, name, matrix) if name else data.get("accent_current") or default_accent(matrix)
+    text = config_text(matrix, slots, checking=checking, fade_ms=fade, panels=bool(data.get("mod_panels", True)),
+                       accent=tuple(accent))
     same_presets = _presets(text) == _presets(old_text)
     written = text != old_text
     if written:
         _write(g / "d3dx.ini", text)
-    names = [n for n, _ in slots]
+    names = [sl[0] for sl in slots]
     if name in names and same_presets:
         key = SLOT_KEYS[names.index(name)]
     else:
@@ -703,10 +778,14 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
 
 
 def _presets(text: str) -> str:
-    """Everything except the starting colour (changing that alone needs no reload: a preset key switches it).
-    Other settings, such as the panels switch, do need a reload."""
-    rows = "|".join(str(r) for r in ROWS)
-    return re.sub(r"^[xyz](?:%s) = .*$" % rows, "", text, flags=re.M)
+    """Everything except the starting colours in [Constants] (changing those alone needs no reload: a preset
+    key switches them). The presets' own colours and other settings, such as the panels switch, do."""
+    rows = "|".join(str(r) for r in ROWS + (ACCENT,))
+    m = re.search(r"\[Constants\][\s\S]*?(?=\r?\n\[|\Z)", text)
+    if not m:
+        return text
+    block = re.sub(r"^[xyz](?:%s) = .*$" % rows, "", m.group(0), flags=re.M)
+    return text[:m.start()] + block + text[m.end():]
 
 
 def read_current(game_dir):
@@ -753,7 +832,7 @@ def check_shaders(game_dir) -> dict:
         asm = _read(p)
         res["total"] += 1
         low = asm.lower()
-        hud, ui = _DCL.lower() in low, "cb2[2].xxxx, l(" in low
+        hud, ui = bool(_DCL_RE.search(asm)) and "cb1[90]" in low, "cb2[2].xxxx, l(" in low
         if not (hud or ui):
             continue
         _new, hit = patch_groups(asm)

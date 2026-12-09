@@ -198,6 +198,7 @@ class HudPanel(ttk.Frame):
     def __init__(self, master, log=None, store: "hc.ThemeStore | None" = None, current_ship=None,
                  method: str = "classic", header: bool = True):
         super().__init__(master)
+        self.accent_swatch = None
         self.log = log or (lambda m, lvl="info": None)
         self.store = store or hc.ThemeStore()
         self.current_ship = current_ship or (lambda: None)   # callable -> journal.Ship | None
@@ -305,6 +306,57 @@ class HudPanel(ttk.Frame):
         ttk.Button(row, text="Save as theme…", command=self.save_theme).pack(side="left", padx=6)
         self.del_btn = ttk.Button(row, text="Delete", command=self.delete_theme)
         self.del_btn.pack(side="left")
+        if self.is_mod:
+            arow = ttk.Frame(f)
+            arow.pack(fill="x", pady=(8, 0))
+            ttk.Label(arow, text="Accent (menu text):").pack(side="left")
+            self.accent_swatch = tk.Label(arow, text="      ", bg="#ffffff", relief="flat", bd=0)
+            self.accent_swatch.pack(side="left", padx=6)
+            ttk.Button(arow, text="Pick accent…", command=self.pick_accent).pack(side="left")
+            ttk.Button(arow, text="Default", command=self.reset_accent).pack(side="left", padx=6)
+            ttk.Label(f, text="Starport services and other menus: the window takes the theme's colour, and text "
+                              "in Elite's orange takes the accent.", style="Dim.TLabel", wraplength=360,
+                      justify="left").pack(anchor="w", pady=(4, 0))
+
+    # ---- accent colour (VoxPilot mod only): menu text in Elite's orange becomes this
+    def _accent(self) -> tuple:
+        name = self._theme_name()
+        if name:
+            return hudmod.accent_of(self.store.data, name, self.matrix)
+        a = self.store.data.get("accent_current")
+        return tuple(a) if a else hudmod.default_accent(self.matrix)
+
+    def _show_accent(self):
+        if self.accent_swatch is not None:
+            self.accent_swatch.configure(bg=hc.to_hex(self._accent()))
+
+    def pick_accent(self):
+        rgb, _hex = colorchooser.askcolor(color=hc.to_hex(self._accent()), parent=self,
+                                          title="Accent colour for menu text")
+        if not rgb:
+            return
+        a = [round(v / 255, 3) for v in rgb]
+        name = self._theme_name()
+        if name:
+            self.store.data.setdefault("accents", {})[name] = a
+        else:
+            self.store.data["accent_current"] = a
+        self.store.save()
+        self._show_accent()
+        self._status_text()
+        if hudmod.installed(self.game):
+            self.apply(quiet=True)
+
+    def reset_accent(self):
+        name = self._theme_name()
+        if name:
+            (self.store.data.get("accents") or {}).pop(name, None)
+        else:
+            self.store.data.pop("accent_current", None)
+        self.store.save()
+        self._show_accent()
+        if hudmod.installed(self.game):
+            self.apply(quiet=True)
 
     def _ships_tab(self, nb):
         f = ttk.Frame(nb, padding=8)
@@ -525,9 +577,9 @@ class HudPanel(ttk.Frame):
                         raise Exception(f"Couldn't move {other} aside, so your game folder was left as it "
                                         f"was.\n\n{e}") from e
                 slots = hudmod.plan_slots(self.store.data, self._theme_name(), self.store.theme)
-                self.store.data["mod_slots"] = [n for n, _ in slots]
+                self.store.data["mod_slots"] = [sl[0] for sl in slots]
                 hudmod.install(self.game, current=self.matrix, slots=slots,
-                               panels=bool(self.store.data.get("mod_panels", True)))
+                               panels=bool(self.store.data.get("mod_panels", True)), accent=self._accent())
                 err = None
             except Exception as e:
                 err = e
@@ -847,6 +899,7 @@ class HudPanel(ttk.Frame):
         self._select_theme()
         self._schedule()
         self._status_text()
+        self._show_accent()
 
     def _status_text(self):
         if self.is_mod:
@@ -1011,7 +1064,8 @@ class HudPanel(ttk.Frame):
             return
         name = self._theme_name()
         try:
-            res = hudmod.apply_theme(self.store.data, self.game, self.matrix, name, self.store.theme)
+            res = hudmod.apply_theme(self.store.data, self.game, self.matrix, name, self.store.theme,
+                                     accent=self._accent())
         except Exception as e:
             messagebox.showerror("HUD colour", f"Couldn't apply it:\n{e}", parent=self)
             return

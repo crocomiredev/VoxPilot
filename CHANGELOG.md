@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.0
+- **Ship hologram recoloured.** Your ship's and your target's holograms now take your HUD theme. They're drawn by shared shaders that also draw other things, so the mod changes only HUD-coloured pixels there (Elite's HUD colours have a blue channel of exactly 0) and leaves the rest alone. The flat HUD shaders are matched exactly as before.
+- **Starport services window in your theme, text in an accent colour.** The window and panels take the theme's main colour, and text in Elite's orange takes a new **accent** colour. Pick it per theme on the Themes tab (**Pick accent…**), or **Default** for a lighter shade of the theme. Instant theme keys carry each theme's accent. White text and portraits are unchanged.
+- Fixed: editing a theme that sits on an instant key now rewrites the keys (before, the key could keep the old colours).
+
 ## 1.14.0
 - **Earnings: session log.** A new **SESSION LOG** tab lists every game session's earnings (date, length, earned, spent, net, per hour), built from all your journals, including sessions from before this update. Pick one to see its earnings by activity and every event, and filter the events by activity. The log is saved in VoxPilot's data, so it survives old journals being deleted; each journal is read once.
 - **Exobiology: no repeat visits.** Find species leaves out bodies where you've already analysed that species (all three samples), from your journals. Other species on the same body still show, and the hint says how many bodies were left out.

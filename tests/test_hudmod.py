@@ -363,15 +363,16 @@ ret
 
 
 def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix=((0, 0, 1), (0, 1, 0), (1, 0, 0)),
-           panels=1.0):
-    """A tiny interpreter for the patched main UI shader: the colour it outputs for one pixel."""
+           panels=1.0, accent=(0.2, 1.0, 0.4)):
+    """A tiny interpreter for the patched shaders: the colour they output for one pixel."""
     import numpy as np
     new, hit = hm.patch_groups(asm)
     assert hit
     R = {}
-    ini = {10: (*matrix[0], 0), 11: (*matrix[1], 0), 12: (*matrix[2], 0), 13: (panels, 0, 0, 0)}
+    ini = {10: (*matrix[0], 0), 11: (*matrix[1], 0), 12: (*matrix[2], 0), 13: (panels, 0, 0, 0),
+           14: (*accent, 0)}
     V = {"v0": (0.5, 0.5, v0z, 1), "v1": v1, "v2": v2, "v3": v3}
-    F = {"cb2[2]": [flags] * 4}
+    F = {"cb2[2]": [flags] * 4, "cb1[90]": (0, 1.0, 0, 0)}
 
     def comp(x):
         return "xyzw".index(x)
@@ -379,6 +380,9 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
     def src(tok):
         neg = tok.startswith("-")
         tok = tok.lstrip("-")
+        if tok.startswith("|"):
+            out = np.array([abs(v) for v in src(tok.strip("|"))], dtype=object)
+            return -out if neg else out
         if tok.startswith("l("):
             vals = [int(v, 16) if "x" in v else float(v) if "." in v else int(v) for v in tok[2:-1].split(",")]
             vals = (vals * 4)[:4]
@@ -421,12 +425,23 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
                  "mov": lambda: a[0],
                  "itof": lambda: np.array([float(int(v)) for v in a[0]], dtype=object),
                  "ne": lambda: np.array([x != y for x, y in zip(a[0], a[1])], dtype=object),
-                 "and": lambda: np.array([(y if x is True else 0) if isinstance(x, bool) else
-                                          (int(x) & int(y) if isinstance(y, int) else 0) for x, y in zip(a[0], a[1])],
-                                         dtype=object),
+                 "ine": lambda: np.array([int(x) != int(y) for x, y in zip(a[0], a[1])], dtype=object),
+                 "eq": lambda: np.array([x == y for x, y in zip(a[0], a[1])], dtype=object),
+                 "lt": lambda: np.array([x < y for x, y in zip(a[0], a[1])], dtype=object),
+                 "and": lambda: np.array([_and(x, y) for x, y in zip(a[0], a[1])], dtype=object),
                  "movc": lambda: np.array([y if x else z for x, y, z in zip(a[0], a[1], a[2])], dtype=object)}[op]()
             dst(args[0], list(f))
     return tuple(round(float(v), 3) for v in R["o0"][:3])
+
+
+def _and(x, y):
+    """Bitwise and as the shaders use it: a comparison's all-ones mask keeps the other value, or two ints."""
+    if isinstance(x, bool) and isinstance(y, bool):
+        return x and y
+    if isinstance(x, bool) or isinstance(y, bool):
+        mask, other = (x, y) if isinstance(x, bool) else (y, x)
+        return other if mask else 0
+    return int(x) & int(y) if isinstance(x, int) and isinstance(y, int) else 0
 
 
 def src_ini(ini, idx, tok):
@@ -470,3 +485,62 @@ def test_panels_switch_reloads(tmp_path):
     assert "x13 = 0" in (g / "d3dx.ini").read_text()
     res = hm.check_shaders(g)
     assert res["ui_patched"] == [] and res["ui_missed"] == []
+
+
+# the ship hologram: a shared 3D shader (bigger CB1) that also draws things that aren't HUD-coloured
+HOLO_PS = """ps_5_0
+dcl_constantbuffer CB1[280], immediateIndexed
+dcl_input_ps linear v1.xyzw
+dcl_output o0.xyzw
+dcl_temps 2
+mul r1.xyz, v1.xyzx, v1.wwww
+mul r0.xyz, r1.xyzx, cb1[90].yyyy
+mov o0.xyz, r0.xyzx
+ret
+"""
+
+
+def test_hologram_recoloured_only_where_hud_coloured():
+    pytest.importorskip("numpy")
+    new, hit = hm.patch_groups(HOLO_PS)
+    assert hit == ["VoxPilotHudHolo1"] and hm.patch_groups(new)[1] == []
+    # Elite's orange hologram (blue exactly 0): through the matrix (the test matrix swaps red and blue)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (1.0, 0.45, 0.0, 1)) == (0.0, 0.45, 1.0)
+    # anything else the shader draws (blue above 0): untouched
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (0.8, 0.5, 0.3, 1)) == (0.8, 0.5, 0.3)
+    # the flat HUD shaders still recolour everything
+    assert hm.patch_groups(HUD_PS)[1][0] == "VoxPilotHud1"
+
+
+def test_starport_text_takes_the_accent_colour():
+    pytest.importorskip("numpy")
+    accent = (0.2, 1.0, 0.4)
+    # Elite-orange text: the accent colour at the text's brightness
+    assert run_ui(UI_TEXT_PS, (1, 1, 1, 1), 0, 64, (1, 1, 1, 1), v3=(1.0, 0.42, 0.0, 1), accent=accent) == accent
+    assert run_ui(UI_TEXT_PS, (1, 1, 1, 1), 0, 64, (1, 1, 1, 1), v3=(0.5, 0.21, 0.0, 1),
+                  accent=accent) == (0.1, 0.5, 0.2)
+    # white text: just the matrix (white stays white with this matrix)
+    assert run_ui(UI_TEXT_PS, (1, 1, 1, 1), 0, 64, (1, 1, 1, 1), v3=(1, 1, 1, 1), accent=accent) == (1.0, 1.0, 1.0)
+    # a portrait in the main shader is still untouched
+    assert run_ui(UI_MAIN_PS, (0.8, 0.55, 0.4, 1), 1.0, 4, (1, 1, 1, 1)) == (0.8, 0.55, 0.4)
+
+
+def test_accent_default_and_config():
+    gold = hc.PRESETS["Gold"]
+    a = hm.default_accent(gold)
+    assert len(a) == 3 and all(0 <= v <= 1 for v in a)
+    assert hm.default_accent(hc.IDENTITY) == hm.default_accent(hc.IDENTITY)
+    text = hm.config_text(gold, [("Gold", gold, (0.1, 0.2, 0.3))], accent=(0.5, 0.6, 0.7))
+    assert "x14 = 0.5" in text and "y14 = 0.6" in text and "z14 = 0.7" in text
+    assert "x14 = 0.1" in text                       # each preset key carries its own accent
+
+
+def test_editing_a_preset_slot_reloads(tmp_path):
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    lookup = lambda n: hc.PRESETS.get(n)
+    data = {"ships": {"7:krait": "Gold"}}
+    hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)
+    assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)["key"] == "F13"
+    data["accents"] = {"Gold": (0.1, 0.9, 0.1)}       # the slot's accent changed: the keys must be rewritten
+    assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)["key"] == "F24"
