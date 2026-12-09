@@ -113,10 +113,11 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 
 Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
-- **Navigation bar:** tabs only for what you need quickly: **HOME · CREW BOARD · STATIONS** (Ctrl+1 to Ctrl+3). Everything else opens from a Home tile: Voice commands, the commander tools and HUD colour. VoxPilot reopens on the page you last used. On **Home** itself the tabs are hidden and the bar shows only the listener.
+- **Navigation bar:** tabs only for what you need quickly: **HOME · VOICE · CREW BOARD · STATIONS · SETTINGS** (Ctrl+1 to Ctrl+5). Everything else opens from a Home tile: the commander tools and HUD colour. VoxPilot reopens on the page you last used. On **Home** itself the tabs are hidden and the bar shows only the listener.
 - **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
 - **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
-  - **VoxPilot:** Voice commands, Crew board, Station finder, **Settings** (speech engine, microphone, privacy, updates, vJoy and the rest, which used to be a tab of Voice commands) and **Elite controls** (import your keybinds).
+  - **VoxPilot:** Voice commands (your commands and phrases), Crew board, Station finder, **Settings** and **Elite controls** (import your keybinds).
+- **Settings page** (SETTINGS tab or the Home tile): three tabs. **General** has the speech engine, microphone, privacy, updates, vJoy and the rest. **Activation words & listening** has how VoxPilot listens, the listening window, strictness, your activation words and the game-window check. **Voices & replies** has ElevenLabs, each role's voices and its reply lines. These used to be tabs of Voice commands, which now only edits your commands.
   - **Commander tools:** Ship loadout, Engineering, Trade routes, Mining, Road to Riches, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.

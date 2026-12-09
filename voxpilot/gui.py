@@ -43,20 +43,30 @@ class App:
             apply(root)
 
         self._header()
-        self.nb = ttk.Notebook(root)
-        self.nb.pack(fill="both", expand=True, padx=12)
-        self.tab_cmds = ttk.Frame(self.nb, style="Panel.TFrame")
-        self.tab_listen = ttk.Frame(self.nb, style="Panel.TFrame")
-        self.tab_voices = ttk.Frame(self.nb, style="Panel.TFrame")
-        self.nb.add(self.tab_cmds, text="  Commands  ")
-        self.nb.add(self.tab_listen, text="  Activation words & listening  ")
-        self.nb.add(self.tab_voices, text="  Voices & replies  ")
         if shell is not None:
-            # in the main window, settings are a page of their own (a tile on Home)
-            self.tab_setup = ttk.Frame(shell.body, style="Panel.TFrame")
-            self._settings_title(self.tab_setup)
-        else:
+            # main window: this page is just your commands; every setting lives on the Settings page (Home tile)
+            self.tab_cmds = ttk.Frame(root, style="Panel.TFrame")
+            self.tab_cmds.pack(fill="both", expand=True, padx=12)
+            self.settings_page = ttk.Frame(shell.body, style="Panel.TFrame")
+            self._settings_title(self.settings_page)
+            self.nb = ttk.Notebook(self.settings_page)
+            self.nb.pack(fill="both", expand=True, padx=12, pady=(8, 0))
             self.tab_setup = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.tab_listen = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.tab_voices = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_setup, text="  General  ")
+            self.nb.add(self.tab_listen, text="  Activation words & listening  ")
+            self.nb.add(self.tab_voices, text="  Voices & replies  ")
+        else:
+            self.nb = ttk.Notebook(root)
+            self.nb.pack(fill="both", expand=True, padx=12)
+            self.tab_cmds = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.tab_listen = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.tab_voices = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.tab_setup = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_cmds, text="  Commands  ")
+            self.nb.add(self.tab_listen, text="  Activation words & listening  ")
+            self.nb.add(self.tab_voices, text="  Voices & replies  ")
             self.nb.add(self.tab_setup, text="  Settings  ")
         self.el_voices: list[dict] = []
         self.board = None
@@ -881,7 +891,8 @@ class App:
         top.pack(fill="x")
         tk.Label(top, text="SETTINGS", bg=ED["bg"], fg=ED["orange"], font=UF(18, True)).pack(
             side="left", padx=16, pady=(14, 4))
-        tk.Label(top, text="Speech engine, microphone, privacy, updates and more. Changes save as you go.",
+        tk.Label(top, text="Speech engine, listening, activation words, voices, privacy and updates. Changes save "
+                           "as you go.",
                  bg=ED["bg"], fg=ED["mid"], font=UF(11)).pack(side="right", padx=16, pady=(14, 4))
         tk.Frame(page, bg=ED["orange"], height=2).pack(fill="x", padx=16)
 

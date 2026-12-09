@@ -322,7 +322,8 @@ PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("vo
          ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
          ("colony", "COLONISATION"), ("settings", "SETTINGS")]
-NAV_TABS = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS")]
+NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
+            ("settings", "SETTINGS")]
 NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
 
@@ -481,13 +482,13 @@ class HomeView(tk.Frame):
     def build_tiles(self):
         sh = self.shell
         t = [
-            dict(title="Voice commands", sub="Commands, crew voices & settings", icon="mic", section="VoxPilot",
+            dict(title="Voice commands", sub="Your commands and phrases", icon="mic", section="VoxPilot",
                  action=lambda: sh.show("voice")),
             dict(title="Crew board", sub="See your crew's commands", icon="board", section="VoxPilot",
                  action=lambda: sh.show("board")),
             dict(title="Station finder", sub='"Navigator, find …"', icon="finder", section="VoxPilot",
                  action=lambda: sh.show("finder")),
-            dict(title="Settings", sub="Engine, mic, privacy, updates", icon="settings", section="VoxPilot",
+            dict(title="Settings", sub="Engine, listening, voices, privacy", icon="settings", section="VoxPilot",
                  action=lambda: sh.show("settings")),
             dict(title="Elite controls", sub="Import your own keybinds", icon="import", section="VoxPilot",
                  action=lambda: sh.app.import_binds()),
@@ -640,7 +641,7 @@ class Shell:
         voice = ttk.Frame(self.body)
         self.pages["voice"] = voice
         self.app = App(voice, ctl, shell=self)   # its event pump keeps running on every page
-        self.pages["settings"] = self.app.tab_setup
+        self.pages["settings"] = self.app.settings_page
         self.pages["home"] = HomeView(self.body, self)
         root.protocol("WM_DELETE_WINDOW", self.quit)
         for i, (name, _label) in enumerate(NAV_TABS, 1):

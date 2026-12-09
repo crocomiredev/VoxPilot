@@ -1724,9 +1724,9 @@ def test_nav_tabs_hidden_on_home():
     assert not any(name in home for name, _ in hub.PAGES)
     assert {"toggle", "pop", "test", "listener"} <= set(home)
     full = hub.draw_nav(Cv(), 1240, "finder", st={})
-    # only quick-access pages get a tab: Home, Crew board and Stations; the rest open from Home's tiles
-    assert [n for n, _ in hub.NAV_TABS] == ["home", "board", "finder"]
-    assert all(name in full for name, _ in hub.NAV_TABS) and "loadout" not in full and "voice" not in full
+    # only quick-access pages get a tab; the rest open from Home's tiles
+    assert [n for n, _ in hub.NAV_TABS] == ["home", "voice", "board", "finder", "settings"]
+    assert all(name in full for name, _ in hub.NAV_TABS) and "loadout" not in full and "trade" not in full
 
 
 def test_trade_route_against_a_local_stand_in(monkeypatch):
