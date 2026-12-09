@@ -1432,8 +1432,11 @@ DEFAULT_PLOT_STEPS = """\
 #   key <Key>             press a key (Enter, Space, ...)
 #   paste                 Ctrl+V the system name (VoxPilot copies it first)
 #   wait <seconds>
+#   waitmap <seconds>     wait until the galaxy map is open (up to <s> seconds); if it never opens,
+#                         the rest is skipped so nothing gets typed into another screen
+# If the galaxy map is already open, the "bind GalaxyMapOpen" step and the wait after it are skipped.
 bind GalaxyMapOpen
-wait 3
+waitmap 10
 bind UI_Up
 bind UI_Select
 wait 0.5
@@ -1461,19 +1464,66 @@ DEFAULT_KEYS = {"UI_Up": "W", "UI_Down": "S", "UI_Left": "A", "UI_Right": "D", "
                 "UI_Back": "Backspace", "GalaxyMapOpen": "M", "FocusLeftPanel": "1"}
 
 
-def plot_actions(steps_text: str, binds: dict) -> tuple[list, list]:
+# Elite's Status.json "GuiFocus": which screen has focus
+GUI_FOCUS = {0: "cockpit", 1: "right panel", 2: "left panel", 3: "comms panel", 4: "role panel",
+             5: "station services", 6: "galaxy map", 7: "system map", 8: "orrery", 9: "FSS scanner",
+             10: "surface scanner", 11: "codex"}
+GALAXY_MAP = 6
+_PANELS = (1, 2, 3, 4)                    # closed with UI_Back before opening the map
+_MAP_BINDS = {"ship": "GalaxyMapOpen", "srv": "GalaxyMapOpen_Buggy", "foot": "GalaxyMapOpen_Humanoid"}
+MAP_SETTLE_MS = 1000                      # after the map opens, before its search box takes input
+
+
+def vehicle_from_status(st: dict | None) -> str:
+    """"ship", "srv" or "foot" from Status.json flags."""
+    if not st:
+        return "ship"
+    if int(st.get("Flags2", 0) or 0) & 1:
+        return "foot"
+    if int(st.get("Flags", 0) or 0) & 0x04000000:
+        return "srv"
+    return "ship"
+
+
+def plot_actions(steps_text: str, binds: dict, focus: int | None = None, vehicle: str = "ship",
+                 map_check=None) -> tuple[list, list]:
     """Turn the plot steps into executor actions. binds: {EliteBind: action dict}.
+    focus: Elite's GuiFocus right now (None if unknown). If the galaxy map is already open, opening it is
+    skipped (pressing the key again would close it); an open cockpit panel is closed first. vehicle: on foot
+    or in the SRV the galaxy map has its own key. map_check: () -> GuiFocus or None, used by "waitmap".
     Returns (actions, problems)."""
     out, problems = [], []
+    skip_wait = False
     for raw in (steps_text or "").splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         parts = line.split()
         cmd, args = parts[0].lower(), parts[1:]
+        if skip_wait and cmd in ("wait", "waitmap"):
+            skip_wait = False
+            continue
+        skip_wait = False
+        if cmd == "bind" and args and args[0] in _MAP_BINDS.values():
+            if focus == GALAXY_MAP:
+                skip_wait = True                  # already open: don't press it (that would close it)
+                continue
+            if focus in _PANELS:
+                back = binds.get("UI_Back") or {"type": "key", "key": DEFAULT_KEYS["UI_Back"], "mods": [],
+                                                "hold_ms": 60}
+                out += [dict(back, times=1), {"type": "wait", "ms": 500}]
+            own = _MAP_BINDS.get(vehicle, "GalaxyMapOpen")
+            if args[0] == "GalaxyMapOpen" and own != "GalaxyMapOpen" and own in binds:
+                args = [own] + args[1:]
         try:
             if cmd == "wait":
                 out.append({"type": "wait", "ms": int(float(args[0]) * 1000)})
+            elif cmd == "waitmap":
+                ms = int(float(args[0]) * 1000) if args else 10000
+                out.append({"type": "waitfor", "what": "the galaxy map", "ms": ms, "settle_ms": MAP_SETTLE_MS,
+                            "fallback_ms": 3000, "abort": True,
+                            "check": (lambda: None if (f := map_check()) is None else f == GALAXY_MAP)
+                            if map_check else None})
             elif cmd == "paste":
                 out.append({"type": "key", "key": "V", "mods": ["LeftCtrl"], "hold_ms": 60})
             elif cmd == "key":

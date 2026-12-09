@@ -38,6 +38,8 @@ def describe(action: dict) -> str:
         return s + (f"  ×{n}" if n > 1 else "")
     if t == "wait":
         return f"Wait {int(action.get('ms', 0)) / 1000:g}s"
+    if t == "waitfor":
+        return f"Wait for {action.get('what', 'the game')} (up to {int(action.get('ms', 0)) / 1000:g}s)"
     if t == "say":
         return f'Say "{action.get("text", "")}"'
     if t == "sound":
@@ -180,6 +182,33 @@ class Executor:
             time.sleep(min(0.02, max(0, end - time.monotonic())))
         return True
 
+    def _wait_for(self, a: dict):
+        """Wait until a["check"]() is true (then settle_ms more). check() returns None when it can't tell
+        (no Status.json): then just wait fallback_ms. Timing out stops the command if a["abort"]."""
+        check = a.get("check")
+        if self.test_mode:
+            self.log(f"🧪 Test mode: would {describe(a)[0].lower() + describe(a)[1:]}")
+            return None
+        if check is None:
+            self._sleep(int(a.get("fallback_ms", 3000) or 0))
+            return None
+        end = time.monotonic() + int(a.get("ms", 10000) or 0) / 1000
+        while time.monotonic() < end:
+            try:
+                ok = check()
+            except Exception:
+                ok = None
+            if ok is None:
+                self._sleep(int(a.get("fallback_ms", 3000) or 0))
+                return None
+            if ok:
+                self._sleep(int(a.get("settle_ms", 0) or 0))
+                return None
+            if not self._sleep(100):
+                return "stop"
+        self.log(f"{a.get('what', 'The game').capitalize()} didn't open, so I stopped there.")
+        return "stop" if a.get("abort") else None
+
     def _run(self):
         while True:
             cmd = self.q.get()
@@ -188,7 +217,8 @@ class Executor:
                 if self._cancel.is_set():
                     break
                 try:
-                    self._do(a)
+                    if self._do(a) == "stop":
+                        break                  # a "waitfor" timed out: don't press the rest blind
                 except Exception as e:
                     self.log(f"Action failed ({describe(a)}): {e}")
 
@@ -227,6 +257,8 @@ class Executor:
                 self.on_app(a.get("action", ""))
         elif t == "wait":
             self._sleep(int(a.get("ms", 0) or 0))
+        elif t == "waitfor":
+            return self._wait_for(a)
         elif t == "say":
             self.speaker.say(a.get("text", ""))
         elif t == "sound":

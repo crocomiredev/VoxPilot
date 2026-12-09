@@ -2409,3 +2409,59 @@ def test_earnings_session_log(tmp_path):
     # reading again from the saved log: same result, and no journal needs reading
     again = C.EarningsLog.from_dict(Store.saved)
     assert again.update([a, b]) is False and again.sessions()[0]["net"] == 290000
+
+
+def test_plot_course_knows_when_the_galaxy_map_is_open():
+    from voxpilot import finder as f
+    binds = {"GalaxyMapOpen": {"type": "key", "key": "M", "mods": []},
+             "GalaxyMapOpen_Humanoid": {"type": "key", "key": "N", "mods": []},
+             "UI_Back": {"type": "key", "key": "Backspace", "mods": []}}
+    closed, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=0, map_check=lambda: 6)
+    assert closed[0]["key"] == "M" and closed[1]["type"] == "waitfor" and closed[1]["check"]() is True
+    # already open: no M (it would close the map) and no waiting for it
+    open_, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=f.GALAXY_MAP, map_check=lambda: 6)
+    assert all(a.get("key") != "M" for a in open_) and all(a["type"] != "waitfor" for a in open_)
+    assert len(open_) == len(closed) - 2
+    # a cockpit panel is open: back out of it first
+    panel, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=2)
+    assert panel[0]["key"] == "Backspace" and panel[2]["key"] == "M"
+    # on foot the map has its own key
+    foot, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, vehicle=f.vehicle_from_status({"Flags2": 1}))
+    assert foot[0]["key"] == "N"
+    assert f.vehicle_from_status({"Flags": 0x04000000}) == "srv" and f.vehicle_from_status(None) == "ship"
+    # no Status.json: waitmap falls back to a plain wait
+    blind, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds)
+    assert blind[1]["type"] == "waitfor" and blind[1]["check"] is None
+
+
+def test_executor_stops_when_the_map_never_opens():
+    import threading
+    import types
+    from voxpilot import actions
+    pressed = []
+
+    class KB:
+        def press(self, key, mods, ms):
+            pressed.append(key)
+    ex = actions.Executor(KB(), types.SimpleNamespace(say=lambda t: None))
+    done = threading.Event()
+    ex.run({"actions": [{"type": "key", "key": "M"},
+                        {"type": "waitfor", "what": "the galaxy map", "ms": 300, "check": lambda: False,
+                         "abort": True},
+                        {"type": "key", "key": "Enter"}, {"type": "app", "action": "x"}]})
+    ex.on_app = lambda a: done.set()
+    ex.run({"actions": [{"type": "key", "key": "A"},
+                        {"type": "waitfor", "ms": 2000, "check": lambda: True, "settle_ms": 0},
+                        {"type": "key", "key": "B"}, {"type": "app", "action": "x"}]})
+    assert done.wait(5)
+    assert pressed == ["M", "A", "B"]                     # Enter was never pressed into another screen
+
+
+def test_read_navroute(tmp_path):
+    import json as js
+    from voxpilot import journal as jr
+    assert jr.read_navroute(tmp_path) is None
+    (tmp_path / "NavRoute.json").write_text(js.dumps({"event": "NavRoute", "Route": [
+        {"StarSystem": "Sol"}, {"StarSystem": "Wolf 359"}]}))
+    assert [r["StarSystem"] for r in jr.read_navroute(tmp_path)] == ["Sol", "Wolf 359"]
+    assert jr.read_navroute(tmp_path, since=time.time() + 60) is None

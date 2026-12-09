@@ -296,6 +296,10 @@ HELP["finder"] = {
                     "PLOT COURSE plots it in Elite (or opens the navigation panel if it's in your system)."),
         ("BY VOICE", "\"Navigator, find the nearest station with a 5A frame shift drive\", then \"plot a course to the "
                      "nearest one\"."),
+        ("PLOTTING", "VoxPilot checks what's on screen first: if the galaxy map is already open it goes straight to "
+                     "the search, an open cockpit panel is closed, and on foot or in the SRV it uses that map key. "
+                     "It waits for the map to open (and stops if it doesn't), then tells you when the route is "
+                     "plotted and how many jumps it is. PLOT STEPS… changes the steps if your map needs others."),
         ("LAW & DISORDER", "Search for a record cleaner (\"clear my notoriety\") or a syndicate administrator to "
                            "clear your record, and the new modules: scanner scrambler and FSD destabiliser. The "
                            "Copperhead and Anaconda Mk II are ARX early access, so shipyards may not sell them yet."),

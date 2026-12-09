@@ -1100,9 +1100,15 @@ class Controller:
             steps = self.settings.get("finder_insystem_steps") or finder.DEFAULT_INSYSTEM_STEPS
         else:
             steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
-        acts, problems = finder.plot_actions(steps, self.elite_binds())
+        status = self._read_status()
+        focus = status.get("GuiFocus") if status else None
+        acts, problems = finder.plot_actions(steps, self.elite_binds(), focus=focus,
+                                             vehicle=finder.vehicle_from_status(status), map_check=self._gui_focus)
         for p in problems:
             self.log(p, "warn")
+        if not here and focus in (5, 8, 9, 10, 11):
+            self.log(f"You're in the {finder.GUI_FOCUS[focus]}. If the galaxy map doesn't open from there, "
+                     "back out to the cockpit and ask again.", "warn")
         target = name if here else system
         if self.test_mode:
             pass                       # nothing is pressed, so Elite doesn't need to be open
@@ -1128,12 +1134,60 @@ class Controller:
                     + (", name copied" if copied else "") + ".")
         else:
             line = line or f"Plotting a course to {system}, sir."
-            note = (f"🧭 Plotting a course to {system} in the galaxy map" + (" (system name copied)" if copied else "")
-                    + ".")
+            note = (f"🧭 Plotting a course to {system} in the galaxy map"
+                    + (" (already open)" if focus == finder.GALAXY_MAP else "")
+                    + (" (system name copied)" if copied else "") + ".")
+            if acts and not self.test_mode:
+                self._confirm_route(system, word)
         if self.settings.get("finder_speak", True):
             self.say_as(word or self._finder_word(None), line, live=True)
         self.log(note + (" (test mode: key presses only listed)" if self.test_mode else ""), "good")
         return True
+
+    def _read_status(self) -> dict | None:
+        """Elite's Status.json, retrying briefly if it was caught mid-write. None if there isn't one."""
+        from . import journal as jr
+        d = self.journal.dir if self.journal else jr.journal_dir()
+        if not (d / "Status.json").is_file():
+            return None
+        for _ in range(4):
+            st = jr.read_status(d)
+            if st:
+                return st
+            time.sleep(0.03)
+        return None
+
+    def _gui_focus(self):
+        """Which screen has focus in Elite right now (Status.json GuiFocus), or None if unknown."""
+        st = self._read_status()
+        return int(st.get("GuiFocus", 0) or 0) if st else None
+
+    def _confirm_route(self, system: str, word=None, timeout: float = 45.0):
+        """Watch NavRoute.json until Elite writes a route ending at `system`, then say how many jumps it is.
+        If none turns up, say the route couldn't be confirmed (the system may be out of range)."""
+        from . import finder
+        from . import journal as jr
+        d = self.journal.dir if self.journal else jr.journal_dir()
+        start = time.time()
+
+        def work():
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                time.sleep(0.5)
+                route = jr.read_navroute(d, since=start - 1)
+                if route and finder.same_system(route[-1].get("StarSystem"), system):
+                    n = len(route) - 1
+                    self.log(f"🧭 Route to {system} plotted: {n} jump{'s' if n != 1 else ''}.", "good")
+                    if self.settings.get("finder_speak", True):
+                        self.say_as(word or self._finder_word(None),
+                                    f"Course plotted. {n} jump{'s' if n != 1 else ''}.", live=True)
+                    return
+            self.log(f"I couldn't confirm a route to {system}. Check the galaxy map: it may be out of range, "
+                     "or the map didn't open.", "warn")
+            if self.settings.get("finder_speak", True):
+                self.say_as(word or self._finder_word(None),
+                            f"I couldn't confirm the route to {system}, sir.", live=True)
+        threading.Thread(target=work, daemon=True, name="confirm-route").start()
 
     def shutdown(self):
         self.stop_listening()

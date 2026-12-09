@@ -144,6 +144,18 @@ def read_status(d: Path | None = None) -> dict | None:
         return None
 
 
+def read_navroute(d: Path | None = None, since: float = 0.0) -> list | None:
+    """The route in Elite's NavRoute.json (first entry is where you are), or None if the file is missing,
+    mid-write, or older than `since` (a time.time())."""
+    p = (d or journal_dir()) / "NavRoute.json"
+    try:
+        if p.stat().st_mtime < since:
+            return None
+        return json.loads(p.read_text(encoding="utf-8", errors="ignore") or "{}").get("Route") or []
+    except (OSError, ValueError):
+        return None
+
+
 def known_loadouts(d: Path | None = None, max_files: int = 60) -> list[dict]:
     """The newest Loadout event for each of your ships (what's fitted), newest first. Read-only."""
     by_ship: dict = {}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0
+- **Smarter course plotting.** VoxPilot now reads Elite's status file when it plots a course:
+  - If the galaxy map is already open, it doesn't press the map key (that closed it before) and goes straight to the search.
+  - An open cockpit panel is closed first. On foot or in the SRV, it uses that galaxy map key.
+  - It waits until the map has actually opened (up to 10 s) instead of a fixed 3 s, then goes on. If the map never opens, it stops, so the system name and Enter don't land in another screen.
+  - Once Elite has plotted the route, it tells you: "Course plotted. 3 jumps." If no route turns up (out of range, or the map didn't open), it says so.
+- New plot step **waitmap <seconds>** for your own plot steps. Without Elite's status file it waits 3 s, as before.
+
 ## 1.15.2
 - **HUD mod: the shader check turns itself off.** Exporting shaders slows loading and can cause stutters, so a check now runs for one game session: when Elite closes, VoxPilot keeps the results and switches the export off. **Show results** still shows them afterwards.
 - **Fewer settings reloads:** several changes in a row (theme, fade, panels, accent) now send one reload instead of one each, so the game hitches at most once.
