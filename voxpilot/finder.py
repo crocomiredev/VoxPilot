@@ -1428,24 +1428,42 @@ DEFAULT_PLOT_STEPS = """\
 # Plot a course in Elite: opens the galaxy map, searches for the system and plots the route.
 # Edit this if your galaxy map needs different steps. One step per line:
 #   bind <EliteBind>      press the key you've bound to that Elite control
+#   bind? <EliteBind>     the same, but skipped if it has no key
 #   hold <EliteBind> <s>  hold it for <s> seconds
 #   key <Key>             press a key (Enter, Space, ...)
 #   paste                 Ctrl+V the system name (VoxPilot copies it first)
 #   wait <seconds>
-#   waitmap <seconds>     wait until the galaxy map is open (up to <s> seconds); if it never opens,
-#                         the rest is skipped so nothing gets typed into another screen
-# If the galaxy map is already open, the "bind GalaxyMapOpen" step and the wait after it are skipped.
+#   waitmap <s> [settle]  wait until the galaxy map is open (up to <s> seconds), then [settle] seconds
+#                         more while it finishes loading. If it never opens, the rest is skipped so
+#                         nothing gets typed into another screen.
+# If the galaxy map is already open, the "bind GalaxyMapOpen" step and the wait after it are skipped,
+# and VoxPilot first moves the map's cursor back to the top left (left, left, hold up).
 bind GalaxyMapOpen
-waitmap 10
+waitmap 15 2.5
+# up to the search box (twice: the first press only wakes the map's menus) and into it
 bind UI_Up
+wait 0.4
+bind UI_Up
+wait 0.4
 bind UI_Select
-wait 0.5
+wait 0.6
 paste
-wait 0.3
+wait 0.5
 key Enter
-wait 3
+wait 0.5
+# back onto the search box, across to the search button, pick the first result
+bind UI_Down
+wait 0.3
+bind UI_Up
+wait 0.3
 bind UI_Right
-hold UI_Select 1.2
+wait 0.3
+bind UI_Select
+wait 1.5
+# zooming hands the controls back to the map; holding select then plots the route
+bind? CamZoomIn
+wait 0.6
+hold UI_Select 1
 """
 
 DEFAULT_INSYSTEM_STEPS = """\
@@ -1471,7 +1489,8 @@ GUI_FOCUS = {0: "cockpit", 1: "right panel", 2: "left panel", 3: "comms panel", 
 GALAXY_MAP = 6
 _PANELS = (1, 2, 3, 4)                    # closed with UI_Back before opening the map
 _MAP_BINDS = {"ship": "GalaxyMapOpen", "srv": "GalaxyMapOpen_Buggy", "foot": "GalaxyMapOpen_Humanoid"}
-MAP_SETTLE_MS = 1000                      # after the map opens, before its search box takes input
+MAP_SETTLE_MS = 2500                      # the map reports open before it takes input: give it time
+MIN_HOLD_MS = 150                         # the galaxy map misses very short key taps
 
 
 def vehicle_from_status(st: dict | None) -> str:
@@ -1486,14 +1505,43 @@ def vehicle_from_status(st: dict | None) -> str:
 
 
 def plot_actions(steps_text: str, binds: dict, focus: int | None = None, vehicle: str = "ship",
-                 map_check=None) -> tuple[list, list]:
+                 map_check=None, other_device: dict | None = None) -> tuple[list, list]:
     """Turn the plot steps into executor actions. binds: {EliteBind: action dict}.
     focus: Elite's GuiFocus right now (None if unknown). If the galaxy map is already open, opening it is
     skipped (pressing the key again would close it); an open cockpit panel is closed first. vehicle: on foot
     or in the SRV the galaxy map has its own key. map_check: () -> GuiFocus or None, used by "waitmap".
+    other_device: {EliteBind: device} for controls bound only to a joystick/HOTAS (VoxPilot can't press those).
     Returns (actions, problems)."""
     out, problems = [], []
+    other_device = other_device or {}
     skip_wait = False
+
+    def key_for(name):
+        a = binds.get(name)
+        if a is None and name in DEFAULT_KEYS:
+            a = {"type": "key", "key": DEFAULT_KEYS[name], "mods": [], "hold_ms": 60}
+            if name in other_device:
+                problems.append(f"{name} is only bound to your {other_device[name]} in Elite's controls, which "
+                                f"VoxPilot can't press, so it pressed {DEFAULT_KEYS[name]} (Elite's default) "
+                                f"instead. If plotting stops there, give {name} a keyboard key as its secondary "
+                                "binding in Elite (Controls > Interface mode).")
+            else:
+                problems.append(f"{name} isn't bound in your Elite controls; using Elite's default "
+                                f"key {DEFAULT_KEYS[name]}.")
+        return a
+
+    uses_map = any(w in (steps_text or "").split() for w in _MAP_BINDS.values())
+    if focus == GALAXY_MAP and not uses_map:
+        # these steps work from the cockpit (the navigation panel): close the galaxy map first
+        m = key_for(_MAP_BINDS.get(vehicle, "GalaxyMapOpen")) or key_for("GalaxyMapOpen")
+        if m:
+            out += [dict(m, times=1, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 1500}]
+    elif focus == GALAXY_MAP:
+        # already open: the cursor could be anywhere, so bring it back to the top-left menus first
+        left, up = key_for("UI_Left"), key_for("UI_Up")
+        if left and up:
+            out += [dict(left, times=2, gap_ms=250, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 300},
+                    dict(up, times=1, hold_ms=2000), {"type": "wait", "ms": 300}]
     for raw in (steps_text or "").splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
@@ -1511,7 +1559,7 @@ def plot_actions(steps_text: str, binds: dict, focus: int | None = None, vehicle
             if focus in _PANELS:
                 back = binds.get("UI_Back") or {"type": "key", "key": DEFAULT_KEYS["UI_Back"], "mods": [],
                                                 "hold_ms": 60}
-                out += [dict(back, times=1), {"type": "wait", "ms": 500}]
+                out += [dict(back, times=1, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 500}]
             own = _MAP_BINDS.get(vehicle, "GalaxyMapOpen")
             if args[0] == "GalaxyMapOpen" and own != "GalaxyMapOpen" and own in binds:
                 args = [own] + args[1:]
@@ -1519,28 +1567,32 @@ def plot_actions(steps_text: str, binds: dict, focus: int | None = None, vehicle
             if cmd == "wait":
                 out.append({"type": "wait", "ms": int(float(args[0]) * 1000)})
             elif cmd == "waitmap":
-                ms = int(float(args[0]) * 1000) if args else 10000
-                out.append({"type": "waitfor", "what": "the galaxy map", "ms": ms, "settle_ms": MAP_SETTLE_MS,
+                ms = int(float(args[0]) * 1000) if args else 15000
+                settle = int(float(args[1]) * 1000) if len(args) > 1 else MAP_SETTLE_MS
+                out.append({"type": "waitfor", "what": "the galaxy map", "ms": ms, "settle_ms": settle,
                             "fallback_ms": 3000, "abort": True,
                             "check": (lambda: None if (f := map_check()) is None else f == GALAXY_MAP)
                             if map_check else None})
             elif cmd == "paste":
-                out.append({"type": "key", "key": "V", "mods": ["LeftCtrl"], "hold_ms": 60})
+                out.append({"type": "key", "key": "V", "mods": ["LeftCtrl"], "hold_ms": 100})
             elif cmd == "key":
-                out.append({"type": "key", "key": args[0], "mods": [], "hold_ms": 60})
-            elif cmd in ("bind", "hold"):
+                out.append({"type": "key", "key": args[0], "mods": [], "hold_ms": MIN_HOLD_MS})
+            elif cmd in ("bind", "bind?", "hold"):
                 name = args[0]
-                a = binds.get(name)
-                if a is None and name in DEFAULT_KEYS:
-                    a = {"type": "key", "key": DEFAULT_KEYS[name], "mods": [], "hold_ms": 60}
-                    problems.append(f"{name} isn't bound in your Elite controls; using Elite's default "
-                                    f"key {DEFAULT_KEYS[name]}.")
+                a = key_for(name)
                 if a is None:
-                    problems.append(f"{name} has no key in your Elite controls, so plotting can't press it.")
+                    if cmd != "bind?":
+                        problems.append(f"{name} has no key in your Elite controls, so plotting can't press it.")
+                    elif name == "CamZoomIn":
+                        problems.append("Galaxy map zoom in (CamZoomIn) has no key in your Elite controls. Plotting "
+                                        "is more reliable with one: VoxPilot uses it to hand the controls back to "
+                                        "the map before it plots.")
                     continue
-                a = dict(a)
+                a = dict(a, times=1)
                 if cmd == "hold":
                     a["hold_ms"] = int(float(args[1]) * 1000) if len(args) > 1 else 1000
+                else:
+                    a["hold_ms"] = max(int(a.get("hold_ms", 60) or 60), MIN_HOLD_MS)
                 out.append(a)
             else:
                 problems.append(f'Unknown step "{line}".')

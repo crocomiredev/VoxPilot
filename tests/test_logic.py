@@ -846,8 +846,8 @@ def test_finder_location_and_plot_steps():
                                                           "UI_Select": {"type": "joy", "button": 7, "mods": []}})
     kinds = [a["type"] for a in acts]
     assert kinds[0] == "key" and "wait" in kinds and {"type": "key", "key": "V", "mods": ["LeftCtrl"],
-                                                       "hold_ms": 60} in acts
-    assert acts[-1] == {"type": "joy", "button": 7, "mods": [], "hold_ms": 1200}   # hold UI_Select on vJoy
+                                                       "hold_ms": 100} in acts
+    assert acts[-1] == {"type": "joy", "button": 7, "mods": [], "times": 1, "hold_ms": 1000}   # hold UI_Select
     assert any("UI_Up" in p for p in problems)                                    # fell back to a default key
 
 
@@ -2421,7 +2421,20 @@ def test_plot_course_knows_when_the_galaxy_map_is_open():
     # already open: no M (it would close the map) and no waiting for it
     open_, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=f.GALAXY_MAP, map_check=lambda: 6)
     assert all(a.get("key") != "M" for a in open_) and all(a["type"] != "waitfor" for a in open_)
-    assert len(open_) == len(closed) - 2
+    # ...but the cursor goes back to the top-left menus first: left twice, hold up
+    assert open_[0]["key"] == "A" and open_[0]["times"] == 2 and open_[2]["key"] == "W" and open_[2]["hold_ms"] == 2000
+    assert open_[4:] == closed[2:]
+    # in-system steps (navigation panel) with the map open: close the map first
+    insys, _ = f.plot_actions(f.DEFAULT_INSYSTEM_STEPS, binds, focus=f.GALAXY_MAP)
+    assert insys[0]["key"] == "M" and insys[1]["type"] == "wait"
+    # the map's search waits for the map to finish loading, and taps are long enough for it
+    assert closed[1]["settle_ms"] == 2500 and all(a["hold_ms"] >= 150 for a in closed if a["type"] == "key" and not a.get("mods"))
+    # optional steps: no zoom key -> skipped with a tip, not an error
+    _, probs = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds)
+    assert any("CamZoomIn" in p for p in probs)
+    # a control that's only on a HOTAS: say so
+    _, probs = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, other_device={"UI_Up": "ThrustMasterWarthogJoystick"})
+    assert any("UI_Up is only bound to your ThrustMasterWarthogJoystick" in p for p in probs)
     # a cockpit panel is open: back out of it first
     panel, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=2)
     assert panel[0]["key"] == "Backspace" and panel[2]["key"] == "M"

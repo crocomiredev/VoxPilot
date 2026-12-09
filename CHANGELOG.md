@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.16.1
+- **Course plotting gets into the galaxy map search box.** New default steps, based on a sequence known to work in the current galaxy map:
+  - After the map opens, VoxPilot waits 2.5 s more for it to finish loading. It reports open before it takes input, which is why the presses were lost.
+  - It presses up twice to reach the search box, since the first press only wakes the map's menus.
+  - Key taps are longer (150 ms); the map missed very short ones.
+  - After the search, it selects the first result, hands control back to the map (galaxy map zoom in) and holds select to plot.
+- If the map is already open, VoxPilot first moves its cursor back to the top left. Plotting to a station in your own system closes the map before opening the navigation panel.
+- If a control the steps need is only on your joystick/HOTAS (which VoxPilot can't press), the log now says so and how to fix it.
+- New step **bind?** (skipped if the control has no key). **waitmap** takes an optional settle time.
+
 ## 1.16.0
 - **Smarter course plotting.** VoxPilot now reads Elite's status file when it plots a course:
   - If the galaxy map is already open, it doesn't press the map key (that closed it before) and goes straight to the search.

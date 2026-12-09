@@ -1066,6 +1066,7 @@ class Controller:
     def elite_binds(self) -> dict:
         """{EliteBind: action} from your active Elite controls file, plus the profile's own keys."""
         out = {}
+        self._binds_other = {}
         for c in self.profile.get("commands", []):
             if c.get("ed_bind") and c.get("actions"):
                 a = c["actions"][0]
@@ -1075,8 +1076,10 @@ class Controller:
             from . import binds_import as bi
             path = self.settings.get("binds_path") or bi.find_active_binds()[0]
             if path:
-                for name, b in bi.parse_binds_full(path).usable.items():
+                parsed = bi.parse_binds_full(path)
+                for name, b in parsed.usable.items():
                     out.setdefault(name, b.action())
+                self._binds_other = {k: v for k, v in parsed.other_device.items() if k not in out}
         except Exception:
             pass
         return out
@@ -1102,8 +1105,10 @@ class Controller:
             steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
         status = self._read_status()
         focus = status.get("GuiFocus") if status else None
-        acts, problems = finder.plot_actions(steps, self.elite_binds(), focus=focus,
-                                             vehicle=finder.vehicle_from_status(status), map_check=self._gui_focus)
+        binds = self.elite_binds()
+        acts, problems = finder.plot_actions(steps, binds, focus=focus, vehicle=finder.vehicle_from_status(status),
+                                             map_check=self._gui_focus,
+                                             other_device=getattr(self, "_binds_other", {}))
         for p in problems:
             self.log(p, "warn")
         if not here and focus in (5, 8, 9, 10, 11):
