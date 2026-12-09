@@ -2265,7 +2265,7 @@ def test_hud_theme_saved_again_after_elite_closes(monkeypatch):
     def apply(s, startup=False):
         applied.append((s, startup))
         done.set()
-    fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply)
+    fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply, _finish_hud_check=lambda: None)
     controller.Controller._hud_after_exit(fake)
     assert done.wait(5) and applied == [(ship, True)]
 

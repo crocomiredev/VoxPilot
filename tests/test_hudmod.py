@@ -544,3 +544,46 @@ def test_editing_a_preset_slot_reloads(tmp_path):
     assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)["key"] == "F13"
     data["accents"] = {"Gold": (0.1, 0.9, 0.1)}       # the slot's accent changed: the keys must be rewritten
     assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)["key"] == "F24"
+
+
+def test_check_finishes_itself_after_a_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(hm, "CHECK_REPORT", tmp_path / "data" / "shader-check.txt")
+    monkeypatch.setattr(hm, "CHECK_SUMMARY", tmp_path / "data" / "shader-check.json")
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    assert hm.finish_check(g) is None                       # no check running
+    hm.set_checking(g, True)
+    assert hm.finish_check(g) is None                       # on, but Elite hasn't exported anything yet
+    assert hm.status(g)["checking"]
+    (g / "ShaderCache").mkdir(exist_ok=True)
+    (g / "ShaderCache" / "aaaaaaaaaaaaaaaa-ps.txt").write_text(HUD_PS)
+    res = hm.finish_check(g)
+    assert res["patched"] == ["aaaaaaaaaaaaaaaa"]
+    assert not hm.status(g)["checking"] and not hm.has_exports(g)   # export off again, dumps gone
+    last = hm.last_check()
+    assert last["patched"] == ["aaaaaaaaaaaaaaaa"] and "when" in last and hm.CHECK_REPORT.is_file()
+
+
+def test_reloads_close_together_are_merged(monkeypatch):
+    import threading
+    import time as t
+    sent = []
+    done = threading.Event()
+
+    class KB:
+        def press(self, key, mods, ms):
+            sent.append((key, t.monotonic()))
+            done.set()
+    monkeypatch.setattr(hm, "RELOAD_GAP", 0.3)
+    monkeypatch.setattr(hm, "_reload", {"last": 0.0, "queued": False})
+    hm.press("F24", KB())
+    done.wait(2)
+    done.clear()
+    hm.press("F24", KB())                                  # within the gap: queued...
+    hm.press("F24", KB())                                  # ...and this one merged into it
+    hm.press("F13", KB())                                  # preset keys are never held back
+    t.sleep(0.6)
+    keys = [k for k, _ in sent]
+    assert keys.count("F24") == 2 and "F13" in keys
+    f24 = [w for k, w in sent if k == "F24"]
+    assert f24[1] - f24[0] >= 0.25

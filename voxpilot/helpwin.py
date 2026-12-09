@@ -339,8 +339,12 @@ HELP["hud"] = {
         ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. They share their shaders with "
                       "other things, so only HUD-coloured pixels change there."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
-                         "Elite's HUD shaders the mod recolours on your PC and which it missed. STOP THE CHECK when "
-                         "done (it slows loading)."),
+                         "Elite's HUD shaders the mod recolours on your PC and which it missed. The check slows "
+                         "loading, so it turns itself off when Elite closes (the results are kept)."),
+        ("SMOOTH PLAY", "The mod adds a few instructions to HUD and menu pixels only. The first time Elite loads "
+                        "each shader (first session after installing or updating), the mod checks it once and "
+                        "caches the result, so expect a few hitches that session and none after. Themes on "
+                        "instant keys switch with no hitch; other changes need a quick settings reload."),
         ("KEYS", "The mod switches themes with F13 to F24, keys no keyboard has. Don't bind those in Elite."),
         ("DOCKED MENU", "Elite draws the starport services menu once and only redraws it when something changes, so "
                         "after a live theme switch it may keep the old colours until you move around the menu."),

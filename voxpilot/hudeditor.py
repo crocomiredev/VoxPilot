@@ -659,26 +659,29 @@ class HudPanel(ttk.Frame):
             self.log("Shader check on: start Elite, look around, then click Show results.", "good")
 
     def check_results(self):
-        res = hudmod.check_shaders(self.game)
-        if not res["total"]:
+        live = hudmod.has_exports(self.game)
+        if live:
+            res = hudmod.check_shaders(self.game)
+            path = hudmod.save_check(self.game, res)
+        else:
+            res = hudmod.last_check()
+            path = hudmod.CHECK_REPORT if res and hudmod.CHECK_REPORT.is_file() else None
+        if not res or not res.get("total"):
             messagebox.showinfo("Shader check", "No shaders exported yet. Start Elite (restart it if it was "
                                 "running when you started the check), fly around a bit, then try again.",
                                 parent=self)
             return
-        report = hudmod.check_report(self.game, res)
-        path = hudmod.DATA_DIR / "hudmod" / "shader-check.txt"
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            hudmod._write(path, report)
-        except OSError:
-            path = None
-        txt = (f"{res['total']} pixel shaders seen. {len(res['patched'])} HUD shaders and "
-               f"{len(res['ui_patched'])} panel/menu shaders are recoloured by the mod. "
-               + (f"{len(res['missed'])} HUD-like and {len(res['ui_missed'])} panel-like shaders use code the mod "
-                  "doesn't recognise yet: those parts keep their colour." if res["missed"] or res["ui_missed"]
-                  else "None were missed."))
+        txt = ("" if live else f"Results of the check from {res.get('when', 'your last game session')}:\n\n")
+        txt += (f"{res['total']} pixel shaders seen. {len(res['patched'])} HUD shaders and "
+                f"{len(res['ui_patched'])} panel/menu shaders are recoloured by the mod. "
+                + (f"{len(res['missed'])} HUD-like and {len(res['ui_missed'])} panel-like shaders use code the "
+                   "mod doesn't recognise yet: those parts keep their colour." if res["missed"] or res["ui_missed"]
+                   else "None were missed."))
         if path:
             txt += f"\n\nThe full report is in:\n{path}\n(Share it if you'd like those missed shaders added.)"
+        if live:
+            txt += ("\n\nThe check turns itself off when Elite closes (exporting shaders slows the game). "
+                    "Click STOP THE CHECK to turn it off now.")
         messagebox.showinfo("Shader check", txt, parent=self)
 
     def reset_classic(self):

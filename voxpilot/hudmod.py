@@ -40,6 +40,7 @@ import shutil
 import sys
 import time
 import urllib.request
+import threading
 import zipfile
 from pathlib import Path
 
@@ -803,7 +804,53 @@ def read_current_text(text: str):
         return None
 
 
+_reload_lock = threading.Lock()
+
+
 # ---- shader check ---------------------------------------------------------------------------------------
+# Exporting shaders slows the game down (every shader is written to disk as it loads), so a check only runs
+# for one game session: when Elite closes, VoxPilot saves the results and turns the export off.
+CHECK_REPORT = DATA_DIR / "hudmod" / "shader-check.txt"
+CHECK_SUMMARY = DATA_DIR / "hudmod" / "shader-check.json"
+
+
+def has_exports(game_dir) -> bool:
+    folder = Path(game_dir) / "ShaderCache"
+    return folder.is_dir() and next(folder.glob("*-ps.txt"), None) is not None
+
+
+def save_check(game_dir, res: dict):
+    """Keep the check's report and summary in VoxPilot's data (the exported shaders are deleted after).
+    Returns the report's path, or None if it couldn't be written."""
+    try:
+        CHECK_REPORT.parent.mkdir(parents=True, exist_ok=True)
+        _write(CHECK_REPORT, check_report(game_dir, res))
+        _write(CHECK_SUMMARY, json.dumps(dict(res, when=time.strftime("%Y-%m-%d %H:%M"))))
+        return CHECK_REPORT
+    except OSError:
+        return None
+
+
+def last_check() -> dict | None:
+    """The summary of the last saved check, or None."""
+    try:
+        return json.loads(_read(CHECK_SUMMARY)) or None
+    except ValueError:
+        return None
+
+
+def finish_check(game_dir) -> dict | None:
+    """If a check ran (it's on and shaders were exported), save its results and turn it off.
+    Returns the results, or None if there was nothing to finish."""
+    g = Path(game_dir) if game_dir else None
+    if not (g and installed(g) and status(g)["checking"] and has_exports(g)):
+        return None
+    res = check_shaders(g)
+    save_check(g, res)
+    set_checking(g, False)
+    return res
+
+
 def set_checking(game_dir, on: bool) -> bool:
     """Turn 3DMigoto's shader export on/off (on: next game start writes every shader's asm to ShaderCache).
     Takes effect next time Elite starts."""
@@ -871,6 +918,13 @@ def check_report(game_dir, res: dict) -> str:
 
 
 # ---- pressing the mod's keys ----------------------------------------------------------------------------
+# A settings reload (F24) makes 3DMigoto re-read d3dx.ini and look up every shader in its cache again, which
+# costs a short hitch in game. Reloads asked for close together (several settings changed in a row) are
+# merged into one, sent RELOAD_GAP seconds after the last; it reads the newest d3dx.ini anyway.
+RELOAD_GAP = 1.5
+_reload = {"last": 0.0, "queued": False}
+
+
 def press(key: str | None, kb=None):
     """Press one of the mod's keys (F13–F24) in the background, the way voice commands press keys.
     3DMigoto reads them even while VoxPilot's window has focus (check_foreground_window=0)."""
@@ -879,7 +933,21 @@ def press(key: str | None, kb=None):
     import threading
     from . import keys
 
+    delay = 0.0
+    if key == RELOAD_KEY:
+        with _reload_lock:
+            if _reload["queued"]:
+                return                              # one is already on its way
+            now = time.monotonic()
+            delay = max(0.0, _reload["last"] + RELOAD_GAP - now)
+            _reload["last"] = now + delay
+            _reload["queued"] = delay > 0
+
     def go():
+        if delay:
+            time.sleep(delay)
+            with _reload_lock:
+                _reload["queued"] = False
         try:
             (kb or keys.KeyboardBackend()).press(key, [], 120)
         except Exception:

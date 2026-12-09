@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.2
+- **HUD mod: the shader check turns itself off.** Exporting shaders slows loading and can cause stutters, so a check now runs for one game session: when Elite closes, VoxPilot keeps the results and switches the export off. **Show results** still shows them afterwards.
+- **Fewer settings reloads:** several changes in a row (theme, fade, panels, accent) now send one reload instead of one each, so the game hitches at most once.
+- Help: what to expect for smoothness (one-time shader caching after installing or updating, no hitch when switching themes on instant keys).
+
 ## 1.15.1
 - VoxPilot's GitHub home moved to **github.com/crocomiredev/VoxPilot** (the old address redirects). Updates, links and the app's web identifier now use the new address.
 

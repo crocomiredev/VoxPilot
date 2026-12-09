@@ -548,6 +548,7 @@ class Controller:
                     from .binds_import import elite_running
                     if not elite_running():
                         self.apply_ship_hud(self.journal.current, startup=True)
+                        self._finish_hud_check()
                 return
             self._poll_status()
             for kind, data in self.journal.poll():
@@ -611,6 +612,19 @@ class Controller:
         from .finder import Whereabouts
         return Whereabouts()
 
+    def _finish_hud_check(self):
+        """A shader check runs for one game session: once Elite has closed, keep its results and turn the
+        shader export off again (it slows loading and can cause stutters)."""
+        from . import hudcolor as hc
+        from . import hudmod
+        try:
+            res = hudmod.finish_check(hc.ThemeStore().data.get("game_dir"))
+        except Exception:
+            return
+        if res:
+            self.log(f"HUD mod shader check finished ({res['total']} shaders seen) and switched off so the "
+                     "game loads at full speed. See the results under Ship HUD colour > Shader check.", "good")
+
     def _hud_after_exit(self):
         """Elite has quit. Once its process is gone, save the HUD theme again, in case the game wrote its own
         settings back on the way out. Then the theme for the ship you were flying shows next launch."""
@@ -624,6 +638,7 @@ class Controller:
                 time.sleep(2)
                 if not elite_running():
                     self.apply_ship_hud(ship, startup=True)
+                    self._finish_hud_check()
                     return
         threading.Thread(target=work, daemon=True, name="hud-after-exit").start()
 
