@@ -363,14 +363,14 @@ ret
 
 
 def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix=((0, 0, 1), (0, 1, 0), (1, 0, 0)),
-           panels=1.0, accent=(0.2, 1.0, 0.4)):
+           panels=1.0, accent=(0.2, 1.0, 0.4), holo=0):
     """A tiny interpreter for the patched shaders: the colour they output for one pixel."""
     import numpy as np
     new, hit = hm.patch_groups(asm)
     assert hit
     R = {}
     ini = {10: (*matrix[0], 0), 11: (*matrix[1], 0), 12: (*matrix[2], 0), 13: (panels, 0, 0, 0),
-           14: (*accent, 0)}
+           14: (*accent, 0), 15: (holo, 0, 0, 0)}
     V = {"v0": (0.5, 0.5, v0z, 1), "v1": v1, "v2": v2, "v3": v3}
     F = {"cb2[2]": [flags] * 4, "cb1[90]": (0, 1.0, 0, 0)}
 
@@ -404,11 +404,25 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
             if c in mask:
                 reg[i] = vals[i]
 
+    skip = []                                             # if_nz nesting: True while in a branch not taken
     for line in new.splitlines():
         line = line.strip()
         if not line or line.startswith(("//", "ps_", "dcl_", "ret")):
             continue
+        if line == "endif":
+            skip.pop()
+            continue
+        if line == "else":
+            skip[-1] = not skip[-1] if not any(skip[:-1]) else True
+            continue
+        if any(skip):
+            if line.startswith("if_"):
+                skip.append(True)
+            continue
         op, rest = line.split(" ", 1)
+        if op == "if_nz":
+            skip.append(not src(rest)[0])
+            continue
         args = [a.strip() for a in re.split(r",\s*(?![^()]*\))", rest)]
         if op.startswith("sample_indexable"):
             dst(args[0], list(tex) * 1)
@@ -429,6 +443,7 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
                  "eq": lambda: np.array([x == y for x, y in zip(a[0], a[1])], dtype=object),
                  "lt": lambda: np.array([x < y for x, y in zip(a[0], a[1])], dtype=object),
                  "and": lambda: np.array([_and(x, y) for x, y in zip(a[0], a[1])], dtype=object),
+                 "or": lambda: np.array([bool(x) or bool(y) for x, y in zip(a[0], a[1])], dtype=object),
                  "movc": lambda: np.array([y if x else z for x, y, z in zip(a[0], a[1], a[2])], dtype=object)}[op]()
             dst(args[0], list(f))
     return tuple(round(float(v), 3) for v in R["o0"][:3])
@@ -504,11 +519,18 @@ def test_hologram_recoloured_only_where_hud_coloured():
     pytest.importorskip("numpy")
     new, hit = hm.patch_groups(HOLO_PS)
     assert hit == ["VoxPilotHudHolo1"] and hm.patch_groups(new)[1] == []
-    # the hologram is drawn in pure "HUD red": through the matrix (the test matrix swaps red and blue)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (0.7, 0.0, 0.0, 1)) == (0.0, 0.0, 0.7)
-    # anything else the shader draws is untouched, even orange or yellow with no blue at all
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (0.8, 0.5, 0.3, 1)) == (0.8, 0.5, 0.3)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, (1.0, 0.45, 0.0, 1)) == (1.0, 0.45, 0.0)
+    red, orange, star = (0.7, 0.0, 0.0, 1), (1.0, 0.45, 0.0, 1), (1.0, 0.8, 0.5, 1)
+    # not a hologram draw (x15 = 0: stars, lights, ships): nothing changes, whatever the colour
+    for c in (red, orange, star):
+        assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, c) == c[:3]
+    # mode 1, your hologram's hull: only HUD red goes through the matrix (the test matrix swaps red and blue)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, red, holo=1) == (0.0, 0.0, 0.7)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, orange, holo=1) == orange[:3]
+    # mode 2, the target hologram: orange goes through, other colours don't
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, orange, holo=2) == (0.0, 0.45, 1.0)
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, star, holo=2) == star[:3]
+    # mode 3, the outline: everything
+    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, star, holo=3) == (0.5, 0.8, 1.0)
     # the flat HUD shaders still recolour everything
     assert hm.patch_groups(HUD_PS)[1][0] == "VoxPilotHud1"
 
@@ -524,6 +546,13 @@ def test_starport_text_takes_the_accent_colour():
     assert run_ui(UI_TEXT_PS, (1, 1, 1, 1), 0, 64, (1, 1, 1, 1), v3=(1, 1, 1, 1), accent=accent) == (1.0, 1.0, 1.0)
     # a portrait in the main shader is still untouched
     assert run_ui(UI_MAIN_PS, (0.8, 0.55, 0.4, 1), 1.0, 4, (1, 1, 1, 1)) == (0.8, 0.55, 0.4)
+
+
+def test_hologram_shaders_are_flagged_by_hash():
+    text = hm.config_text(hc.PRESETS["Gold"], [])
+    assert "x15 = 0" in text
+    for h, mode in hm.HOLO_SHADERS.items():
+        assert f"[ShaderOverrideVoxPilotHolo-{h}]\r\nhash={h}\r\nx15 = {mode}\r\npost x15 = 0" in text
 
 
 def test_accent_default_and_config():

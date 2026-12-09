@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.3
+- **HUD mod: holograms recolour again, and stars and lights don't.** The game draws holograms with the same shaders it uses for stars, lights and ships, so telling them apart by colour wasn't reliable. Now the mod only touches those shaders while the game is drawing a known hologram shader (picked out by its fingerprint), and then applies that hologram's own colour test: HUD red for your ship's hull, orange for the target hologram, all of it for the outline. Every other draw passes through those shaders unchanged, at no extra cost.
+- If a future game update changes a hologram shader, that hologram just stops changing colour; nothing else gets recoloured by mistake.
+
 ## 1.16.2
 - **HUD mod: the hologram fix no longer recolours other things.** Before, the shared 3D shaders that draw the holograms recoloured any pixel with no blue in it. That caught orange, red and yellow lights, glows and surfaces as well as the hologram. Now they only recolour the exact colour Elite draws HUD elements in (pure red before its colour matrix), the same test EDHM uses there.
 

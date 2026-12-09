@@ -67,10 +67,16 @@ IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 # through the matrix right after it. A marker comment stops the same line being patched twice, and three
 # identical groups (3DMigoto applies one match per group, in name order) cover shaders with up to three lines.
 #
-# The ship/target holograms are drawn by bigger shared 3D shaders (CB1 with 205-333 entries) that also draw
-# other things (cockpit lights, scene effects). There only HUD-coloured pixels are changed: Elite draws the HUD
-# in pure red (red > 0, green and blue exactly 0) and maps that to the HUD colour later, so the test matches
-# nothing else those shaders draw.
+# The ship/target holograms are drawn by big shared 3D shaders (CB1 with 205-333 entries) that also draw the
+# world: stars, lights, ships. Recolouring by colour alone catches those too, so in these shaders the patch
+# does nothing unless 3DMigoto says this draw is a hologram: a [ShaderOverride] for each known hologram shader
+# (by hash, HOLO_SHADERS) sets IniParams x15 to a mode for that draw only and back to 0 after it:
+#   1  HUD red: red > 0, blue exactly 0, green under 1% of red (the hull of your own ship's hologram)
+#   2  hologram orange: green < red, blue < red/5, red < 50x green (the target hologram)
+#   3  everything that shader draws (the hologram's outline)
+# A game update that changes a hologram shader's hash only stops that hologram recolouring.
+HOLO = 15
+HOLO_SHADERS = {"c4f04894e3f6ae79": 1, "29cb4ffbc78ebdfe": 1, "9798f7cba8194a6c": 2, "9c8893e01f362425": 3}
 HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])"
 SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])"
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
@@ -101,14 +107,41 @@ def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False
             f"mad ${{vpB}}.xyz, ${{vpA}}.xyzx, {colour}.{c * 4}, ${{vpB}}.xyzx\\n"]
     if not gated:
         return code + [f"max {dest}.{comps}, ${{vpB}}.{swz}, l(0.000000, 0.000000, 0.000000, 0.000000)\\n"]
+    # hologram shaders: only when 3DMigoto flags the draw (x15 = mode), and only pixels that pass that mode's
+    # colour test; a uniform branch, so the rest of the world these shaders draw costs nothing extra
     keep = colour + "." + ("xyzx" if comps == "xyz" else "xxyz")
-    return code + ["max ${vpB}.xyz, ${vpB}.xyzx, l(0.000000, 0.000000, 0.000000, 0.000000)\\n",
-                   f"lt ${{vpP}}.x, l(0.000000), {colour}.{a}\\n",
-                   f"eq ${{vpP}}.y, {colour}.{b}, l(0.000000)\\n",
-                   f"eq ${{vpP}}.z, {colour}.{c}, l(0.000000)\\n",
-                   "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
-                   "and ${vpP}.x, ${vpP}.z, ${vpP}.x\\n",
-                   f"movc {dest}.{comps}, ${{vpP}}.xxxx, ${{vpB}}.{swz}, {keep}\\n"]
+    r, g, bl = f"{colour}.{a}", f"{colour}.{b}", f"{colour}.{c}"
+    head = [f"ld_indexable(texture1d)(float,float,float,float) ${{vpP}}.w, l({HOLO}, 0, 0, 0), t120.xxxx\\n",
+            "if_nz ${vpP}.w\\n"]
+    test = ["max ${vpB}.xyz, ${vpB}.xyzx, l(0.000000, 0.000000, 0.000000, 0.000000)\\n",
+            # mode 1: HUD red
+            f"lt ${{vpP}}.x, l(0.000000), {r}\\n",
+            f"eq ${{vpP}}.y, {bl}, l(0.000000)\\n",
+            "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+            f"mul ${{vpP}}.y, {g}, l(100.000000)\\n",
+            f"lt ${{vpP}}.y, ${{vpP}}.y, {r}\\n",
+            "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+            "eq ${vpP}.y, ${vpP}.w, l(1.000000)\\n",
+            "and ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+            # mode 2: hologram orange
+            f"lt ${{vpP}}.y, {g}, {r}\\n",
+            f"mul ${{vpP}}.z, {bl}, l(5.000000)\\n",
+            f"lt ${{vpP}}.z, ${{vpP}}.z, {r}\\n",
+            "and ${vpP}.y, ${vpP}.z, ${vpP}.y\\n",
+            f"mul ${{vpP}}.z, {g}, l(50.000000)\\n",
+            f"lt ${{vpP}}.z, {r}, ${{vpP}}.z\\n",
+            "and ${vpP}.y, ${vpP}.z, ${vpP}.y\\n",
+            "eq ${vpP}.z, ${vpP}.w, l(2.000000)\\n",
+            "and ${vpP}.y, ${vpP}.z, ${vpP}.y\\n",
+            "or ${vpP}.x, ${vpP}.y, ${vpP}.x\\n",
+            # mode 3: all of it
+            "eq ${vpP}.z, ${vpP}.w, l(3.000000)\\n",
+            "or ${vpP}.x, ${vpP}.z, ${vpP}.x\\n",
+            f"movc {dest}.{comps}, ${{vpP}}.xxxx, ${{vpB}}.{swz}, {keep}\\n"]
+    tail = ["endif\\n"]
+    if dest.startswith("o"):                # writing the output: it needs a value when the branch is skipped
+        head = [f"mov {dest}.{comps}, {keep}\\n"] + head
+    return head + code + test + tail
 
 
 _KEEP = ["${dcl}${pre}${line}", "// voxpilot-hud\\n"]
@@ -495,7 +528,9 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
     L += ["; the accent colour: menu text in Elite's orange becomes this"] + \
         _accent_lines(accent or default_accent(current))
     L += ["; panels and menus (starport services, ship panels): 1 = recolour, 0 = leave (pictures never change)",
-          f"x{PANELS} = {1 if panels else 0}"]
+          f"x{PANELS} = {1 if panels else 0}",
+          "; hologram mode: set only while a hologram shader draws (see the [ShaderOverride] sections)",
+          f"x{HOLO} = 0"]
     for key, slot in zip(SLOT_KEYS, slots):
         name, m = slot[0], slot[1]
         acc = slot[2] if len(slot) > 2 and slot[2] else default_accent(m)
@@ -503,6 +538,8 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
         L += _matrix_lines(m) + _accent_lines(acc)
         if fade_ms:
             L += [f"transition={int(fade_ms)}", "transition_type=cosine"]
+    for h, mode in HOLO_SHADERS.items():
+        L += ["", f"[ShaderOverrideVoxPilotHolo-{h}]", f"hash={h}", f"x{HOLO} = {mode}", f"post x{HOLO} = 0"]
     for name, pat, rep in REGEX_GROUPS:
         L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}",
               "", f"[ShaderRegex{name}.Pattern]", pat,

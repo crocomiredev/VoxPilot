@@ -340,8 +340,8 @@ HELP["hud"] = {
                              "menus: the window takes the theme's colour and text in Elite's orange takes the "
                              "ACCENT colour (on the Themes tab; DEFAULT picks a lighter shade of the theme). "
                              "Portraits and other pictures keep their own colours."),
-        ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. They share their shaders with "
-                      "other things, so only HUD-coloured pixels change there."),
+        ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. Their shaders also draw stars "
+                      "and lights, so the mod only acts while a known hologram is drawing."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. The check slows "
                          "loading, so it turns itself off when Elite closes (the results are kept)."),
