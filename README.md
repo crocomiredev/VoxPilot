@@ -113,9 +113,9 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 
 Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
-- **Navigation bar:** **HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR**. Click a tab, or press **Ctrl+1** to **Ctrl+6**. VoxPilot reopens on the page you last used.
+- **Navigation bar:** **HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR · LOADOUT**. Click a tab, or press **Ctrl+1** to **Ctrl+7**. VoxPilot reopens on the page you last used. On **Home**, the tabs are hidden (the tiles open every page) and the bar shows only the listener. In a narrow window, the tabs use short names.
 - **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
-- **Home:** launch tiles.
+- **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
   - VoxPilot's own pages, plus **Import Elite controls**.
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
@@ -165,6 +165,20 @@ The **ROAD TO RICHES** tab plans an exploration money route: a loop of nearby sy
 - **Plot course to next stop** (or double-click any stop) sets it in the galaxy map, using the same steps as the station finder.
 - **Voice:** "Navigator, **plot a road to riches**" · "Navigator, **next riches system**" (or "where to next") · "Navigator, **show the road to riches**" · "Navigator, **clear the road to riches**".
 - The route is kept between sessions. Spansh only receives your start (and optional destination) system, jump range and planner choices.
+
+## Ship loadout
+
+Plan a ship's outfitting before you fly to buy it (**LOADOUT** tab or the **Ship loadout** tile). It isn't linked to any voice commands.
+
+- **Pick a ship:** **STOCK** starts from the ship as sold, **EMPTY** strips it down to the cheapest core modules. All 47 ships are there, including the Mandalay, Corsair, Cobra Mk V, Python Mk II, Panther Clipper, Type-11 and Caspian.
+- **Fit modules:** click a slot to see everything that fits it, with power draw, mass and price, then double-click (or **FIT MODULE**). Slots are grouped as **core internals** (armour, power plant, thrusters, FSD, life support, power distributor, sensors, fuel tank and the cargo hatch), **hardpoints**, **utility mounts** and **optional internals**. The game's fitting rules apply: smaller modules in bigger slots, military slots only take reinforcements and shield cell banks, fighter hangars only on ships with a bay, luxury cabins only on liners, and the Type-11's mining hardpoints only take mining tools. It warns if you fit two of something Elite only allows once, like a fuel scoop. Use **FILTER** to narrow the list.
+- **Average cost:** a running tally of hull, armour, modules, total and rebuy (5%), at standard list prices. Some stations sell for less. A stock build adds up to the ship's shop price.
+- **Power:** power plant output against what's drawn with hardpoints **retracted** and **deployed** (weapons only draw power when deployed), as bars split by **priority group**, like Elite's modules panel. Set each module's priority with **◀ ▶** and switch it on or off with **POWER**, as in the game. If you're over capacity, the modules Elite would switch off (whole groups, from priority 5 down) turn red.
+- **Mass** of hull plus modules.
+- **Import from game:** pick any of your ships seen in Elite's journal. VoxPilot reads its modules, priorities and on/off settings. For engineered modules it uses the engineered power draw, power plant output and mass from the journal, marked ✦. Other engineering effects aren't modelled. Your controls and journal are only read, never changed.
+- **Builds:** type a name and click **SAVE**, pick one to load, or **DELETE** it. Builds are kept in `data\loadouts.json`.
+
+Ship and module data comes from the community dataset behind [Coriolis](https://coriolis.io) (EDCD; game data © Frontier Developments). `tools\build_outfitting.py` rebuilds it from a newer copy.
 
 ## Ship HUD colour
 
@@ -273,7 +287,8 @@ Choosing "No" in the update prompt skips that version.
 ```
 VoxPilot.pyw          app entry point
 voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
-voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour
+voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour;
+                      loadout.py / loadoutwin.py / outfitting.json = ship loadout builder
 voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
 data\profiles\        your profiles (JSON)
 models\               speech model(s)

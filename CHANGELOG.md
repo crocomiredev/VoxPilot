@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0
+- **Ship loadout builder** (new **LOADOUT** tab and Home tile, Ctrl+7):
+  - **Fitting:** all 47 ships, stock or empty. Fit armour, core internals, hardpoints, utility mounts and optional internals, following Elite's fitting rules (sizes, military and planetary-approach slots, fighter bays, luxury cabins, Type-11 mining hardpoints, only-one-per-ship modules).
+  - **Average cost:** hull, armour, modules, total and 5% rebuy at list prices. Stock builds match the shop price.
+  - **Power draw:** output against retracted and deployed draw, as bars by priority group. Per-module priority and power on/off. Modules Elite would switch off when you're over capacity are shown in red.
+  - **Mass:** hull plus modules.
+  - **Import from game:** load any of your ships from the journal, with priorities, on/off settings and engineered power, capacity and mass. Nothing in the game files is changed.
+  - **Builds:** save and load named builds (`data\loadouts.json`).
+  - **Not voice-controlled**, by design.
+  - **Data:** the Coriolis community dataset (EDCD; game data © Frontier), rebuilt with `tools/build_outfitting.py`.
+- **Home** hides the navigation tabs and shows only the listener. The tiles open every page.
+- **Narrow windows:** the navigation bar switches to short tab names so the listener keeps its room.
+
 ## 1.6.1
 - **Station finder: fighters and SRVs for your vehicle bay.** "Navigator, where can I buy a Taipan", "…find a Condor", "…a GU-97", "…guardian fighters", "…a Scorpion SRV", "…a Scarab". Elite sells these by rule rather than by stock, so the finder searches for stations with the right hangar in outfitting plus the matching allegiance (fighters), Guardian tech broker (Guardian fighters) or military economy (Scorpion), and says which rule it used. Windows Speech and Whisper know the names.
 - **Search autofill:** suggestions drop down under the search box as you type: modules, ships, fighters and SRVs, services, commodities and filters, including everyday names ("gat" → Multi-Cannon). What you typed first ("5A ", "where can I sell ") is kept. Up/Down, Enter, Tab, click or Escape.

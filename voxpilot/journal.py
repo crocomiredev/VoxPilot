@@ -112,6 +112,20 @@ def known_ships(d: Path | None = None, max_files: int = 60) -> dict[str, Ship]:
     return ships
 
 
+def known_loadouts(d: Path | None = None, max_files: int = 60) -> list[dict]:
+    """The newest Loadout event for each of your ships (what's fitted), newest first. Read-only."""
+    by_ship: dict = {}
+    for p in journals(d)[-max_files:]:
+        try:
+            events = parse_lines(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+        except OSError:
+            continue
+        for ev in events:
+            if ev.get("event") == "Loadout" and ev.get("Ship"):
+                by_ship[ev.get("ShipID", ev["Ship"])] = ev
+    return sorted(by_ship.values(), key=lambda e: str(e.get("timestamp", "")), reverse=True)
+
+
 class JournalWatcher:
     """Call poll() every few seconds; it returns ("ship", Ship) / ("shutdown", None) events."""
 

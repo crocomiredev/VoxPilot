@@ -176,6 +176,12 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         cv.create_oval(cx - s * .32, cy - s * .32, cx + s * .32, cy + s * .32, outline=col, width=2)
         cv.create_oval(cx - s * .58, cy - s * .12, cx + s * .58, cy + s * .12, outline=col, width=2)
         cv.create_text(cx, cy, text="Cr", fill=col, font=("Segoe UI", max(6, int(s * .22)), "bold"))
+    elif kind == "loadout":                      # a ship seen from above, with module slots
+        cv.create_polygon(cx, cy - s * .58, cx + s * .5, cy + s * .45, cx, cy + s * .25, cx - s * .5, cy + s * .45,
+                          outline=col, fill="", width=2)
+        for dy in (-.12, .12):
+            cv.create_rectangle(cx - s * .1, cy + s * dy - s * .07, cx + s * .1, cy + s * dy + s * .07,
+                                outline=col, width=2)
     elif kind == "web":
         cv.create_oval(cx - s * .48, cy - s * .48, cx + s * .48, cy + s * .48, outline=col, width=2)
         cv.create_oval(cx - s * .2, cy - s * .48, cx + s * .2, cy + s * .48, outline=col, width=1)
@@ -280,12 +286,14 @@ def _inside(r, x, y) -> bool:
 # ---- navigation bar (pure drawing, also used for previews) ----------------------------
 TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
 PAGES = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
-         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR")]
+         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT")]
 NAV_H = 54
+SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
 
 
-def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size)):
+def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size), tabs=True):
     """The bar across the top: logo, one tab per program, and the listener in the right-hand corner.
+    tabs=False (on Home, whose tiles open every program) shows only the logo and the listener.
     Returns {name: rect} for the tabs and the listener's buttons."""
     st = st or {}
     h = NAV_H
@@ -303,7 +311,11 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
             return (f if hasattr(f, "measure") else tkfont.Font(font=f)).measure(text)
         except Exception:
             return len(text) * size * 0.75
-    for name, label in PAGES:
+    pages = PAGES if tabs else []
+    # narrow window: short tab names, so the listener keeps its room
+    if pages and 142 + sum(measure(lb, 10) + 26 for _n, lb in pages) > w - 420:
+        pages = [(n, SHORT_TABS.get(n, lb)) for n, lb in pages]
+    for name, label in pages:
         tw = measure(label, 10) + 22
         on, hot = name == active, name == hover
         if on:
@@ -343,7 +355,7 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
                    font=font(9, True))
     hits["test"] = (tx0, 14, tx1, h - 14)
     lx1 = tx0 - 12
-    lx0 = max(x + 14, lx1 - 380)
+    lx0 = max(x + 14, lx1 - (380 if tabs else 560))
     # row 1: status and mic level
     label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
     if test:
@@ -443,6 +455,8 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("riches")),
             dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="VoxPilot",
                  action=lambda: sh.show("hud")),
+            dict(title="Ship loadout", sub="Outfit a ship: cost & power", icon="loadout", section="VoxPilot",
+                 action=lambda: sh.show("loadout")),
             dict(title="Import Elite controls", sub="Use your own keybinds", icon="import", section="VoxPilot",
                  action=lambda: sh.app.import_binds()),
             dict(title="Elite Dangerous", sub="Launch the game", icon="elite", section="Game & tools",
@@ -599,6 +613,9 @@ class Shell:
             elif name == "riches":
                 from .richeswin import RichesPanel
                 v = RichesPanel(self.body, self.ctl)
+            elif name == "loadout":
+                from .loadoutwin import LoadoutPanel
+                v = LoadoutPanel(self.body, self.ctl)
             elif name == "hud":
                 from .hudeditor import HudPanel
                 v = HudPanel(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
@@ -712,7 +729,8 @@ class Shell:
         w = self.nav.winfo_width()
         if w < 50:
             return
-        self.hits = draw_nav(self.nav, w, self.current, self.hover, self.state(), self.font)
+        self.hits = draw_nav(self.nav, w, self.current, self.hover, self.state(), self.font,
+                             tabs=self.current != "home")
 
     def _hit(self, x, y):
         return next((k for k, r in self.hits.items() if k != "listener" and _inside(r, x, y)), None)

@@ -1594,3 +1594,133 @@ def test_search_autofill():
             if s.hint != "filter":
                 assert not f.parse(s.text).empty(), s.text
     assert f.parse("sell painite").selling
+
+
+def test_loadout_stock_ships_and_fitting_rules():
+    from voxpilot import loadout as L
+    assert len(L.ships()) >= 45
+    for key, _name in L.ships():
+        lo = L.Loadout.new(key)
+        t = lo.totals()
+        assert abs(t.total - lo.info["retail_cost"]) <= lo.info["retail_cost"] * 0.005, key   # stock = retail
+        assert t.capacity > 0 and t.retracted <= t.capacity, key
+        assert all(lo.fitted[s.key] for s in lo.slots() if s.kind == "core")
+    lo = L.Loadout.new("anaconda")
+    assert lo.totals().total == 146969451
+    slots = {s.key: s for s in lo.slots()}
+    mil = next(s for s in slots.values() if s.label.startswith("Military"))
+    assert {m["grp"] for m in lo.options(mil)} <= {"hr", "mrp", "scb", "mahr", "ghrp", "gmrp", "gsrp"}
+    pas = next(s for s in slots.values() if s.only == ("pas",))
+    assert {m["grp"] for m in lo.options(pas)} == {"pas"}
+    big = next(s for s in slots.values() if s.kind == "internal" and s.size == 7)
+    grps = {m["grp"] for m in lo.options(big)}
+    assert "fh" in grps and "pcq" not in grps and "pas" not in grps        # Anaconda: fighters, no luxury
+    assert "pcq" in {m["grp"] for m in L.Loadout.new("beluga").options(
+        next(s for s in L.Loadout.new("beluga").slots() if s.kind == "internal"))}
+    assert "fh" not in {m["grp"] for m in L.Loadout.new("python").options(
+        next(s for s in L.Loadout.new("python").slots() if s.kind == "internal" and s.size >= 5))}
+    util = next(s for s in slots.values() if s.kind == "utility")
+    assert all(m["class"] == 0 for m in lo.options(util))
+    huge = next(s for s in slots.values() if s.kind == "hardpoint" and s.size == 4)
+    assert all(1 <= m["class"] <= 4 and m["slot"] == "hardpoint" for m in lo.options(huge))
+    fsd = slots["core2"]
+    assert all(m["grp"] == "fsd" and m["class"] <= 6 for m in lo.options(fsd))
+    import pytest
+    with pytest.raises(ValueError):
+        lo.fit("core0", None)                       # core slots can't be empty
+    with pytest.raises(ValueError):
+        lo.fit(util.key, lo.options(huge)[0]["id"])   # a weapon in a utility mount
+    # Type-11 mining hardpoints only take mining tools
+    t11 = L.Loadout.new("type_11_prospector")
+    mine = next(s for s in t11.slots() if s.only and s.kind == "hardpoint")
+    assert {m["grp"] for m in t11.options(mine)} <= {"abl", "ml", "mvr", "pwa", "scl", "sdm"}
+
+
+def test_loadout_power_and_cost_tally():
+    from voxpilot import loadout as L
+    lo = L.Loadout.new("cobra_mk_iii", stock=False)
+    base = lo.totals()
+    assert base.module_cost > 0 and base.total == base.hull_cost + base.armour_cost + base.module_cost
+    assert base.rebuy == round(base.total * 0.05)
+    hp = [s for s in lo.slots() if s.kind == "hardpoint"]
+    beam = next(m for m in lo.options(hp[0]) if m["grp"] == "bl" and m["class"] == hp[0].size)
+    for s in hp:
+        lo.fit(s.key, next(m for m in lo.options(s) if m["grp"] == "bl" and m["class"] == s.size)["id"])
+    sg_slot = next(s for s in lo.slots() if s.kind == "internal" and s.size == 4)
+    lo.fit(sg_slot.key, next(m for m in lo.options(sg_slot) if m["grp"] == "sg" and m["rating"] == "A")["id"])
+    lo.fitted[sg_slot.key].priority = 2
+    t = lo.totals()
+    weapons = sum(lo.power_of(lo.fitted[s.key]) for s in hp)
+    assert abs(t.deployed - t.retracted - weapons) < 1e-9           # weapons only draw when deployed
+    assert t.module_cost - base.module_cost == sum(L.module(lo.fitted[s.key].id)["cost"]
+                                                   for s in hp + [sg_slot])
+    assert t.by_priority[2][0] == lo.power_of(lo.fitted[sg_slot.key])
+    assert t.deployed > t.capacity                                   # beams overload a stock power plant
+    # Elite switches off whole groups from priority 5 down until the rest fits
+    for s in hp:
+        lo.fitted[s.key].priority = 5
+    t = lo.totals()
+    assert set(t.shut_down) == {s.key for s in hp} and not t.shut_down_retracted
+    # switched off: no draw
+    lo.fitted[sg_slot.key].on = False
+    assert lo.totals().by_priority[2][0] == 0
+    lo.hatch.on = False
+    assert abs(lo.totals().retracted - (t.retracted - lo.power_of(lo.fitted[sg_slot.key]) - L.HATCH_MW)) < 1e-9
+    # one fuel scoop only
+    ints = [s for s in lo.slots() if s.kind == "internal" and not s.only][:2]
+    for s in ints:
+        lo.fit(s.key, next(m for m in lo.options(s) if m["grp"] == "fs")["id"])
+    assert any("fuel scoop" in w for w in lo.totals().warnings)
+    # saving and loading keep everything
+    import json
+    d = lo.to_dict()
+    back = L.Loadout.from_dict(json.loads(json.dumps(d)))
+    assert back.to_dict() == d and back.totals().total == lo.totals().total
+
+
+def test_loadout_from_journal():
+    from voxpilot import loadout as L
+    ev = {"event": "Loadout", "Ship": "krait_mkii", "ShipName": "Wanderer", "HullValue": 42409425,
+          "ModulesValue": 80000000, "Modules": [
+              {"Slot": "Armour", "Item": "krait_mkii_armour_grade3", "On": True, "Priority": 1},
+              {"Slot": "PowerPlant", "Item": "int_powerplant_size7_class5", "On": True, "Priority": 1,
+               "Engineering": {"Modifiers": [{"Label": "PowerCapacity", "Value": 36.3, "OriginalValue": 30}]}},
+              {"Slot": "FrameShiftDrive", "Item": "int_hyperdrive_size5_class5", "On": True, "Priority": 4},
+              {"Slot": "LargeHardpoint1", "Item": "hpt_multicannon_gimbal_large", "On": True, "Priority": 0},
+              {"Slot": "MediumHardpoint2", "Item": "hpt_beamlaser_turret_medium", "On": True, "Priority": 2,
+               "Engineering": {"Modifiers": [{"Label": "PowerDraw", "Value": 7.5, "OriginalValue": 6.0}]}},
+              {"Slot": "TinyHardpoint1", "Item": "hpt_shieldbooster_size0_class5", "On": True, "Priority": 0},
+              {"Slot": "Slot01_Size6", "Item": "int_shieldgenerator_size6_class5", "On": True, "Priority": 0},
+              {"Slot": "Slot03_Size5", "Item": "int_fighterbay_size5_class1", "On": False, "Priority": 3},
+              {"Slot": "PlanetaryApproachSuite", "Item": "int_planetapproachsuite_advanced", "On": True},
+              {"Slot": "CargoHatch", "Item": "modularcargobaydoor", "On": True, "Priority": 2},
+              {"Slot": "ShipCockpit", "Item": "krait_mkii_cockpit"}]}
+    lo, notes = L.from_journal(ev)
+    assert lo.ship == "krait_mkii" and lo.name == "Wanderer" and lo.armour == 2 and not notes
+    t = lo.totals()
+    assert t.capacity == 36.3 and t.paid == 122409425
+    assert lo.fitted["core2"].priority == 5
+    beam = next(f for f in lo.fitted.values() if f and L.module(f.id)["grp"] == "bl")
+    assert lo.power_of(beam) == 7.5 and beam.engineered and beam.priority == 3
+    fh = next(f for f in lo.fitted.values() if f and L.module(f.id)["grp"] == "fh")
+    assert not fh.on and fh.priority == 4
+    assert lo.hatch.priority == 3
+    assert L.module(lo.fitted["core1"].id)["grp"] == "t"           # missing core modules get filled in
+    assert L.ship_by_journal("type9_military") == "type_10_defender"
+    import pytest
+    with pytest.raises(ValueError):
+        L.from_journal({"Ship": "not_a_ship", "Modules": []})
+
+
+def test_nav_tabs_hidden_on_home():
+    pytest.importorskip("tkinter.filedialog")
+    from voxpilot import hub
+
+    class Cv:
+        def __getattr__(self, n):
+            return lambda *a, **k: 1
+    home = hub.draw_nav(Cv(), 1240, "home", st={}, tabs=False)
+    assert not any(name in home for name, _ in hub.PAGES)
+    assert {"toggle", "pop", "test", "listener"} <= set(home)
+    full = hub.draw_nav(Cv(), 1240, "finder", st={})
+    assert all(name in full for name, _ in hub.PAGES) and "loadout" in full
