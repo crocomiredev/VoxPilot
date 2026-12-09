@@ -412,8 +412,8 @@ def uninstall(game_dir, manifest: Path | None = None) -> list[str]:
         removed.append("d3dx.ini")
     for d in rec.get("dirs") or []:
         p = g / d
-        if p.is_dir() and d in ("ShaderCache", "ShaderFixes", "ShaderFromGame"):
-            shutil.rmtree(p, ignore_errors=True)
+        if p.is_dir() and not _is_link(p) and d in ("ShaderCache", "ShaderFixes", "ShaderFromGame"):
+            _remove_tree(p)
             removed.append(d + "\\")
     for log in ("d3d11_log.txt", "d3d11_profile_log.txt", "d3d11_log.txt.bak"):
         if (g / log).is_file() and "files" in rec:
@@ -437,28 +437,97 @@ def can_set_aside(game_dir) -> bool:
     return other_mod(game_dir) in ("EDHM", "another 3DMigoto mod")
 
 
+def _is_link(path) -> bool:
+    """A symbolic link or a Windows junction (EDHM-UI links EDHM-ini and ShaderFixes into the game folder as
+    junctions to its own data folder). These must never be treated as real folders: removing one through
+    rmtree would delete the data it points to."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    import stat
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)  # reparse point
+
+
+def _remove_link(path):
+    """Remove just the link itself; whatever it points to is left alone."""
+    if os.name == "nt" and os.path.isdir(path):
+        os.rmdir(path)            # removes a junction / directory symlink, not its target
+    else:
+        os.unlink(path)
+
+
+def _link_target(path) -> str:
+    t = os.readlink(path)
+    return t[4:] if t.startswith("\\\\?\\") else t
+
+
+def _make_dir_link(target: str, link: Path):
+    """Recreate a folder link. On Windows a junction, which (unlike a symlink) needs no admin rights."""
+    if os.name == "nt":
+        try:
+            import _winapi
+            _winapi.CreateJunction(target, str(link))
+            return
+        except (ImportError, AttributeError, OSError):
+            import subprocess
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), target], check=True,
+                           capture_output=True, creationflags=0x08000000)
+            return
+    os.symlink(target, link, target_is_directory=True)
+
+
+def _remove_tree(path):
+    """Delete a folder VoxPilot made; if it's a link, only the link."""
+    if _is_link(path):
+        _remove_link(path)
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def set_aside_other(game_dir, root: Path | None = None) -> Path:
     """Move EDHM's (or another 3DMigoto mod's) files out of the game folder into a backup folder, so
-    VoxPilot's mod can be installed. Nothing is deleted; restore_set_aside() puts them back. If any move
-    fails, everything already moved goes back and the error is raised."""
+    VoxPilot's mod can be installed. Nothing is deleted. Folders that are links (EDHM-UI's EDHM-ini and
+    ShaderFixes point into its own data folder) aren't moved: only the link is removed, and where it pointed
+    is noted so restore_set_aside() can recreate it. If anything fails, everything goes back as it was."""
     g = Path(game_dir)
     if not can_set_aside(g):
         raise ValueError("there's no EDHM or other 3DMigoto mod here to move aside")
     name = other_mod(g).split()[0]
     dest = Path(root or SET_ASIDE) / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     dest.mkdir(parents=True, exist_ok=False)
-    moved = []
+    links: dict = {}
+    done = []                                  # (item, "moved" | "dirlink" | "filelink")
     try:
         for item in OTHER_MOD_FILES:
             src = g / item
-            if src.exists():
+            if _is_link(src):
+                target = _link_target(src)
+                if os.path.isdir(src):
+                    links[item] = {"dir": target}
+                    _remove_link(src)
+                    done.append((item, "dirlink"))
+                else:                          # a file link: keep a copy of what it pointed to
+                    links[item] = {"file": target}
+                    shutil.copy2(src, dest / item)
+                    _remove_link(src)
+                    done.append((item, "filelink"))
+            elif src.exists():
                 shutil.move(str(src), str(dest / item))
-                moved.append(item)
+                done.append((item, "moved"))
     except Exception:
-        for item in reversed(moved):
-            shutil.move(str(dest / item), str(g / item))
-        shutil.rmtree(dest, ignore_errors=True)
+        for item, how in reversed(done):
+            try:
+                if how == "dirlink":
+                    _make_dir_link(links[item]["dir"], g / item)
+                else:
+                    shutil.move(str(dest / item), str(g / item))
+            except Exception:
+                pass
+        if not any((dest / i).exists() for i, how in done if how != "dirlink"):
+            shutil.rmtree(dest, ignore_errors=True)      # everything went back: drop the empty backup
         raise
+    (dest / "links.json").write_text(json.dumps(links, indent=2), encoding="utf-8")
     (dest / "from.txt").write_text(f"{g}\n{name}\n", encoding="utf-8")
     return dest
 
@@ -477,13 +546,24 @@ def set_aside_folders(game_dir, root: Path | None = None) -> list[Path]:
 
 
 def restore_set_aside(game_dir, folder: Path):
-    """Put a moved-aside mod back (only once VoxPilot's mod is gone and nothing else uses those files)."""
+    """Put a moved-aside mod back (only once VoxPilot's mod is gone and nothing else uses those files),
+    recreating the folder links EDHM-UI had made."""
     g, folder = Path(game_dir), Path(folder)
     if installed(g) or (g / "d3d11.dll").exists() or (g / "d3dx.ini").exists():
         raise FileExistsError("uninstall VoxPilot's HUD mod first")
+    try:
+        links = json.loads((folder / "links.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        links = {}
     for item in OTHER_MOD_FILES:
-        if (folder / item).exists() and not (g / item).exists():
-            shutil.move(str(folder / item), str(g / item))
+        dst = g / item
+        if dst.exists() or _is_link(dst):
+            continue
+        if "dir" in links.get(item, {}):
+            if os.path.isdir(links[item]["dir"]):
+                _make_dir_link(links[item]["dir"], dst)
+        elif (folder / item).exists():
+            shutil.move(str(folder / item), str(dst))
     shutil.rmtree(folder, ignore_errors=True)
 
 

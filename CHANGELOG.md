@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.2
+- **Fixed: "A required privilege is not held" when moving EDHM aside.** EDHM-UI puts EDHM-ini and ShaderFixes in the game folder as links to its own data folder. VoxPilot now removes just those links (EDHM-UI's data stays where it is) and recreates them when you put EDHM back, which needs no admin rights. If moving EDHM aside ever fails, everything goes back and the message says your game folder is unchanged.
+
 ## 1.11.1
 - **EDHM no longer blocks the HUD mod.** If EDHM (or another 3DMigoto mod) is in your game folder, the button now reads **Move EDHM aside and install**: VoxPilot moves EDHM's files to a backup folder (nothing is deleted) and installs its mod. **Uninstall** offers to put EDHM back exactly as it was. If anything fails partway, EDHM is put back automatically.
 - Greyed-out buttons on the mod tab no longer look clickable.

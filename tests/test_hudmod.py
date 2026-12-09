@@ -1,5 +1,6 @@
 """VoxPilot's own HUD mod: config, shader patterns, install/uninstall, instant theme keys, shader check."""
 import io
+import os
 import json
 import re
 import zipfile
@@ -278,3 +279,46 @@ def test_move_edhm_aside_and_back(tmp_path):
     (g / "d3dx.ini").unlink()
     (g / "ReShade.ini").write_text("")
     assert hm.other_mod(g) == "ReShade" and not hm.can_set_aside(g)
+
+
+def test_edhm_ui_folder_links_are_not_followed(tmp_path):
+    """EDHM-UI links EDHM-ini and ShaderFixes into the game folder (junctions to its own data folder). Moving
+    EDHM aside must remove only the links, never what they point to, and restore must recreate them."""
+    g = make_game(tmp_path)
+    data = tmp_path / "EDHM_UI" / "ODYSS" / "EDHM"
+    for d in ("EDHM-Ini", "ShaderFixes"):
+        (data / d).mkdir(parents=True)
+        (data / d / "keep.ini").write_text("EDHM-UI's data")
+    (g / "EDHM-ini").symlink_to(data / "EDHM-Ini", target_is_directory=True)
+    (g / "ShaderFixes").symlink_to(data / "ShaderFixes", target_is_directory=True)
+    (g / "d3d11.dll").write_bytes(b"edhm dll")
+    (g / "d3dx.ini").write_text("; EDHM")
+    aside = hm.set_aside_other(g, root=tmp_path / "aside")
+    assert not (g / "EDHM-ini").exists() and not (g / "ShaderFixes").exists()
+    assert (data / "EDHM-Ini" / "keep.ini").read_text() == "EDHM-UI's data"          # untouched
+    assert json.loads((aside / "links.json").read_text())["EDHM-ini"]["dir"] == str(data / "EDHM-Ini")
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    (g / "ShaderFixes").mkdir()                       # 3DMigoto may make its own
+    hm.uninstall(g, manifest=tmp_path / "m.json")
+    hm.restore_set_aside(g, aside)
+    assert os.path.islink(g / "EDHM-ini") and (g / "EDHM-ini" / "keep.ini").read_text() == "EDHM-UI's data"
+    assert os.path.islink(g / "ShaderFixes") and (g / "d3dx.ini").read_text() == "; EDHM"
+    assert (data / "ShaderFixes" / "keep.ini").is_file()
+
+
+def test_failed_move_puts_everything_back(tmp_path, monkeypatch):
+    g = make_game(tmp_path)
+    (g / "d3d11.dll").write_bytes(b"edhm dll")
+    (g / "d3dx.ini").write_text("; EDHM")
+    (g / "EDHM-ini").mkdir()
+    real_move = hm.shutil.move
+
+    def failing_move(src, dst):
+        if src.endswith("EDHM-ini"):
+            raise PermissionError("A required privilege is not held by the client")
+        return real_move(src, dst)
+    monkeypatch.setattr(hm.shutil, "move", failing_move)
+    with pytest.raises(PermissionError):
+        hm.set_aside_other(g, root=tmp_path / "aside")
+    assert sorted(p.name for p in g.iterdir()) == ["EDHM-ini", "EliteDangerous64.exe", "d3d11.dll", "d3dx.ini"]
+    assert not any((tmp_path / "aside").iterdir())

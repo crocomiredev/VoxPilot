@@ -514,7 +514,11 @@ class HudPanel(ttk.Frame):
                 if need:
                     hudmod.download_engine()      # first, so nothing moves if the download fails
                 if other:
-                    aside = hudmod.set_aside_other(self.game)
+                    try:
+                        aside = hudmod.set_aside_other(self.game)
+                    except Exception as e:
+                        raise Exception(f"Couldn't move {other} aside, so your game folder was left as it "
+                                        f"was.\n\n{e}") from e
                 slots = hudmod.plan_slots(self.store.data, self._theme_name(), self.store.theme)
                 self.store.data["mod_slots"] = [n for n, _ in slots]
                 hudmod.install(self.game, current=self.matrix, slots=slots)
