@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.1
+- **Settings** are a page of their own, opened from a **Settings** tile on Home. They used to be a tab inside Voice commands. The classic single window (`--classic`) still has them as a tab.
+
 ## 1.8.0
 - **Navigation bar** now has tabs only for what you need quickly: **HOME · CREW BOARD · STATIONS** (Ctrl+1 to Ctrl+3). Everything else opens from a Home tile, under **VoxPilot** or the new **Commander tools** section.
 - **Ship loadout:**

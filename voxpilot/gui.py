@@ -48,11 +48,16 @@ class App:
         self.tab_cmds = ttk.Frame(self.nb, style="Panel.TFrame")
         self.tab_listen = ttk.Frame(self.nb, style="Panel.TFrame")
         self.tab_voices = ttk.Frame(self.nb, style="Panel.TFrame")
-        self.tab_setup = ttk.Frame(self.nb, style="Panel.TFrame")
         self.nb.add(self.tab_cmds, text="  Commands  ")
         self.nb.add(self.tab_listen, text="  Activation words & listening  ")
         self.nb.add(self.tab_voices, text="  Voices & replies  ")
-        self.nb.add(self.tab_setup, text="  Settings  ")
+        if shell is not None:
+            # in the main window, settings are a page of their own (a tile on Home)
+            self.tab_setup = ttk.Frame(shell.body, style="Panel.TFrame")
+            self._settings_title(self.tab_setup)
+        else:
+            self.tab_setup = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_setup, text="  Settings  ")
         self.el_voices: list[dict] = []
         self.board = None
         self._commands_tab()
@@ -869,6 +874,17 @@ class App:
     # =====================================================================
     # Setup tab
     # =====================================================================
+    @staticmethod
+    def _settings_title(page):
+        from .crewboard import ED
+        top = tk.Frame(page, bg=ED["bg"])
+        top.pack(fill="x")
+        tk.Label(top, text="SETTINGS", bg=ED["bg"], fg=ED["orange"], font=UF(18, True)).pack(
+            side="left", padx=16, pady=(14, 4))
+        tk.Label(top, text="Speech engine, microphone, privacy, updates and more. Changes save as you go.",
+                 bg=ED["bg"], fg=ED["mid"], font=UF(11)).pack(side="right", padx=16, pady=(14, 4))
+        tk.Frame(page, bg=ED["orange"], height=2).pack(fill="x", padx=16)
+
     def _setup_tab(self):
         s = self.ctl.settings
         f = ttk.Frame(self.tab_setup, style="Panel.TFrame", padding=16)

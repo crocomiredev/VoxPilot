@@ -182,6 +182,14 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         for dy in (-.12, .12):
             cv.create_rectangle(cx - s * .1, cy + s * dy - s * .07, cx + s * .1, cy + s * dy + s * .07,
                                 outline=col, width=2)
+    elif kind == "settings":                     # a gear
+        import math as _m
+        for i in range(8):
+            a = i * _m.pi / 4
+            cv.create_line(cx + _m.cos(a) * s * .3, cy + _m.sin(a) * s * .3, cx + _m.cos(a) * s * .52,
+                           cy + _m.sin(a) * s * .52, fill=col, width=4)
+        cv.create_oval(cx - s * .34, cy - s * .34, cx + s * .34, cy + s * .34, outline=col, width=2)
+        cv.create_oval(cx - s * .13, cy - s * .13, cx + s * .13, cy + s * .13, outline=col, width=2)
     elif kind == "materials":                    # three stacked crystals
         for dx, dy in ((-.3, .2), (.3, .2), (0, -.25)):
             x, y = cx + s * dx, cy + s * dy
@@ -313,7 +321,7 @@ TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "
 PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
          ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION")]
+         ("colony", "COLONISATION"), ("settings", "SETTINGS")]
 NAV_TABS = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS")]
 NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
@@ -479,6 +487,8 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("board")),
             dict(title="Station finder", sub='"Navigator, find …"', icon="finder", section="VoxPilot",
                  action=lambda: sh.show("finder")),
+            dict(title="Settings", sub="Engine, mic, privacy, updates", icon="settings", section="VoxPilot",
+                 action=lambda: sh.show("settings")),
             dict(title="Elite controls", sub="Import your own keybinds", icon="import", section="VoxPilot",
                  action=lambda: sh.app.import_binds()),
             dict(title="Ship loadout", sub="Outfit, engineer, cost & power", icon="loadout", section="Commander tools",
@@ -630,6 +640,7 @@ class Shell:
         voice = ttk.Frame(self.body)
         self.pages["voice"] = voice
         self.app = App(voice, ctl, shell=self)   # its event pump keeps running on every page
+        self.pages["settings"] = self.app.tab_setup
         self.pages["home"] = HomeView(self.body, self)
         root.protocol("WM_DELETE_WINDOW", self.quit)
         for i, (name, _label) in enumerate(NAV_TABS, 1):
