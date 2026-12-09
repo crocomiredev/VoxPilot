@@ -182,6 +182,11 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         for dy in (-.12, .12):
             cv.create_rectangle(cx - s * .1, cy + s * dy - s * .07, cx + s * .1, cy + s * dy + s * .07,
                                 outline=col, width=2)
+    elif kind == "exobio":                       # a sprouting plant
+        cv.create_line(cx, cy + s * .5, cx, cy - s * .2, fill=col, width=2)
+        cv.create_oval(cx - s * .45, cy - s * .35, cx, cy, outline=col, width=2)
+        cv.create_oval(cx, cy - s * .55, cx + s * .45, cy - s * .2, outline=col, width=2)
+        cv.create_line(cx - s * .35, cy + s * .5, cx + s * .35, cy + s * .5, fill=col, width=2)
     elif kind == "settings":                     # a gear
         import math as _m
         for i in range(8):
@@ -321,7 +326,7 @@ TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "
 PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
          ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION"), ("settings", "SETTINGS")]
+         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("settings", "SETTINGS")]
 NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
             ("settings", "SETTINGS")]
 NAV_H = 54
@@ -498,8 +503,10 @@ class HomeView(tk.Frame):
                  section="Commander tools", action=lambda: sh.show("materials")),
             dict(title="Trade routes", sub="Multi-hop profit routes", icon="trade", section="Commander tools",
                  action=lambda: sh.show("trade")),
-            dict(title="Mining", sub="Prospects, tonnes, best prices", icon="mining", section="Commander tools",
+            dict(title="Mining", sub="Hotspots, prospects, prices", icon="mining", section="Commander tools",
                  action=lambda: sh.show("mining")),
+            dict(title="Exobiology", sub="Bio signals, samples, payouts", icon="exobio", section="Commander tools",
+                 action=lambda: sh.show("exobio")),
             dict(title="Road to Riches", sub="Exploration money route", icon="riches", section="Commander tools",
                  action=lambda: sh.show("riches")),
             dict(title="Earnings", sub="Credits this session", icon="earnings", section="Commander tools",
@@ -668,10 +675,11 @@ class Shell:
             elif name == "loadout":
                 from .loadoutwin import LoadoutPanel
                 v = LoadoutPanel(self.body, self.ctl)
-            elif name in ("materials", "mining", "earnings", "carrier", "colony"):
+            elif name in ("materials", "mining", "earnings", "carrier", "colony", "exobio"):
                 from . import commanderwin as cw
                 v = {"materials": cw.MaterialsPanel, "mining": cw.MiningPanel, "earnings": cw.SessionPanel,
-                     "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel}[name](self.body, self.ctl)
+                     "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel, "exobio": cw.ExobioPanel}[name](self.body,
+                                                                                                         self.ctl)
             elif name == "trade":
                 from .tradewin import TradePanel
                 v = TradePanel(self.body, self.ctl)

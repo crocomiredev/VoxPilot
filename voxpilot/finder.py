@@ -17,6 +17,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 SPANSH_URL = "https://spansh.co.uk/api/stations/search"
+BODIES_URL = "https://spansh.co.uk/api/bodies/search"
 USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/matthewbrightdev-source/VoxPilot)"
 
 # ---- what you can ask for -----------------------------------------------------
@@ -847,9 +848,9 @@ def build_request(q: Query, ref_system: str | None = None, ref_coords=None, size
     return body
 
 
-def _post(body: dict, timeout: float = 20) -> dict:
+def _post(body: dict, timeout: float = 20, url: str | None = None) -> dict:
     data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(SPANSH_URL, data=data, method="POST",
+    req = urllib.request.Request(url or SPANSH_URL, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
@@ -1053,6 +1054,70 @@ def search_build(items: list, label: str, ref_system: str | None = None, ref_coo
     q.notes.append(f"{full} station{'s' if full != 1 else ''} nearby stock{'s' if full == 1 else ''} the whole build."
                    if full else "No nearby station stocks the whole build; these have the most of it.")
     return SearchResult(q, found[:limit], ref, "", int(data.get("count") or 0))
+
+
+# ---- mining hotspots ---------------------------------------------------------------------
+# what to mine, where it's usually found, and how (laser or core). Hotspot names as Spansh lists them.
+HOTSPOTS = {
+    "Platinum": ("Metallic", "laser"), "Painite": ("Metallic, Metal Rich", "laser or core"),
+    "Low Temperature Diamonds": ("Icy", "laser or core"), "Void Opals": ("Icy", "core"),
+    "Tritium": ("Icy", "laser"), "Monazite": ("Metal Rich, Metallic", "core or laser"),
+    "Alexandrite": ("Metal Rich, Rocky", "core"), "Benitoite": ("Metal Rich", "core"),
+    "Bromellite": ("Icy", "core or laser"), "Grandidierite": ("Icy", "core"), "Musgravite": ("Rocky, Metal Rich", "core"),
+    "Rhodplumsite": ("Metal Rich", "core"), "Serendibite": ("Rocky, Metal Rich", "core"),
+}
+RING_TYPES = ("Metallic", "Metal Rich", "Rocky", "Icy")
+RESERVES = ("Pristine", "Major", "Common", "Low", "Depleted")
+
+
+@dataclass
+class Hotspot:
+    system: str
+    body: str
+    ring: str
+    ring_type: str
+    distance: float           # ly
+    arrival: float | None     # ls
+    count: int                # hotspots of what you searched for
+    others: str = ""          # other hotspots in the same ring
+    reserve: str = ""
+
+
+def search_hotspots(commodity: str, ref_system: str | None = None, ring_type: str | None = None,
+                    reserve: str | None = None, min_count: int = 1, size: int = 40, post=None) -> tuple[list, str]:
+    """Rings with hotspots of this commodity, nearest first (Spansh body search). Returns (hotspots, error)."""
+    filters: dict = {"ring_signals": [{"comparison": "<=>", "count": [max(1, int(min_count)), 9999],
+                                       "name": [commodity]}]}
+    if ring_type:
+        filters["rings"] = [{"type": [ring_type]}]
+    if reserve:
+        filters["reserve_level"] = {"value": [reserve]}
+    body = {"filters": filters, "reference_system": ref_system or "Sol",
+            "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": 0}
+    try:
+        data = (post or (lambda b: _post(b, url=BODIES_URL)))(body)
+    except urllib.error.HTTPError as e:
+        return [], f"Spansh said: HTTP {e.code}"
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return [], f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+    except ValueError:
+        return [], "Spansh sent back something unexpected."
+    if data.get("error"):
+        return [], str(data["error"])
+    out = []
+    for b in data.get("results") or []:
+        for ring in b.get("rings") or []:
+            if ring_type and str(ring.get("type", "")) != ring_type:
+                continue
+            sig = {str(x.get("name")): int(x.get("count", 0) or 0) for x in ring.get("signals") or [] if x.get("name")}
+            if sig.get(commodity, 0) < max(1, int(min_count)):
+                continue
+            others = ", ".join(f"{n} ×{c}" for n, c in sorted(sig.items(), key=lambda kv: -kv[1]) if n != commodity)
+            out.append(Hotspot(str(b.get("system_name", "?")), str(b.get("name", "?")), str(ring.get("name", "")),
+                               str(ring.get("type", "")), float(b.get("distance", 0) or 0), b.get("distance_to_arrival"),
+                               sig[commodity], others, str(b.get("reserve_level") or "")))
+    out.sort(key=lambda h: (h.distance, -h.count))
+    return out, ("" if out else f"No {commodity} hotspots found near {ref_system or 'Sol'} with those filters.")
 
 
 def result_to_dict(res: SearchResult) -> dict:

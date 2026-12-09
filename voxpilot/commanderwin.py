@@ -144,6 +144,53 @@ class EDPage(tk.Frame):
             out[key] = v
         return out
 
+    def sections(self, parent, items):
+        """Elite-style section buttons ([(key, label)]). Returns {key: frame}; the first is shown."""
+        bar = tk.Frame(parent, bg=ED["bg"])
+        bar.pack(fill="x", pady=(10, 0))
+        holder = tk.Frame(parent, bg=ED["bg"])
+        holder.pack(fill="both", expand=True)
+        frames, btns = {}, {}
+
+        def pick(key):
+            for k, fr in frames.items():
+                fr.pack_forget()
+                btns[k].configure(bg=ED["orange"] if k == key else ED["panel"], fg=ED["ink"] if k == key else ED["orange"])
+            frames[key].pack(fill="both", expand=True)
+            self.section = key
+        for key, label in items:
+            b = tk.Label(bar, text=label, font=self.f(10, True), padx=14, pady=6, cursor="hand2")
+            b.pack(side="left", padx=(0, 4))
+            b.bind("<Button-1>", lambda e, k=key: pick(k))
+            btns[key] = b
+            frames[key] = tk.Frame(holder, bg=ED["bg"])
+        tk.Frame(parent, bg=ED["orange"], height=1).place(in_=bar, relx=0, rely=1.0, relwidth=1.0)
+        pick(items[0][0])
+        return frames
+
+    def current_system(self) -> str:
+        j = getattr(self.ctl, "journal", None)
+        return getattr(getattr(j, "where", None), "system", "") or ""
+
+    def run_bg(self, work, done):
+        """Run work() off the GUI thread and call done(result) back on it."""
+        import threading
+        box = {}
+
+        def go():
+            try:
+                box["r"] = work()
+            except Exception as e:          # shown to you, not swallowed
+                box["r"] = e
+        threading.Thread(target=go, daemon=True).start()
+
+        def check():
+            if "r" in box:
+                done(box["r"])
+            else:
+                self.after(300, check)
+        self.after(300, check)
+
     def find_commodity(self, name, selling, label):
         from . import finder
         q = finder.Query(commodity=name, selling=selling, best_price=selling, label=label)
@@ -318,8 +365,12 @@ class MiningPanel(EDPage):
     TITLE = "MINING"
 
     def build(self):
-        body = tk.Frame(self, bg=ED["bg"])
-        body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        from . import finder
+        self.finder = finder
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("session", "THIS SESSION"), ("find", "FIND RESOURCES TO MINE")])
+        body = fr["session"]
         self.stats = self.stat_row(body, [("REFINED", "t"), ("PER HOUR", "rate"), ("ASTEROIDS PROSPECTED", "pros"),
                                           ("LIMPETS LAUNCHED", "limp"), ("IN THE HOLD", "hold")])
         cols = tk.Frame(body, bg=ED["bg"])
@@ -341,6 +392,97 @@ class MiningPanel(EDPage):
         self.heading(right, "PROSPECTED ASTEROIDS (NEWEST FIRST)")
         self.pros_tv = self.table(right, [("time", "TIME", 70, "w"), ("content", "CONTENT", 80, "w"),
                                           ("mats", "MATERIALS", 330, "w"), ("ml", "MOTHERLODE", 120, "w")], height=14)
+
+        # ---- find resources
+        fd = fr["find"]
+        frow = tk.Frame(fd, bg=ED["bg"])
+        frow.pack(fill="x", pady=(10, 4))
+        tk.Label(frow, text="MINE", bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left")
+        self.what_var = tk.StringVar(value="Platinum")
+        self.what_box = ttk.Combobox(frow, textvariable=self.what_var, width=24, values=list(finder.HOTSPOTS))
+        self.what_box.pack(side="left", padx=(4, 12))
+        self.what_box.bind("<<ComboboxSelected>>", lambda e: self._hint())
+        tk.Label(frow, text="RING", bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left")
+        self.ring_var = tk.StringVar(value="Any")
+        ttk.Combobox(frow, textvariable=self.ring_var, state="readonly", width=11,
+                     values=["Any", *finder.RING_TYPES]).pack(side="left", padx=(4, 12))
+        tk.Label(frow, text="RESERVES", bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left")
+        self.res_var = tk.StringVar(value="Any")
+        ttk.Combobox(frow, textvariable=self.res_var, state="readonly", width=10,
+                     values=["Any", *finder.RESERVES]).pack(side="left", padx=(4, 12))
+        tk.Label(frow, text="AT LEAST", bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left")
+        self.min_var = tk.StringVar(value="1")
+        ttk.Combobox(frow, textvariable=self.min_var, state="readonly", width=3, values=["1", "2", "3"]).pack(
+            side="left", padx=(4, 2))
+        tk.Label(frow, text="HOTSPOTS", bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left", padx=(0, 12))
+        self.search_btn = self.button(frow, "SEARCH NEARBY", self.search, primary=True)
+        self.search_btn.pack(side="left")
+        self.hint = tk.Label(fd, text="", bg=ED["bg"], fg=ED["bright"], font=self.f(10), anchor="w", justify="left",
+                             wraplength=1100)
+        self.hint.pack(fill="x", pady=(2, 0))
+        self.heading(fd, "HOTSPOTS NEAR YOU")
+        self.hot_tv = self.table(fd, [("system", "SYSTEM", 200, "w"), ("ring", "RING", 200, "w"), ("type", "TYPE", 90, "w"),
+                                      ("n", "HOTSPOTS", 80, "e"), ("others", "ALSO IN THE RING", 260, "w"),
+                                      ("ly", "LY", 70, "e"), ("ls", "LS", 80, "e")], height=9)
+        self.hot_tv.bind("<Double-1>", lambda e: self.plot_hotspot())
+        brow = tk.Frame(fd, bg=ED["bg"])
+        brow.pack(fill="x", pady=(6, 0))
+        self.button(brow, "PLOT COURSE", self.plot_hotspot, primary=True).pack(side="left")
+        self.button(brow, "COPY SYSTEM NAME", self.copy_hotspot).pack(side="left", padx=6)
+        self.heading(fd, "RINGS IN THIS SYSTEM (FROM YOUR SCANS)")
+        self.local_tv = self.table(fd, [("ring", "RING", 260, "w"), ("type", "TYPE", 110, "w"),
+                                        ("res", "RESERVES", 100, "w"), ("hot", "HOTSPOTS", 420, "w")], height=5)
+        tk.Label(fd, text="Map a ring with probes (the detailed surface scanner) to reveal its hotspots. Hotspot data: "
+                          "Spansh, from players' scans.", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w").pack(
+            fill="x", pady=(4, 0))
+        self.hotspots: list = []
+        self._hint()
+
+    def _hint(self):
+        what = self.what_var.get().strip()
+        tip = self.finder.HOTSPOTS.get(what)
+        self.hint.configure(text=f"{what}: usually in {tip[0]} rings, {tip[1]} mining." if tip else
+                            "Type any hotspot name Spansh knows, or pick one from the list.")
+
+    def search(self):
+        what = self.what_var.get().strip()
+        if not what or getattr(self, "_busy", False):
+            return
+        ref = self.current_system() or "Sol"
+        ring = None if self.ring_var.get() == "Any" else self.ring_var.get()
+        res = None if self.res_var.get() == "Any" else self.res_var.get()
+        self._busy = True
+        self.hint.configure(text=f"Searching for {what} hotspots near {ref}…")
+        self.run_bg(lambda: self.finder.search_hotspots(what, ref, ring, res, int(self.min_var.get() or 1)),
+                    self._found)
+
+    def _found(self, r):
+        self._busy = False
+        if isinstance(r, Exception):
+            self.hint.configure(text=f"Search failed: {r}")
+            return
+        self.hotspots, err = r
+        self.fill(self.hot_tv, [(str(i), (h.system, h.ring.replace(h.system, "").strip() or h.ring, h.ring_type,
+                                          h.count, h.others, f"{h.distance:.1f}",
+                                          f"{h.arrival:,.0f}" if isinstance(h.arrival, (int, float)) else "–"), ())
+                                for i, h in enumerate(self.hotspots)], keep=False)
+        self.hint.configure(text=err or f"{len(self.hotspots)} rings with {self.what_var.get()} hotspots, nearest first. "
+                                        "Double-click one to plot a course.")
+
+    def _hotspot(self):
+        i = self.selected(self.hot_tv)
+        return self.hotspots[int(i)] if i is not None and int(i) < len(self.hotspots) else None
+
+    def plot_hotspot(self):
+        h = self._hotspot()
+        if h:
+            self.plot_to(h.system)
+
+    def copy_hotspot(self):
+        from . import keys
+        h = self._hotspot()
+        if h:
+            keys.set_clipboard(h.system)
 
     def refresh(self):
         mi = self.cmdr.mining
@@ -367,6 +509,10 @@ class MiningPanel(EDPage):
             prow.append((f"p{i}", (time.strftime("%H:%M", time.localtime(p["t"])), p["content"].replace(";", ""),
                                    mats, p["motherlode"] or ""), ("good",) if p["motherlode"] else ()))
         self.fill(self.pros_tv, prow, keep=False)
+        self.fill(self.local_tv, [(name, (name, r["type"], r["reserve"],
+                                          ", ".join(f"{k} ×{v}" for k, v in sorted(r["hotspots"].items(), key=lambda kv: -kv[1]))
+                                          or "map it with probes to see"), ("good",) if r["hotspots"] else ())
+                                  for name, r in sorted(mi.rings.items())])
         self.sub.configure(text="Counting since you loaded the game" if mi.prospects or mi.refined else
                            "Fire a prospector limpet in Elite to start")
 
@@ -613,3 +759,156 @@ class ColonyPanel(EDPage):
         d = self._site()
         if d and d["system"]:
             self.plot_to(d["system"], d["name"])
+
+
+# ---- exobiology ----------------------------------------------------------------------------
+EXOBIO_GUIDE = [
+    ("WHAT IT IS", "Exobiology is sampling alien plants and bacteria on planet surfaces and selling the data to "
+                   "Vista Genomics. It needs Elite Dangerous: Odyssey, because you sample on foot. Rare species pay "
+                   "millions of credits each, and being the first to log a species on a body pays five times as much."),
+    ("1. GET THE GEAR", "Buy the Genetic Sampler (a hand tool) and a suit, ideally the Artemis suit made for "
+                        "exploration, at a station's Pioneer Supplies (Suits & Weapons). A ship with a planetary "
+                        "vehicle hangar and an SRV makes moving between samples much quicker, and a Detailed Surface "
+                        "Scanner lets you map planets. Use FIND PIONEER SUPPLIES below to find a shop."),
+    ("2. FIND LIFE", "In a new system, honk (the discovery scanner), then open the Full Spectrum Scanner and scan the "
+                     "planets. Bodies with life show Biological signals and a count. Landable bodies with a thin "
+                     "atmosphere are the best bets. VoxPilot lists them on this page as you scan."),
+    ("3. MAP THE PLANET", "Fly close and fire probes from the Detailed Surface Scanner to map the body. That shows "
+                          "which genuses are there (for example Bacterium or Stratum) and colours the regions where "
+                          "they grow. VoxPilot shows each genus and what its species pay."),
+    ("4. TAKE THREE SAMPLES", "Land, get out on foot, aim the Genetic Sampler at the plant and fire it. Each species "
+                              "needs three samples, and each sample must be at least the colony range away from the "
+                              "others of that species (for example 500 m for Bacterium, 800 m for Osseus). This page "
+                              "shows how far you are from your previous samples, and turns green when you're far "
+                              "enough away. The third sample completes the analysis."),
+    ("5. SELL THE DATA", "Hand the data in at Vista Genomics, found in most large stations and some fleet carriers. "
+                         "Unsold data is lost if you die, so cash in big hauls often. Use FIND VISTA GENOMICS below."),
+    ("TIPS", "Start close to home: Bacterium and Fungoida are common but pay little; Stratum, Tussock, Concha and "
+             "Fonticulua can pay over 10 million each. Planets around bright stars, with thin atmospheres and "
+             "temperatures that suit the genus, are the richest. The composition scanner in your SRV and ship "
+             "shows nearby biology when you're close. Flying with friends? Each commander takes and sells their own samples."),
+]
+
+
+class ExobioPanel(EDPage):
+    TITLE = "EXOBIOLOGY"
+
+    def build(self):
+        body = tk.Frame(self, bg=ED["bg"])
+        body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        bar = tk.Frame(body, bg=ED["bg"])
+        bar.pack(fill="x", pady=(10, 0))
+        self.button(bar, "HOW TO GET STARTED", self.help, primary=True).pack(side="left")
+        self.button(bar, "FIND VISTA GENOMICS", lambda: self.find_service("Vista Genomics")).pack(side="left", padx=6)
+        self.button(bar, "FIND PIONEER SUPPLIES", lambda: self.find_service("Pioneer Supplies")).pack(side="left")
+        self.stats = self.stat_row(body, [("SAMPLING", "cur"), ("FROM YOUR LAST SAMPLE", "dist"),
+                                          ("UNSOLD DATA", "unsold"), ("SOLD THIS SESSION", "sold")])
+        self.bar = tk.Canvas(body, height=18, bg=ED["bg"], highlightthickness=0)
+        self.bar.pack(fill="x", pady=(0, 4))
+        cols = tk.Frame(body, bg=ED["bg"])
+        cols.pack(fill="both", expand=True)
+        left = tk.Frame(cols, bg=ED["bg"])
+        left.pack(side="left", fill="both", expand=True)
+        right = tk.Frame(cols, bg=ED["bg"], width=430)
+        right.pack(side="right", fill="both", padx=(12, 0))
+        self.sys_head = tk.Label(left, text="BIOLOGICAL SIGNALS", bg=ED["bg"], fg=ED["bright"], font=self.f(11, True),
+                                 anchor="w")
+        self.sys_head.pack(fill="x", pady=(10, 2))
+        self.bio_tv = self.table(left, [("body", "BODY", 170, "w"), ("n", "SIGNALS", 70, "e"),
+                                        ("genus", "GENUSES (FROM MAPPING)", 280, "w"), ("done", "ANALYSED", 80, "e"),
+                                        ("value", "WORTH, PER SPECIES", 170, "e")], height=12)
+        self.heading(right, "UNSOLD DATA")
+        self.unsold_tv = self.table(right, [("sp", "SPECIES", 210, "w"), ("body", "BODY", 120, "w"),
+                                            ("v", "VALUE", 110, "e")], height=12)
+        self.note = tk.Label(body, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left",
+                             wraplength=1100)
+        self.note.pack(fill="x", pady=(6, 0))
+
+    def find_service(self, service):
+        from . import finder
+        q = finder.Query(services=[service], label=service)
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(f"nearest {service}", query=q)
+
+    def refresh(self):
+        x = self.cmdr.exobio
+        cur = x.current
+        dists = x.distances()
+        if cur:
+            self.stats["cur"].configure(text=f"{cur['species']}  {len(cur['samples'])}/3")
+        else:
+            self.stats["cur"].configure(text="–")
+        w = max(50, self.bar.winfo_width())
+        self.bar.delete("all")
+        if cur and dists:
+            near = min(dists)
+            ok = near >= cur["range"]
+            self.stats["dist"].configure(text=f"{near:,.0f} m of {cur['range']:,} m" + ("  ✓" if ok else ""),
+                                         fg=ED["bright"] if ok else RED)
+            self.bar.create_rectangle(0, 2, w - 1, 16, outline=ED["faint"], fill=ED["bg"])
+            self.bar.create_rectangle(1, 3, 1 + (w - 3) * min(1.0, near / cur["range"]), 15, outline="",
+                                      fill=ED["orange"] if ok else RED)
+        elif cur:
+            self.stats["dist"].configure(text=f"need {cur['range']:,} m" if x.position else "land to measure",
+                                         fg=ED["bright"])
+        else:
+            self.stats["dist"].configure(text="–", fg=ED["bright"])
+        self.stats["unsold"].configure(text=cr(x.unsold_value) if x.unsold else "–")
+        self.stats["sold"].configure(text=cr(x.sold_total) if x.sold_total else "–")
+        self.sys_head.configure(text=f"BIOLOGICAL SIGNALS IN {x.system.upper()}" if x.system else "BIOLOGICAL SIGNALS")
+        rows = []
+        for bid, b in sorted(x.bodies.items(), key=lambda kv: str(kv[1]["name"])):
+            if not b["count"]:
+                continue
+            gen = b["genuses"]
+            vals = [C.genus_values(g) for g in gen]
+            worth = (f"{min(v[0] for v in vals) / 1e6:.1f}M – {max(v[1] for v in vals) / 1e6:.1f}M" if vals and
+                     any(v[1] for v in vals) else "map it to see")
+            done = sum(1 for n in b["done"].values() if n >= 3)
+            name = b["name"].replace(x.system, "").strip() or b["name"]
+            rows.append((str(bid), (name, b["count"], ", ".join(gen) if gen else "map with probes to see",
+                                    f"{done} of {b['count']}", worth), ("good",) if done >= b["count"] else ()))
+        self.fill(self.bio_tv, rows)
+        self.fill(self.unsold_tv, [(f"u{i}", (u["species"], u["body"].replace(u.get("system", ""), "").strip() or u["body"],
+                                              cr(u["value"])), ()) for i, u in enumerate(reversed(x.unsold))], keep=False)
+        bits = []
+        if x.unsold:
+            bits.append(f"{len(x.unsold)} species ({cr(x.unsold_value)} at standard rates, up to 5× if you were "
+                        "first to log them) are lost if you die: sell them at Vista Genomics.")
+        if x.lost:
+            bits.append(f"Lost on your last death: {len(x.lost)} species.")
+        if cur:
+            bits.append(f"Samples of {cur['genus']} must be {cur['range']:,} m apart. Worth {cr(cur['value'])}"
+                        + (f" ({cur['variant']})" if cur.get("variant") else "") + ".")
+        if not x.bodies and not x.unsold and not cur:
+            bits.append("Scan a system with the FSS to list planets with life. New to exobiology? Press HOW TO GET STARTED.")
+        self.note.configure(text="  ".join(bits))
+        self.sub.configure(text=f"Values: Vista Genomics standard payouts")
+
+    def help(self):
+        top = tk.Toplevel(self)
+        top.title("Exobiology: how to get started")
+        top.configure(bg=ED["bg"])
+        top.geometry("760x640")
+        tk.Label(top, text="EXOBIOLOGY: HOW TO GET STARTED", bg=ED["bg"], fg=ED["orange"], font=self.f(16, True),
+                 anchor="w").pack(fill="x", padx=18, pady=(14, 4))
+        tk.Frame(top, bg=ED["orange"], height=2).pack(fill="x", padx=18)
+        fr = tk.Frame(top, bg=ED["bg"])
+        fr.pack(fill="both", expand=True, padx=18, pady=10)
+        txt = tk.Text(fr, bg=ED["bg"], fg=ED["orange"], relief="flat", wrap="word", font=self.f(11), padx=4,
+                      highlightthickness=0, cursor="arrow")
+        sb = ttk.Scrollbar(fr, orient="vertical", command=txt.yview, style="ED.Vertical.TScrollbar")
+        txt.configure(yscrollcommand=sb.set)
+        txt.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        txt.tag_configure("h", foreground=ED["bright"], font=self.f(12, True), spacing1=10, spacing3=4)
+        txt.tag_configure("p", spacing3=6)
+        for head, para in EXOBIO_GUIDE:
+            txt.insert("end", head + "\n", "h")
+            txt.insert("end", para + "\n", "p")
+        txt.insert("end", "\nCOLONY RANGES (MINIMUM DISTANCE BETWEEN SAMPLES)\n", "h")
+        ranges = C.exo_data()["range"]
+        txt.insert("end", "   ".join(f"{g} {m:,} m" for g, m in sorted(ranges.items())) + "\n", "p")
+        txt.configure(state="disabled")
+        self.button(top, "CLOSE", top.destroy, primary=True).pack(pady=(0, 14))

@@ -549,6 +549,7 @@ class Controller:
                     if not elite_running():
                         self.apply_ship_hud(self.journal.current, startup=True)
                 return
+            self._poll_status()
             for kind, data in self.journal.poll():
                 if kind == "ship":
                     self.ui_events.append(("ship", data))
@@ -562,6 +563,21 @@ class Controller:
                         self.ui_events.append(("riches_progress", None))
         except Exception as e:     # the journal is a nice-to-have; never break listening
             self.log(f"Couldn't read Elite's journal: {e}", "dim")
+
+    def _poll_status(self):
+        """Status.json changes several times a second while you move; read it only when it has changed."""
+        from .journal import read_status
+        try:
+            p = self.journal.dir / "Status.json"
+            m = p.stat().st_mtime
+        except (OSError, AttributeError, TypeError):
+            return
+        if m == getattr(self, "_status_mtime", None):
+            return
+        self._status_mtime = m
+        st = read_status(self.journal.dir)
+        if st:
+            self.commander.status(st)
 
     def _start_commander(self):
         """Materials, mining, earnings, carrier and colonisation, rebuilt from your recent journals in the

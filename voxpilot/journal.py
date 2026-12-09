@@ -112,6 +112,14 @@ def known_ships(d: Path | None = None, max_files: int = 60) -> dict[str, Ship]:
     return ships
 
 
+def read_status(d: Path | None = None) -> dict | None:
+    """Elite's Status.json (position, flags), or None if it isn't there or is mid-write."""
+    try:
+        return json.loads(((d or journal_dir()) / "Status.json").read_text(encoding="utf-8", errors="ignore") or "{}")
+    except (OSError, ValueError):
+        return None
+
+
 def known_loadouts(d: Path | None = None, max_files: int = 60) -> list[dict]:
     """The newest Loadout event for each of your ships (what's fitted), newest first. Read-only."""
     by_ship: dict = {}

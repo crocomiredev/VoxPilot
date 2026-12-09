@@ -1942,3 +1942,83 @@ def test_where_to_buy_a_build():
     assert res.stations[1].matched[1].startswith("missing:")
     assert sent["filters"]["services"] and res.query.describe() == "my Krait"
     assert "whole build" in res.query.notes[0]
+
+
+def test_exobiology_tracker():
+    from voxpilot import commander as C
+    assert C.colony_range("Bacterium") == 500 and C.colony_range("Osseus") == 800 and C.colony_range("Stratum") == 500
+    assert C.species_info("$Codex_Ent_Stratum_07_Name;")["name"] == "Stratum Tectonicas"
+    assert C.species_info(name="Fonticulua Fluctus")["value"] == 20000000
+    lo, hi = C.genus_values("Stratum")
+    assert 0 < lo < hi == 19010800
+    # 0.003 degrees of latitude on a 1,000 km planet is about 52 m
+    assert abs(C.surface_distance((10, 20), (10.003, 20), 1_000_000) - 52.36) < 0.1
+    c = C.Commander()
+    for ev in [{"event": "FSDJump", "StarSystem": "HIP 1", "SystemAddress": 1},
+               {"event": "FSSBodySignals", "SystemAddress": 1, "BodyName": "HIP 1 3 a", "BodyID": 12,
+                "Signals": [{"Type": "$SAA_SignalType_Biological;", "Count": 2}]},
+               {"event": "SAASignalsFound", "SystemAddress": 1, "BodyName": "HIP 1 3 a", "BodyID": 12,
+                "Signals": [{"Type": "$SAA_SignalType_Biological;", "Count": 2}],
+                "Genuses": [{"Genus": "$Codex_Ent_Stratum_Genus_Name;", "Genus_Localised": "Stratum"}]}]:
+        c.feed(ev)
+    assert c.exobio.bodies[12]["count"] == 2 and c.exobio.bodies[12]["genuses"] == ["Stratum"]
+    sample = {"event": "ScanOrganic", "Genus_Localised": "Stratum", "Species": "$Codex_Ent_Stratum_07_Name;",
+              "Species_Localised": "Stratum Tectonicas", "Body": 12}
+    c.status({"Latitude": 10.0, "Longitude": 20.0, "PlanetRadius": 1_000_000, "BodyName": "HIP 1 3 a"})
+    c.feed(dict(sample, ScanType="Log"))
+    c.status({"Latitude": 10.003, "Longitude": 20.0, "PlanetRadius": 1_000_000, "BodyName": "HIP 1 3 a"})
+    cur = c.exobio.current
+    assert cur["range"] == 500 and cur["value"] == 19010800 and round(c.exobio.distances()[0]) == 52
+    c.status({"Latitude": 10.03, "Longitude": 20.0, "PlanetRadius": 1_000_000, "BodyName": "HIP 1 3 a"})
+    assert min(c.exobio.distances()) > 500                     # far enough for the next sample
+    c.feed(dict(sample, ScanType="Sample"))
+    c.feed(dict(sample, ScanType="Analyse"))
+    assert c.exobio.current is None and c.exobio.unsold_value == 19010800 and c.exobio.bodies[12]["done"] == {
+        "Stratum Tectonicas": 3}
+    c.feed({"event": "SellOrganicData", "BioData": [{"Species_Localised": "Stratum Tectonicas", "Value": 19010800,
+                                                      "Bonus": 76043200}]})
+    assert not c.exobio.unsold and c.exobio.sold_total == 19010800 + 76043200
+    c.feed(dict(sample, ScanType="Log"))
+    c.feed(dict(sample, ScanType="Sample"))
+    c.feed(dict(sample, ScanType="Analyse"))
+    c.feed({"event": "Died"})
+    assert not c.exobio.unsold and len(c.exobio.lost) == 1     # unsold data is lost when you die
+    c.status({"Flags": 0})
+    assert c.exobio.position is None and c.exobio.distances() == []
+
+
+def test_mining_hotspots():
+    from voxpilot import finder
+    from voxpilot.commander import Commander
+    sent = {}
+    rows = {"results": [{"system_name": "Borann", "name": "Borann A 2", "distance": 12.5, "distance_to_arrival": 800,
+                         "rings": [{"name": "Borann A 2 A Ring", "type": "Metallic",
+                                    "signals": [{"name": "Platinum", "count": 2}, {"name": "Painite", "count": 1}]},
+                                   {"name": "Borann A 2 B Ring", "type": "Icy", "signals": [{"name": "Tritium", "count": 1}]}]},
+                        {"system_name": "Near", "name": "Near 1", "distance": 3.0, "rings": [
+                            {"name": "Near 1 A Ring", "type": "Metallic", "signals": [{"name": "Platinum", "count": 1}]}]}]}
+
+    def post(body):
+        sent.update(body)
+        return rows
+    hot, err = finder.search_hotspots("Platinum", "Sol", ring_type="Metallic", reserve="Pristine", post=post)
+    assert not err and [h.system for h in hot] == ["Near", "Borann"]
+    assert hot[1].count == 2 and hot[1].others == "Painite ×1" and hot[1].ring_type == "Metallic"
+    assert sent["filters"]["ring_signals"][0]["name"] == ["Platinum"] and sent["filters"]["rings"] == [{"type": ["Metallic"]}]
+    assert sent["filters"]["reserve_level"] == {"value": ["Pristine"]} and sent["reference_system"] == "Sol"
+    two, _ = finder.search_hotspots("Platinum", "Sol", min_count=2, post=post)
+    assert [h.system for h in two] == ["Borann"]
+    none, err = finder.search_hotspots("Void Opals", "Sol", post=lambda b: {"results": []})
+    assert not none and "No Void Opals hotspots" in err
+    # rings in the system you're in, from your own scans
+    c = Commander()
+    for ev in [{"event": "FSDJump", "StarSystem": "HIP 9"},
+               {"event": "Scan", "BodyName": "HIP 9 5", "ReserveLevel": "PristineResources",
+                "Rings": [{"Name": "HIP 9 5 A Ring", "RingClass": "eRingClass_MetalRich"}]},
+               {"event": "SAASignalsFound", "BodyName": "HIP 9 5 A Ring", "Signals": [
+                   {"Type": "LowTemperatureDiamond", "Type_Localised": "Low Temperature Diamonds", "Count": 2}]}]:
+        c.feed(ev)
+    assert c.mining.rings["HIP 9 5 A Ring"] == {"type": "Metal Rich", "reserve": "Pristine",
+                                                "hotspots": {"Low Temperature Diamonds": 2}}
+    c.feed({"event": "FSDJump", "StarSystem": "Elsewhere"})
+    assert c.mining.rings == {}

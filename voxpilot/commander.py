@@ -121,6 +121,7 @@ class Mining:
         self.reset()
 
     def reset(self):
+        self.rings: dict = getattr(self, "rings", {})   # rings in this system (kept across resets)
         self.prospects: list[dict] = []
         self.refined: dict[str, int] = {}
         self.first_refined: float | None = None
@@ -132,6 +133,24 @@ class Mining:
         e = ev.get("event")
         if e == "LoadGame":
             self.reset()
+            return True
+        if e in ("Location", "FSDJump", "CarrierJump"):
+            if ev.get("StarSystem") != getattr(self, "system", None):
+                self.rings = {}
+            self.system = ev.get("StarSystem", "")
+            return True
+        if e == "Scan" and ev.get("Rings"):
+            for r in ev["Rings"]:
+                kind = str(r.get("RingClass", "")).replace("eRingClass_", "").replace("MetalRich", "Metal Rich") \
+                    .replace("Metalic", "Metallic")
+                ring = self.rings.setdefault(r.get("Name", ""), {"type": "", "reserve": "", "hotspots": {}})
+                ring["type"] = kind
+                ring["reserve"] = str(ev.get("ReserveLevel", "")).replace("Resources", "")
+            return True
+        if e == "SAASignalsFound" and " Ring" in str(ev.get("BodyName", "")):
+            ring = self.rings.setdefault(ev["BodyName"], {"type": "", "reserve": "", "hotspots": {}})
+            ring["hotspots"] = {_loc(x, "Type"): int(x.get("Count", 0)) for x in ev.get("Signals", [])
+                                if "SAA_SignalType" not in str(x.get("Type", ""))}
             return True
         if e == "ProspectedAsteroid":
             mats = [(_loc(m), float(m.get("Proportion", 0))) for m in ev.get("Materials", [])]
@@ -423,6 +442,154 @@ class Colony:
         return False
 
 
+# ---- exobiology ---------------------------------------------------------------------------
+_EXO: dict | None = None
+
+
+def exo_data() -> dict:
+    global _EXO
+    if _EXO is None:
+        import json
+        from pathlib import Path
+        _EXO = json.loads((Path(__file__).with_name("exobio.json")).read_text(encoding="utf-8"))
+        _EXO["by_name"] = {v["name"].lower(): v for v in _EXO["species"].values()}
+    return _EXO
+
+
+def species_info(key: str = "", name: str = "") -> dict | None:
+    d = exo_data()
+    return d["species"].get(str(key).lower()) or d["by_name"].get(str(name).lower())
+
+
+def colony_range(genus: str) -> int:
+    """Metres between samples of one species (the Codex's colony range)."""
+    r = exo_data()["range"]
+    g = str(genus or "")
+    return r.get(g) or next((v for k, v in r.items() if g.lower().startswith(k.lower())), 100)
+
+
+def genus_values(genus: str) -> tuple[int, int]:
+    vals = [v["value"] for v in exo_data()["species"].values() if v["genus"].lower() == str(genus).lower()]
+    return (min(vals), max(vals)) if vals else (0, 0)
+
+
+def surface_distance(a: tuple, b: tuple, radius: float) -> float:
+    """Metres between two (latitude, longitude) points on a body of this radius (m)."""
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * radius * math.asin(min(1.0, math.sqrt(h)))
+
+
+class Exobio:
+    """Biological signals in the system, the species you're sampling (and how far you are from your previous
+    samples), and analysed data you haven't sold yet."""
+
+    def __init__(self):
+        self.system = ""
+        self.system_address = None
+        self.bodies: dict = {}           # body id -> {"name", "count", "genuses", "atmosphere", "gravity", "temp", "done"}
+        self.current: dict | None = None  # {"species", "genus", "body", "samples": [(lat, lon)], "value", "range"}
+        self.unsold: list[dict] = []      # {"species", "genus", "value", "body", "system", "t"}
+        self.sold_total = 0
+        self.lost: list[dict] = []
+        self.position: dict | None = None  # from Status.json: lat, lon, radius, body
+
+    def status(self, st: dict) -> bool:
+        if st.get("Latitude") is not None and st.get("PlanetRadius"):
+            self.position = {"lat": float(st["Latitude"]), "lon": float(st["Longitude"]),
+                             "radius": float(st["PlanetRadius"]), "body": st.get("BodyName", "")}
+        else:
+            self.position = None
+        return True
+
+    def _body(self, ev) -> dict:
+        bid = ev.get("BodyID", ev.get("Body"))
+        b = self.bodies.setdefault(bid, {"name": "", "count": 0, "genuses": [], "done": {}})
+        if ev.get("BodyName"):
+            b["name"] = ev["BodyName"]
+        return b
+
+    def feed(self, ev: dict) -> bool:
+        e = ev.get("event")
+        if e == "LoadGame":
+            self.sold_total = 0                     # "sold this session"; unsold data carries over
+            return True
+        if e in ("Location", "FSDJump", "CarrierJump"):
+            if ev.get("SystemAddress") != self.system_address:
+                self.bodies = {}
+            self.system, self.system_address = ev.get("StarSystem", ""), ev.get("SystemAddress")
+            return True
+        if e in ("FSSBodySignals", "SAASignalsFound"):
+            if ev.get("SystemAddress") not in (None, self.system_address):
+                return False
+            bio = next((s for s in ev.get("Signals", []) if "Biological" in str(s.get("Type", ""))), None)
+            if not bio and not ev.get("Genuses"):
+                return False
+            b = self._body(ev)
+            if bio:
+                b["count"] = int(bio.get("Count", 0))
+            if ev.get("Genuses"):
+                b["genuses"] = [_loc(g, "Genus") for g in ev["Genuses"]]
+            return True
+        if e == "Scan" and ev.get("BodyID") in self.bodies:
+            b = self._body(ev)
+            b["atmosphere"] = ev.get("Atmosphere") or ev.get("AtmosphereType") or ""
+            if ev.get("SurfaceGravity") is not None:
+                b["gravity"] = float(ev["SurfaceGravity"]) / 9.80665
+            if ev.get("SurfaceTemperature") is not None:
+                b["temp"] = float(ev["SurfaceTemperature"])
+            return True
+        if e == "ScanOrganic":
+            kind = str(ev.get("ScanType", ""))
+            info = species_info(ev.get("Species", ""), ev.get("Species_Localised", "")) or {}
+            name = ev.get("Species_Localised") or info.get("name") or ev.get("Species", "?")
+            genus = ev.get("Genus_Localised") or info.get("genus", "")
+            pos = (self.position["lat"], self.position["lon"]) if self.position else None
+            if kind == "Log" or not self.current or self.current["species"] != name:
+                self.current = {"species": name, "genus": genus, "body": ev.get("Body"), "samples": [],
+                                "value": info.get("value", 0), "range": colony_range(info.get("genus") or genus),
+                                "variant": ev.get("Variant_Localised", "")}
+            if pos:
+                self.current["samples"].append(pos)
+            else:
+                self.current["samples"].append(None)
+            b = self.bodies.get(ev.get("Body"))
+            if kind == "Analyse":
+                self.unsold.append({"species": name, "genus": genus, "value": info.get("value", 0),
+                                    "body": (b or {}).get("name") or (self.position or {}).get("body", ""),
+                                    "system": self.system, "t": _ts(ev)})
+                if b is not None:
+                    b["done"][name] = 3
+                self.current = None
+            elif b is not None:
+                b["done"][name] = len(self.current["samples"])
+            return True
+        if e == "SellOrganicData":
+            sold = [str(x.get("Species_Localised") or x.get("Species", "")).lower() for x in ev.get("BioData", [])]
+            for nm in sold:
+                hit = next((u for u in self.unsold if u["species"].lower() == nm), None)
+                if hit:
+                    self.unsold.remove(hit)
+            self.sold_total += sum(int(x.get("Value", 0)) + int(x.get("Bonus", 0)) for x in ev.get("BioData", []))
+            return True
+        if e in ("Died", "Resurrect") and self.unsold:
+            self.lost, self.unsold, self.current = list(self.unsold), [], None
+            return True
+        return False
+
+    @property
+    def unsold_value(self) -> int:
+        return sum(u["value"] for u in self.unsold)
+
+    def distances(self) -> list[float]:
+        """Metres from where you are now to each previous sample of the species you're sampling."""
+        if not (self.current and self.position):
+            return []
+        here = (self.position["lat"], self.position["lon"])
+        return [surface_distance(here, p, self.position["radius"]) for p in self.current["samples"] if p]
+
+
 # ---- all of it together ------------------------------------------------------------------
 @dataclass
 class Commander:
@@ -431,6 +598,7 @@ class Commander:
     session: Session = field(default_factory=Session)
     carrier: Carrier = field(default_factory=Carrier)
     colony: Colony = field(default_factory=Colony)
+    exobio: Exobio = field(default_factory=Exobio)
     cargo: dict = field(default_factory=dict)          # what's in your hold: name -> tonnes
     cargo_capacity: int | None = None
     credits: int | None = None
@@ -440,7 +608,7 @@ class Commander:
     def feed(self, ev: dict):
         e = ev.get("event")
         changed = False
-        for part in (self.materials, self.mining, self.session, self.carrier, self.colony):
+        for part in (self.materials, self.mining, self.session, self.carrier, self.colony, self.exobio):
             changed = part.feed(ev) or changed
         if e == "Cargo" and ev.get("Vessel", "Ship") == "Ship" and "Inventory" in ev:
             self.cargo = {_commodity(i): int(i.get("Count", 0)) for i in ev["Inventory"]}
@@ -458,6 +626,11 @@ class Commander:
             self.docked = None
             changed = True
         if changed:
+            self.version += 1
+
+    def status(self, st: dict):
+        """Elite's Status.json changed (your position on a planet, among other things)."""
+        if self.exobio.status(st):
             self.version += 1
 
     def prime(self, files: list) -> None:

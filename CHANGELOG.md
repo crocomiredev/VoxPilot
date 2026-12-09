@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+- **Exobiology** (new Commander tools tile):
+  - **Systems:** planets with biological signals in the system you're in, with their genuses once mapped and what each genus's species pay.
+  - **Sampling:** the species you're sampling (1/3, 2/3), with a live distance from your previous samples that turns green once you're past that genus's colony range.
+  - **Data:** unsold data and its value (lost if you die), and what you've sold this session.
+  - **Buttons:** HOW TO GET STARTED (a step-by-step guide, with colony ranges), FIND VISTA GENOMICS and FIND PIONEER SUPPLIES.
+  - **Data sources:** species payouts from the EDMC-BioScan tables; colony ranges from the in-game Codex.
+- **Mining: find resources to mine** (new tab):
+  - **Search:** rings with hotspots of what you want to mine (Platinum, Painite, Low Temperature Diamonds, Void Opals, Tritium and the rest), nearest first. Filter by ring type, reserves and number of hotspots; it also lists the other hotspots in each ring. Plot a course or copy the system.
+  - **Your system:** rings you've scanned, with their type, reserves and hotspots.
+  - **Tips:** which ring type and mining method suit each commodity.
+
 ## 1.8.2
 - **All settings on the Settings page**, in three tabs: **General**, **Activation words & listening** and **Voices & replies**. The last two used to be tabs of Voice commands, which is now just your commands.
 - **Navigation bar:** **HOME · VOICE · CREW BOARD · STATIONS · SETTINGS** (Ctrl+1 to Ctrl+5). VOICE is back, and SETTINGS is new.

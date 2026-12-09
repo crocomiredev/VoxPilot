@@ -210,6 +210,18 @@ The **Mining** tile counts your mining session from the journal (since you loade
 - **Refined:** per commodity, with the average share of it in the asteroids you prospected.
 - **Prospected asteroids:** newest first, with material content, the top materials and any motherlode (core) material.
 - **FIND BEST PRICE** searches nearby markets that buy the selected commodity and lists the best price first, on the Stations page.
+- **Find resources to mine** (second tab): pick a commodity (Platinum, Painite, Low Temperature Diamonds, Void Opals, Tritium, Monazite and more), optionally a ring type, reserve level and minimum number of hotspots, and **SEARCH NEARBY** lists rings with hotspots of it, nearest first, with the other hotspots in each ring. Double-click (or **PLOT COURSE**) to plot a course. It also says which ring type and mining method usually suit each commodity, and lists the rings you've scanned in the system you're in with their hotspots. Hotspot data comes from Spansh.
+
+## Exobiology
+
+The **Exobiology** tile, for sampling alien life on foot (Odyssey). **HOW TO GET STARTED** opens a step-by-step guide: the gear to buy, finding and mapping planets with life, taking three samples, the colony range for each genus, and selling.
+
+- **Biological signals** in the system you're in, from your FSS scans: each planet's signal count, its genuses once you map it with probes, how many species you've analysed there, and what that genus's species pay.
+- **Sampling:** the species you're sampling and how many of its three samples you have, with a live distance from your previous samples (from Elite's Status.json). It turns green when you're past the genus's colony range (500 m for Bacterium, 800 m for Osseus, and so on).
+- **Unsold data** and its value at Vista Genomics' standard rates (being the first to log a species pays up to five times more). Unsold data is lost if you die, so the page reminds you. It also shows what you've sold this session.
+- **FIND VISTA GENOMICS** and **FIND PIONEER SUPPLIES** search the nearest stations on the Stations page.
+
+Species payouts come from the EDMC-BioScan plugin's tables; colony ranges are the in-game Codex's. `tools\build_exobio.py` rebuilds the data.
 
 ## Earnings
 
@@ -332,7 +344,8 @@ VoxPilot.pyw          app entry point
 voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
 voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour;
                       loadout.py / loadoutwin.py / outfitting.json = ship loadout builder;
-                      commander.py / commanderwin.py = engineering, mining, earnings, carrier, colonisation;
+                      commander.py / commanderwin.py = engineering, mining, exobiology, earnings, carrier,
+                      colonisation; exobio.json = exobiology species data;
                       trade.py / tradewin.py = trade routes
 voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
 data\profiles\        your profiles (JSON)
