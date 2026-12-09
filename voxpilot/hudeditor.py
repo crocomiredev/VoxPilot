@@ -209,30 +209,50 @@ class SkyboxPanel(ttk.Frame):
         self.size = tk.IntVar(value=hc.read_skybox())
         for size, label in hc.SKYBOX_SIZES.items():
             ttk.Radiobutton(self, text=label, value=size, variable=self.size).pack(anchor="w", pady=1)
+        ttk.Label(self, text="Nebula detail", style="H3.TLabel").pack(anchor="w", pady=(14, 0))
+        ttk.Label(self, text="Nebulae are 3D clouds. Elite draws only the nearest one in full detail and the rest "
+                             "at a quarter of the resolution, which is what makes them look blocky from a "
+                             "distance. These settings sharpen them.", style="Dim.TLabel", wraplength=560,
+                  justify="left").pack(anchor="w", pady=(2, 6))
+        self.nebula = tk.IntVar(value=max(0, hc.read_nebula()))
+        self.nebula_picked = False                 # custom nebula values in the file stay unless a level is picked
+        for level, (label, _vals) in hc.NEBULA_LEVELS.items():
+            ttk.Radiobutton(self, text=label, value=level, variable=self.nebula,
+                            command=lambda: setattr(self, "nebula_picked", True)).pack(anchor="w", pady=1)
         row = ttk.Frame(self)
         row.pack(fill="x", pady=(10, 0))
         ttk.Button(row, text="Apply", style="Accent.TButton", command=self.apply).pack(side="left")
         self.msg = ttk.Label(self, text="", style="Dim.TLabel", wraplength=560, justify="left")
         self.msg.pack(anchor="w", pady=(8, 0))
-        ttk.Label(self, text="Restart Elite to see it. It applies to Elite's High quality for the galaxy "
-                             "background, which the High and Ultra graphics presets use.", style="Dim.TLabel",
+        ttk.Label(self, text="Restart Elite to see it. These apply to Elite's High quality for Galaxy background "
+                             "and Galaxy map (Options > Graphics), which the High and Ultra presets use.",
+                  style="Dim.TLabel",
                   wraplength=560, justify="left").pack(anchor="w", pady=(12, 0))
         self.on_show()
 
     def on_show(self):
-        cur = hc.read_skybox()
+        cur, neb = hc.read_skybox(), hc.read_nebula()
         self.size.set(cur if cur in hc.SKYBOX_SIZES else self.size.get())
-        self.msg.configure(text="Now: " + (hc.SKYBOX_SIZES.get(cur) or f"{cur} pixels"))
+        if neb >= 0:
+            self.nebula.set(neb)
+        self.msg.configure(text="Now: skybox " + (hc.SKYBOX_SIZES.get(cur) or f"{cur} pixels").lower()
+                           + "; nebulae " + (hc.NEBULA_LEVELS[neb][0].split(":")[0].lower() if neb >= 0
+                                             else "your own custom settings") + ".")
 
     def apply(self):
-        size = int(self.size.get())
+        size, level = int(self.size.get()), int(self.nebula.get())
         try:
             hc.write_skybox(size)
+            cur = hc.read_nebula()
+            if cur != level and (cur >= 0 or self.nebula_picked):
+                hc.write_nebula(level)
         except OSError as e:
             messagebox.showerror("Skybox detail", f"Couldn't save Elite's graphics settings: {e}", parent=self)
             return
-        self.msg.configure(text="Saved: " + hc.SKYBOX_SIZES[size] + ". Restart Elite to see it.")
-        self.log(f"Skybox detail set to {hc.SKYBOX_SIZES[size].lower()}. Restart Elite to see it.", "good")
+        self.on_show()
+        self.msg.configure(text=self.msg.cget("text").replace("Now:", "Saved:") + " Restart Elite to see it.")
+        self.log(f"Skybox detail: {hc.SKYBOX_SIZES[size].lower()}, nebulae "
+                 f"{hc.NEBULA_LEVELS[level][0].split(':')[0].lower()}. Restart Elite to see it.", "good")
 
 
 class HudPanel(ttk.Frame):

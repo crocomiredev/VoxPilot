@@ -244,47 +244,89 @@ def _open_override(path: Path, backup_dir: Path | None):
     return ET.ElementTree(root), root, backup
 
 
+def _set_values(path: Path, section: str, preset: str, values: dict, backup_dir: Path | None) -> dict:
+    """Set (value) or remove (None) <section><preset><tag> entries, keeping everything else in the file and
+    dropping elements that end up empty."""
+    if all(v is None for v in values.values()) and not path.exists():
+        return {"path": str(path), "backup": None}
+    tree, root, backup = _open_override(path, backup_dir)
+    sec = root.find(section)
+    if sec is None:
+        sec = ET.SubElement(root, section)
+    pre = sec.find(preset)
+    if pre is None:
+        pre = ET.SubElement(sec, preset)
+    for tag, val in values.items():
+        el = pre.find(tag)
+        if val is None:
+            if el is not None:
+                pre.remove(el)
+            continue
+        if el is None:
+            el = ET.SubElement(pre, tag)
+        el.text = str(val)
+    if not list(pre):
+        sec.remove(pre)
+    if not list(sec):
+        root.remove(sec)
+    ET.indent(tree, space="  ")
+    tree.write(path, encoding="UTF-8", xml_declaration=True)
+    return {"path": str(path), "backup": str(backup) if backup else None}
+
+
+def _get_values(path: Path, section: str, preset: str, tags) -> dict:
+    try:
+        pre = ET.parse(path).getroot().find(f"{section}/{preset}")
+    except (OSError, ET.ParseError):
+        return {t: None for t in tags}
+    out = {}
+    for t in tags:
+        el = pre.find(t) if pre is not None else None
+        out[t] = el.text.strip() if el is not None and el.text else None
+    return out
+
+
 def read_skybox(path: Path | None = None) -> int:
     """The skybox texture size set in the override file for the High preset, or 0 for Elite's default."""
-    path = path or override_path()
+    v = _get_values(path or override_path(), "GalaxyBackground", "High", ["TextureSize"])["TextureSize"]
     try:
-        el = ET.parse(path).getroot().find("GalaxyBackground/High/TextureSize")
-        return int(el.text) if el is not None and el.text else 0
-    except (OSError, ET.ParseError, ValueError):
+        return int(v) if v else 0
+    except ValueError:
         return 0
 
 
 def write_skybox(size: int, path: Path | None = None, backup_dir: Path | None = None) -> dict:
     """Set the skybox texture size for the High "Galaxy background" preset (0 = remove it: Elite's default).
     Backs up the file and keeps everything else in it."""
-    path = path or override_path()
-    if not size and not path.exists():
-        return {"path": str(path), "backup": None}
-    tree, root, backup = _open_override(path, backup_dir)
-    bg = root.find("GalaxyBackground")
-    if size:
-        if bg is None:
-            bg = ET.SubElement(root, "GalaxyBackground")
-        high = bg.find("High")
-        if high is None:
-            high = ET.SubElement(bg, "High")
-        el = high.find("TextureSize")
-        if el is None:
-            el = ET.SubElement(high, "TextureSize")
-        el.text = str(int(size))
-    elif bg is not None:
-        high = bg.find("High")
-        if high is not None:
-            el = high.find("TextureSize")
-            if el is not None:
-                high.remove(el)
-            if not list(high):
-                bg.remove(high)
-        if not list(bg):
-            root.remove(bg)
-    ET.indent(tree, space="  ")
-    tree.write(path, encoding="UTF-8", xml_declaration=True)
-    return {"path": str(path), "backup": str(backup) if backup else None}
+    return _set_values(path or override_path(), "GalaxyBackground", "High",
+                       {"TextureSize": int(size) if size else None}, backup_dir)
+
+
+# Nebulae are 3D volumes. Elite renders the one you're nearest at high resolution (HighResNebulasCount = 1,
+# 256 per side) and every other one at 64 per side, which is what looks blocky until you get close.
+# These are set on the galaxy map's High preset, which also drives the nebulae you see in flight.
+NEBULA_TAGS = ("LowResNebulaDimensions", "HighResNebulasCount", "HighResNebulaDimensions")
+NEBULA_LEVELS = {
+    0: ("Elite's default", {t: None for t in NEBULA_TAGS}),
+    1: ("Sharp: distant nebulae 4x sharper, 3 in full detail",
+        {"LowResNebulaDimensions": 256, "HighResNebulasCount": 3, "HighResNebulaDimensions": None}),
+    2: ("Very sharp: as Sharp, and the nearest ones twice as detailed (more video memory)",
+        {"LowResNebulaDimensions": 256, "HighResNebulasCount": 3, "HighResNebulaDimensions": 512}),
+}
+
+
+def read_nebula(path: Path | None = None) -> int:
+    """Which NEBULA_LEVELS entry the file matches (0 when it's Elite's default; -1 for other custom values)."""
+    have = _get_values(path or override_path(), "GalaxyMap", "High", NEBULA_TAGS)
+    for level, (_label, vals) in NEBULA_LEVELS.items():
+        if all((have[t] is None and v is None) or (have[t] is not None and v is not None and have[t] == str(v))
+               for t, v in vals.items()):
+            return level
+    return -1
+
+
+def write_nebula(level: int, path: Path | None = None, backup_dir: Path | None = None) -> dict:
+    return _set_values(path or override_path(), "GalaxyMap", "High", dict(NEBULA_LEVELS[level][1]), backup_dir)
 
 
 def preset_name(matrix) -> str | None:

@@ -298,6 +298,8 @@ Both tabs have:
 
 Elite draws the Milky Way, background nebulae and dust clouds into one texture, 2048 pixels on its High preset, so they look blurry or blocky on big screens. The **Skybox detail** tab raises that to **4096** or **8192** (8192 needs about 8 GB of video memory or more). It changes only that one setting in Elite's `GraphicsConfigurationOverride.xml`, backs the file up first, and **Elite's default** removes it again. It applies to the High galaxy background quality, which the High and Ultra presets use. Restart Elite to see it.
 
+**Nebula detail** on the same tab fixes nebulae that look blocky or striped from a distance. Elite draws them as 3D clouds: the nearest one in full detail (256 per side) and the rest at 64 per side. **Sharp** draws distant ones at 256 and three in full detail; **Very sharp** also doubles the nearest ones' detail (512, more video memory). These go on the galaxy map's High preset, which also drives the nebulae you see in flight. If you've set those values yourself, VoxPilot leaves them alone unless you pick a level.
+
 ## Voices & replies
 
 The starter profile's roles:

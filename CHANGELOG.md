@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.1
+- **Nebula detail** on the Skybox detail tab: fixes nebulae that look blocky or striped until you get close. Elite only draws the nearest nebula in full detail and the rest at a quarter of the resolution. **Sharp** draws distant ones in full detail and three at the highest level; **Very sharp** also doubles the nearest ones' detail. Your own nebula values in the file stay unless you pick a level.
+
 ## 1.17.0
 - **Sharper skybox.** A new **Skybox detail** tab in Ship HUD colour fixes the low-resolution background (blurry or blocky Milky Way, nebulae and dust clouds). It raises the texture Elite draws them into from 2048 to 4096 or 8192 pixels. It only changes that one setting in Elite's graphics settings file (backed up first), and **Elite's default** puts it back. Restart Elite to see it.
 

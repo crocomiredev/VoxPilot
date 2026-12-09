@@ -2498,3 +2498,23 @@ def test_skybox_detail_only_touches_its_setting(tmp_path):
     txt = p.read_text()
     assert hc.read_skybox(p) == 0 and "<High>" not in txt and "<TextureSize>512</TextureSize>" in txt
     assert hc.read_matrix(p) == hc.PRESETS["Ice blue"] and list(bk.iterdir())
+
+
+def test_nebula_detail_levels(tmp_path):
+    from voxpilot import hudcolor as hc
+    p = tmp_path / "GraphicsConfigurationOverride.xml"
+    bk = tmp_path / "bk"
+    assert hc.read_nebula(p) == 0
+    hc.write_skybox(4096, path=p, backup_dir=bk)
+    hc.write_nebula(2, path=p, backup_dir=bk)
+    assert hc.read_nebula(p) == 2 and hc.read_skybox(p) == 4096
+    assert "<HighResNebulaDimensions>512</HighResNebulaDimensions>" in p.read_text()
+    hc.write_nebula(1, path=p, backup_dir=bk)
+    assert hc.read_nebula(p) == 1 and "HighResNebulaDimensions" not in p.read_text()
+    hc.write_nebula(0, path=p, backup_dir=bk)
+    assert hc.read_nebula(p) == 0 and "GalaxyMap" not in p.read_text() and hc.read_skybox(p) == 4096
+    p.write_text("<GraphicsConfig><GalaxyMap><High><HighResNebulasCount>200</HighResNebulasCount>"
+                 "<StarInstanceCount>12000</StarInstanceCount></High></GalaxyMap></GraphicsConfig>")
+    assert hc.read_nebula(p) == -1                          # someone's own values: recognised as custom
+    hc.write_nebula(0, path=p, backup_dir=bk)
+    assert "<StarInstanceCount>12000</StarInstanceCount>" in p.read_text()   # other settings stay
