@@ -118,7 +118,8 @@ Everything lives in one window, styled like Elite's panels (HUD orange on black,
 - **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
   - **VoxPilot:** Voice commands (your commands and phrases), Crew board, Station finder, **Settings** and **Elite controls** (import your keybinds).
 - **Settings page** (SETTINGS tab or the Home tile): three tabs. **General** has the speech engine, microphone, privacy, updates, vJoy and the rest. **Activation words & listening** has how VoxPilot listens, the listening window, strictness, your activation words and the game-window check. **Voices & replies** has ElevenLabs, each role's voices and its reply lines. These used to be tabs of Voice commands, which now only edits your commands.
-  - **Commander tools:** Ship loadout, Engineering, Trade routes, Mining, Road to Riches, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
+  - **Commander tools:** Ship loadout, Engineering, Trade, Mining, Exploration, Exobiology, Combat, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
+- **Help everywhere:** every tool has a **? HELP** button next to its title. It opens two tabs: how to use the tool, and how to get started with that activity in Elite (for example, how to start mining, from the ship and modules to selling).
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
   - Inara, Spansh, EDSM and Coriolis.
@@ -159,7 +160,7 @@ It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", 
 
 ## Road to Riches
 
-The **ROAD TO RICHES** tab plans an exploration money route: a loop of nearby systems with valuable planets (Earth-likes, water worlds, terraformables) to scan with the FSS and map with the detailed surface scanner. Sell the data at Universal Cartographics afterwards.
+The **ROAD TO RICHES** tab of the Exploration tool plans an exploration money route: a loop of nearby systems with valuable planets (Earth-likes, water worlds, terraformables) to scan with the FSS and map with the detailed surface scanner. Sell the data at Universal Cartographics afterwards.
 
 - **Planner:** starts from your current system and uses your ship's jump range, both read from Elite's journal. You can change the start, add a destination, and set the search radius, number of systems, minimum body value and maximum distance from the arrival star. Tick mapping value (much more money with the detailed surface scanner), loop back and avoid Thargoids. Click **PLOT ROUTE**: Spansh plans it, which takes up to a minute.
 - **The route** lists each stop with its bodies, their type, distance from the star, value and terraformable flag, plus the total value and jumps.
@@ -184,17 +185,17 @@ Plan a ship's outfitting before you fly to buy it (the **Ship loadout** tile on 
 
 Ship and module data comes from the community dataset behind [Coriolis](https://coriolis.io) (EDCD; game data © Frontier Developments). `tools\build_outfitting.py` rebuilds it from a newer copy.
 
-## Engineering materials
+## Engineering
 
-The **Engineering** tile: what your planned engineering needs, against what you have.
+The **Engineering** tile has two tabs. **MATERIALS** shows what your planned engineering needs, against what you have. **TRADERS & BROKERS** finds the nearest raw, manufactured or encoded material trader, Guardian or human technology broker, outfitting or shipyard.
 
 - **Your materials** come from Elite's journal: the full list Elite writes when you load the game, then every pickup, trade, discard and craft as it happens. Filter by raw, manufactured or encoded.
 - **Blueprints you want:** pick a module type, blueprint and grade (each grade from 1 up to the one you pick counts), and how many rolls per grade. **ADD FROM MY LOADOUT** adds the engineering planned on the Ship loadout page.
 - **What you need:** every material, how many the list needs, how many you have, and how many you're short, short ones first. The list is kept in `data\engineering.json`.
 
-## Trade routes
+## Trade
 
-The **Trade routes** tile plans a multi-hop trade route with [Spansh](https://spansh.co.uk/trade)'s free trade router.
+The **Trade** tile has two tabs. **COMMODITY FINDER** finds where to buy any commodity cheapest or sell it for the most nearby; double-click something in your hold to find the best place to sell it. **ROUTE PLANNER** plans a multi-hop trade route with [Spansh](https://spansh.co.uk/trade)'s free trade router:
 
 - **Start** from where you're docked (filled in from the journal, along with your cargo space and credits), or type a system and station.
 - **Options:** hops, light years per hop, cargo, starting capital, distance from the star, how old prices may be, and whether to use large pads only, planetary ports, fleet carriers, prohibited goods, permit systems or repeat stations.
@@ -210,11 +211,29 @@ The **Mining** tile counts your mining session from the journal (since you loade
 - **Refined:** per commodity, with the average share of it in the asteroids you prospected.
 - **Prospected asteroids:** newest first, with material content, the top materials and any motherlode (core) material.
 - **FIND BEST PRICE** searches nearby markets that buy the selected commodity and lists the best price first, on the Stations page.
+- **GUIDE** (third tab): which ring type and mining method usually suit each commodity, and the gear for laser and core mining.
 - **Find resources to mine** (second tab): pick a commodity (Platinum, Painite, Low Temperature Diamonds, Void Opals, Tritium, Monazite and more), optionally a ring type, reserve level and minimum number of hotspots, and **SEARCH NEARBY** lists rings with hotspots of it, nearest first, with the other hotspots in each ring. Double-click (or **PLOT COURSE**) to plot a course. It also says which ring type and mining method usually suit each commodity, and lists the rings you've scanned in the system you're in with their hotspots. Hotspot data comes from Spansh.
+
+## Exploration
+
+The **Exploration** tile has four tabs:
+
+- **THIS SYSTEM:** the bodies you've scanned in the system you're in: type, distance, whether they were already discovered or mapped, landable, terraformable, and which are worth mapping (Earth-like, water and ammonia worlds, and terraformables). It also shows your trip so far: jumps, distance and first discoveries. **NEAREST UNIVERSAL CARTOGRAPHICS** finds where to sell your data.
+- **FIND:** the nearest known Earth-like, water or ammonia worlds, gas giants with life, black holes, neutron stars, white dwarfs or Wolf-Rayet stars, or planets with Guardian, Thargoid, geological or biological signals (from Spansh). Double-click to plot a course.
+- **NEUTRON ROUTE:** plans a route along the neutron highway with Spansh's neutron plotter. Flying through a neutron star's jet cone supercharges your FSD for one jump: four times the range, six with an SCO drive. Type a start, destination and jump range (filled in from your ship); each stop ticks off as you arrive, and **PLOT COURSE TO NEXT STOP** plots it in Elite.
+- **ROAD TO RICHES:** the Road to Riches planner (below). "Navigator, plan road to riches" and the other Road to Riches voice commands open this tab.
+
+## Combat
+
+The **Combat** tile has three tabs:
+
+- **THIS SESSION:** kills, bounties and combat bonds since you loaded the game, vouchers still to hand in (by faction), your rebuy, interdictions and deaths.
+- **FIND COMBAT:** the nearest systems at war (conflict zones), under pirate attack, with low security (good bounty hunting) or in anarchy, from Spansh's system data.
+- **SERVICES:** the nearest Interstellar Factors, rearm, repair, refuel or black market.
 
 ## Exobiology
 
-The **Exobiology** tile, for sampling alien life on foot (Odyssey). **HOW TO GET STARTED** opens a step-by-step guide: the gear to buy, finding and mapping planets with life, taking three samples, the colony range for each genus, and selling.
+The **Exobiology** tile, for sampling alien life on foot (Odyssey). The **FIND SPECIES** tab finds the nearest bodies where players have logged a species (most valuable first in the list). **HOW TO GET STARTED** opens a step-by-step guide: the gear to buy, finding and mapping planets with life, taking three samples, the colony range for each genus, and selling.
 
 - **Biological signals** in the system you're in, from your FSS scans: each planet's signal count, its genuses once you map it with probes, how many species you've analysed there, and what that genus's species pay.
 - **Sampling:** the species you're sampling and how many of its three samples you have, with a live distance from your previous samples (from Elite's Status.json). It turns green when you're past the genus's colony range (500 m for Bacterium, 800 m for Osseus, and so on).
@@ -346,7 +365,7 @@ voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hu
                       loadout.py / loadoutwin.py / outfitting.json = ship loadout builder;
                       commander.py / commanderwin.py = engineering, mining, exobiology, earnings, carrier,
                       colonisation; exobio.json = exobiology species data;
-                      trade.py / tradewin.py = trade routes
+                      trade.py / tradewin.py = trade; routes.py = neutron routes; helpwin.py = help
 voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
 data\profiles\        your profiles (JSON)
 models\               speech model(s)

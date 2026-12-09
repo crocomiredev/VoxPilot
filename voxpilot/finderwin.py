@@ -146,6 +146,8 @@ class FinderPanel(tk.Frame):
         top = tk.Frame(self, bg=ED["bg"])
         top.pack(fill="x", padx=16, pady=(14, 4))
         tk.Label(top, text="STATION FINDER", bg=ED["bg"], fg=ED["orange"], font=self.f(18, True)).pack(side="left")
+        from .helpwin import help_button
+        help_button(top, "finder").pack(side="left", padx=14)
         self.where_lbl = tk.Label(top, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(11))
         self.where_lbl.pack(side="right")
         tk.Frame(self, bg=ED["orange"], height=2).pack(fill="x", padx=16)

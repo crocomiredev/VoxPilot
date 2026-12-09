@@ -24,6 +24,7 @@ def cr(n) -> str:
 class EDPage(tk.Frame):
     """Title bar, Elite styling, tables and a refresh loop that only runs while the page is on screen."""
     TITLE = ""
+    HELP_KEY = ""                      # helpwin.HELP entry for the title bar's HELP button
     REFRESH_MS = 1000
 
     def __init__(self, master, ctl):
@@ -36,6 +37,9 @@ class EDPage(tk.Frame):
         top = tk.Frame(self, bg=ED["bg"])
         top.pack(fill="x", padx=16, pady=(14, 4))
         tk.Label(top, text=self.TITLE, bg=ED["bg"], fg=ED["orange"], font=self.f(18, True)).pack(side="left")
+        if self.HELP_KEY:
+            from .helpwin import help_button
+            help_button(top, self.HELP_KEY).pack(side="left", padx=14)
         self.sub = tk.Label(top, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(11))
         self.sub.pack(side="right")
         tk.Frame(self, bg=ED["orange"], height=2).pack(fill="x", padx=16)
@@ -165,8 +169,93 @@ class EDPage(tk.Frame):
             btns[key] = b
             frames[key] = tk.Frame(holder, bg=ED["bg"])
         tk.Frame(parent, bg=ED["orange"], height=1).place(in_=bar, relx=0, rely=1.0, relwidth=1.0)
+        self.pick_section = pick
         pick(items[0][0])
         return frames
+
+    def place_table(self, parent, height=10):
+        """A results table for Places (systems or bodies)."""
+        tv = self.table(parent, [("system", "SYSTEM", 200, "w"), ("name", "BODY", 200, "w"), ("detail", "WHAT", 220, "w"),
+                                 ("extra", "MORE", 260, "w"), ("ly", "LY", 70, "e"), ("ls", "LS", 80, "e")], height=height)
+        return tv
+
+    def fill_places(self, tv, places):
+        self.fill(tv, [(str(i), (p.system, (p.name.replace(p.system, "").strip() or p.name) if p.name else "",
+                                 p.detail, p.extra, f"{p.distance:.1f}",
+                                 f"{p.arrival:,.0f}" if isinstance(p.arrival, (int, float)) else "–"), ())
+                       for i, p in enumerate(places)], keep=False)
+
+    def picked(self, tv, items):
+        i = self.selected(tv)
+        return items[int(i)] if i is not None and int(i) < len(items) else None
+
+    def locator(self, parent, choices, search, hint_text="", button="SEARCH NEARBY"):
+        """A 'find nearby' block: a choice box, a search button, a hint line, a results table and plot/copy.
+        search(choice, ref_system) -> (places, error), run in the background."""
+        row = tk.Frame(parent, bg=ED["bg"])
+        row.pack(fill="x", pady=(10, 4))
+        var = tk.StringVar(value=choices[0] if choices else "")
+        box = ttk.Combobox(row, textvariable=var, width=34, values=list(choices))
+        box.pack(side="left")
+        hint = tk.Label(parent, text=hint_text, bg=ED["bg"], fg=ED["bright"], font=self.f(10), anchor="w",
+                        justify="left", wraplength=1100)
+        tv_holder = tk.Frame(parent, bg=ED["bg"])
+        state = {"items": [], "busy": False}
+
+        def go():
+            what = var.get().strip()
+            if not what or state["busy"]:
+                return
+            ref = self.current_system() or "Sol"
+            state["busy"] = True
+            hint.configure(text=f"Searching near {ref}…")
+
+            def done(r):
+                state["busy"] = False
+                if isinstance(r, Exception):
+                    hint.configure(text=f"Search failed: {r}")
+                    return
+                state["items"], err = r
+                self.fill_places(tv, state["items"])
+                hint.configure(text=err or f"{len(state['items'])} found near {ref}, nearest first. Double-click one to "
+                                           "plot a course.")
+            self.run_bg(lambda: search(what, ref), done)
+        self.button(row, button, go, primary=True).pack(side="left", padx=8)
+        hint.pack(fill="x", pady=(2, 4))
+        tv_holder.pack(fill="both", expand=True)
+        tv = self.place_table(tv_holder)
+        brow = tk.Frame(parent, bg=ED["bg"])
+        brow.pack(fill="x", pady=(6, 0))
+
+        def plot():
+            p = self.picked(tv, state["items"])
+            if p:
+                self.plot_to(p.system)
+
+        def copy():
+            from . import keys
+            p = self.picked(tv, state["items"])
+            if p:
+                keys.set_clipboard(p.system)
+        tv.bind("<Double-1>", lambda e: plot())
+        self.button(brow, "PLOT COURSE", plot, primary=True).pack(side="left")
+        self.button(brow, "COPY SYSTEM NAME", copy).pack(side="left", padx=6)
+        return {"var": var, "box": box, "hint": hint, "tv": tv, "state": state, "row": row, "buttons": brow}
+
+    def service_buttons(self, parent, services):
+        """Buttons that find the nearest station with a service ([(label, service)])."""
+        row = tk.Frame(parent, bg=ED["bg"])
+        row.pack(fill="x", pady=(10, 0))
+        for label, service in services:
+            self.button(row, label, lambda s=service: self.find_service(s)).pack(side="left", padx=(0, 6))
+        return row
+
+    def find_service(self, service):
+        from . import finder
+        q = finder.Query(services=[service], label=service)
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(f"nearest {service}", query=q)
 
     def current_system(self) -> str:
         j = getattr(self.ctl, "journal", None)
@@ -208,7 +297,8 @@ class EDPage(tk.Frame):
 
 # ---- engineering materials -----------------------------------------------------------------
 class MaterialsPanel(EDPage):
-    TITLE = "ENGINEERING MATERIALS"
+    TITLE = "ENGINEERING"
+    HELP_KEY = "materials"
     STORE = "engineering"
 
     def build(self):
@@ -216,8 +306,30 @@ class MaterialsPanel(EDPage):
         self.L = L
         saved = self.ctl.store.load_data(self.STORE) or {}
         self.wishes = [w for w in saved.get("wishes", []) if w.get("blueprint") in L.data()["blueprints"]]
-        body = tk.Frame(self, bg=ED["bg"])
-        body.pack(fill="both", expand=True, padx=16, pady=(6, 10))
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("mats", "MATERIALS"), ("find", "TRADERS & BROKERS")])
+        fd = fr["find"]
+        self.heading(fd, "MATERIAL TRADERS")
+        tk.Label(fd, text="Swap materials you have plenty of for ones you're short of. Each trader deals in one kind.",
+                 bg=ED["bg"], fg=ED["dim"], font=self.f(10), anchor="w").pack(fill="x")
+        row = tk.Frame(fd, bg=ED["bg"])
+        row.pack(fill="x", pady=(6, 0))
+        for kind in ("raw", "manufactured", "encoded"):
+            self.button(row, f"NEAREST {kind.upper()} TRADER", lambda k=kind: self.find_trader(k), primary=True).pack(
+                side="left", padx=(0, 6))
+        self.heading(fd, "TECHNOLOGY BROKERS")
+        tk.Label(fd, text="Unlock special modules (Guardian modules and fighters at Guardian brokers; human tech such as "
+                          "the enzyme missile rack at human brokers) in exchange for materials and commodities.",
+                 bg=ED["bg"], fg=ED["dim"], font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(fill="x")
+        row2 = tk.Frame(fd, bg=ED["bg"])
+        row2.pack(fill="x", pady=(6, 0))
+        for kind in ("guardian", "human"):
+            self.button(row2, f"NEAREST {kind.upper()} TECH BROKER", lambda k=kind: self.find_broker(k), primary=True).pack(
+                side="left", padx=(0, 6))
+        self.heading(fd, "OTHER")
+        self.service_buttons(fd, [("NEAREST OUTFITTING", "Outfitting"), ("NEAREST SHIPYARD", "Shipyard")])
+        body = fr["mats"]
         left = tk.Frame(body, bg=ED["bg"])
         left.pack(side="left", fill="both", expand=True)
         right = tk.Frame(body, bg=ED["bg"], width=420)
@@ -276,6 +388,20 @@ class MaterialsPanel(EDPage):
 
     def _grp(self):
         return next((g for g, n in self.types if n == self.type_var.get()), None)
+
+    def find_trader(self, kind):
+        from . import finder
+        q = finder.Query(trader=finder.TRADER_KINDS[kind], label=f"{kind} material trader")
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(f"nearest {kind} material trader", query=q)
+
+    def find_broker(self, kind):
+        from . import finder
+        q = finder.Query(broker=kind.title(), label=f"{kind} technology broker")
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(f"nearest {kind} tech broker", query=q)
 
     def _type_changed(self):
         self._bps = self.L.blueprints_for(self._grp() or "")
@@ -363,13 +489,24 @@ class MaterialsPanel(EDPage):
 # ---- mining --------------------------------------------------------------------------------
 class MiningPanel(EDPage):
     TITLE = "MINING"
+    HELP_KEY = "mining"
 
     def build(self):
         from . import finder
         self.finder = finder
         outer = tk.Frame(self, bg=ED["bg"])
         outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
-        fr = self.sections(outer, [("session", "THIS SESSION"), ("find", "FIND RESOURCES TO MINE")])
+        fr = self.sections(outer, [("session", "THIS SESSION"), ("find", "FIND RESOURCES TO MINE"), ("guide", "GUIDE")])
+        g = fr["guide"]
+        self.heading(g, "WHAT TO MINE, AND WHERE")
+        gt = self.table(g, [("what", "COMMODITY", 240, "w"), ("ring", "USUALLY IN", 220, "w"), ("how", "HOW", 160, "w")],
+                        height=13)
+        self.fill(gt, [(k, (k, v[0] + " rings", v[1].capitalize()), ()) for k, v in finder.HOTSPOTS.items()])
+        tk.Label(g, text="Laser mining: fit mining lasers, a refinery and collector limpets, and mine in a hotspot. "
+                         "Core mining: fit a pulse wave analyser, seismic charges and abrasion blasters, and crack "
+                         "motherlode asteroids. Prospector limpets show what an asteroid holds (and if it has a "
+                         "motherlode) before you start. Pristine reserves hold the most.", bg=ED["bg"], fg=ED["dim"],
+                 font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(8, 0))
         body = fr["session"]
         self.stats = self.stat_row(body, [("REFINED", "t"), ("PER HOUR", "rate"), ("ASTEROIDS PROSPECTED", "pros"),
                                           ("LIMPETS LAUNCHED", "limp"), ("IN THE HOLD", "hold")])
@@ -531,6 +668,7 @@ class MiningPanel(EDPage):
 # ---- earnings ------------------------------------------------------------------------------
 class SessionPanel(EDPage):
     TITLE = "EARNINGS"
+    HELP_KEY = "earnings"
     REFRESH_MS = 2000
 
     def build(self):
@@ -583,6 +721,7 @@ class SessionPanel(EDPage):
 # ---- fleet carrier -------------------------------------------------------------------------
 class CarrierPanel(EDPage):
     TITLE = "FLEET CARRIER"
+    HELP_KEY = "carrier"
 
     def build(self):
         body = tk.Frame(self, bg=ED["bg"])
@@ -679,6 +818,7 @@ class CarrierPanel(EDPage):
 # ---- colonisation --------------------------------------------------------------------------
 class ColonyPanel(EDPage):
     TITLE = "COLONISATION"
+    HELP_KEY = "colony"
 
     def build(self):
         body = tk.Frame(self, bg=ED["bg"])
@@ -790,15 +930,35 @@ EXOBIO_GUIDE = [
 ]
 
 
+def _exobio_help():
+    from .helpwin import HELP
+    HELP["exobio"]["start"] = EXOBIO_GUIDE
+
+
+_exobio_help()
+
+
 class ExobioPanel(EDPage):
     TITLE = "EXOBIOLOGY"
+    HELP_KEY = "exobio"
 
     def build(self):
-        body = tk.Frame(self, bg=ED["bg"])
-        body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        from . import finder
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("track", "SAMPLING"), ("find", "FIND SPECIES")])
+        names = sorted({v["name"] for v in C.exo_data()["species"].values()},
+                       key=lambda n: -(C.species_info(name=n) or {}).get("value", 0))
+        loc = self.locator(fr["find"], names, lambda sp, ref: finder.search_species(sp, ref),
+                           "Find the nearest bodies where players have logged a species (most valuable first in the "
+                           "list). Data: Spansh, from players' Codex entries.")
+        loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
+            text=f"{loc['var'].get()}: worth {cr((C.species_info(name=loc['var'].get()) or {}).get('value', 0))} at Vista "
+                 f"Genomics; samples {C.colony_range((C.species_info(name=loc['var'].get()) or {}).get('genus', ''))} m apart."))
+        body = fr["track"]
         bar = tk.Frame(body, bg=ED["bg"])
         bar.pack(fill="x", pady=(10, 0))
-        self.button(bar, "HOW TO GET STARTED", self.help, primary=True).pack(side="left")
+        self.button(bar, "HOW TO GET STARTED", lambda: self._help(1), primary=True).pack(side="left")
         self.button(bar, "FIND VISTA GENOMICS", lambda: self.find_service("Vista Genomics")).pack(side="left", padx=6)
         self.button(bar, "FIND PIONEER SUPPLIES", lambda: self.find_service("Pioneer Supplies")).pack(side="left")
         self.stats = self.stat_row(body, [("SAMPLING", "cur"), ("FROM YOUR LAST SAMPLE", "dist"),
@@ -823,13 +983,6 @@ class ExobioPanel(EDPage):
         self.note = tk.Label(body, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left",
                              wraplength=1100)
         self.note.pack(fill="x", pady=(6, 0))
-
-    def find_service(self, service):
-        from . import finder
-        q = finder.Query(services=[service], label=service)
-        if self.shell is not None:
-            self.shell.show("finder")
-        self.ctl.find(f"nearest {service}", query=q)
 
     def refresh(self):
         x = self.cmdr.exobio
@@ -886,29 +1039,255 @@ class ExobioPanel(EDPage):
         self.note.configure(text="  ".join(bits))
         self.sub.configure(text=f"Values: Vista Genomics standard payouts")
 
-    def help(self):
-        top = tk.Toplevel(self)
-        top.title("Exobiology: how to get started")
-        top.configure(bg=ED["bg"])
-        top.geometry("760x640")
-        tk.Label(top, text="EXOBIOLOGY: HOW TO GET STARTED", bg=ED["bg"], fg=ED["orange"], font=self.f(16, True),
-                 anchor="w").pack(fill="x", padx=18, pady=(14, 4))
-        tk.Frame(top, bg=ED["orange"], height=2).pack(fill="x", padx=18)
-        fr = tk.Frame(top, bg=ED["bg"])
-        fr.pack(fill="both", expand=True, padx=18, pady=10)
-        txt = tk.Text(fr, bg=ED["bg"], fg=ED["orange"], relief="flat", wrap="word", font=self.f(11), padx=4,
-                      highlightthickness=0, cursor="arrow")
-        sb = ttk.Scrollbar(fr, orient="vertical", command=txt.yview, style="ED.Vertical.TScrollbar")
-        txt.configure(yscrollcommand=sb.set)
-        txt.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        txt.tag_configure("h", foreground=ED["bright"], font=self.f(12, True), spacing1=10, spacing3=4)
-        txt.tag_configure("p", spacing3=6)
-        for head, para in EXOBIO_GUIDE:
-            txt.insert("end", head + "\n", "h")
-            txt.insert("end", para + "\n", "p")
-        txt.insert("end", "\nCOLONY RANGES (MINIMUM DISTANCE BETWEEN SAMPLES)\n", "h")
-        ranges = C.exo_data()["range"]
-        txt.insert("end", "   ".join(f"{g} {m:,} m" for g, m in sorted(ranges.items())) + "\n", "p")
-        txt.configure(state="disabled")
-        self.button(top, "CLOSE", top.destroy, primary=True).pack(pady=(0, 14))
+    def _help(self, tab):
+        from .helpwin import show_help
+        show_help(self.winfo_toplevel(), "exobio", tab)
+
+
+# ---- combat ---------------------------------------------------------------------------------
+class CombatPanel(EDPage):
+    TITLE = "COMBAT"
+    HELP_KEY = "combat"
+
+    def build(self):
+        from . import finder
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("session", "THIS SESSION"), ("find", "FIND COMBAT"), ("services", "SERVICES")])
+        body = fr["session"]
+        self.stats = self.stat_row(body, [("KILLS", "kills"), ("BOUNTIES EARNED", "bounty"), ("COMBAT BONDS", "bonds"),
+                                          ("TO HAND IN", "pending"), ("REBUY", "rebuy")])
+        cols = tk.Frame(body, bg=ED["bg"])
+        cols.pack(fill="both", expand=True)
+        left = tk.Frame(cols, bg=ED["bg"], width=460)
+        left.pack(side="left", fill="both")
+        right = tk.Frame(cols, bg=ED["bg"])
+        right.pack(side="right", fill="both", expand=True, padx=(12, 0))
+        self.heading(left, "VOUCHERS TO HAND IN, BY FACTION")
+        self.vouch_tv = self.table(left, [("fac", "FACTION", 220, "w"), ("b", "BOUNTIES", 110, "e"), ("c", "BONDS", 110, "e")],
+                                   height=10)
+        tk.Label(left, text="Hand vouchers in at a station of the faction that issued them, or at Interstellar Factors "
+                            "(see SERVICES). They're lost if you die.", bg=ED["bg"], fg=ED["dim"], font=self.f(9),
+                 anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(4, 0))
+        self.heading(right, "KILLS (NEWEST FIRST)")
+        self.kill_tv = self.table(right, [("t", "TIME", 70, "w"), ("target", "TARGET", 200, "w"),
+                                          ("fac", "FACTION", 200, "w"), ("r", "REWARD", 120, "e")], height=12)
+        self.foot = tk.Label(body, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w")
+        self.foot.pack(fill="x", pady=(4, 0))
+        loc = self.locator(fr["find"], list(finder.COMBAT_SEARCHES),
+                           lambda what, ref: finder.search_systems(what, ref),
+                           finder.COMBAT_SEARCHES[next(iter(finder.COMBAT_SEARCHES))][2])
+        loc["box"].configure(state="readonly")
+        loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
+            text=finder.COMBAT_SEARCHES[loc["var"].get()][2]))
+        tk.Label(fr["find"], text="System states: Spansh, from players' data. States change daily, so check the system "
+                                  "map before you go.", bg=ED["bg"], fg=ED["faint"], font=self.f(9), anchor="w").pack(
+            fill="x", pady=(4, 0))
+        sv = fr["services"]
+        self.heading(sv, "NEAREST…")
+        self.service_buttons(sv, [("INTERSTELLAR FACTORS", "Interstellar Factors Contact"), ("REARM", "Restock"),
+                                  ("REPAIR", "Repair"), ("REFUEL", "Refuel"), ("BLACK MARKET", "Black Market")])
+        tk.Label(sv, text="Interstellar Factors hand in bounty vouchers from other factions and clear your own fines and "
+                          "bounties (for a fee). Results open on the Stations page, ready to plot a course.",
+                 bg=ED["bg"], fg=ED["dim"], font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(
+            fill="x", pady=(8, 0))
+
+    def refresh(self):
+        c = self.cmdr.combat
+        self.stats["kills"].configure(text=f"{len(c.kills):,}")
+        self.stats["bounty"].configure(text=cr(c.bounty_total) if c.bounty_total else "–")
+        self.stats["bonds"].configure(text=cr(c.bond_total) if c.bond_total else "–")
+        pend = sum(v["bounty"] + v["bond"] for v in c.unredeemed.values())
+        self.stats["pending"].configure(text=cr(pend) if pend else "–")
+        self.stats["rebuy"].configure(text=cr(c.rebuy) if c.rebuy else "–")
+        self.fill(self.vouch_tv, [(f, (f, cr(v["bounty"]) if v["bounty"] else "", cr(v["bond"]) if v["bond"] else ""), ())
+                                  for f, v in sorted(c.unredeemed.items(), key=lambda kv: -(kv[1]["bounty"] + kv[1]["bond"]))])
+        self.fill(self.kill_tv, [(f"k{i}", (time.strftime("%H:%M", time.localtime(k["t"])), k["target"], k["faction"],
+                                            cr(k["reward"])), ()) for i, k in enumerate(reversed(c.kills[-200:]))], keep=False)
+        self.foot.configure(text=f"Interdicted {c.interdicted}×, escaped {c.escaped}×  ·  deaths this session: {c.deaths}")
+        self.sub.configure(text="Counting since you loaded the game")
+
+
+# ---- exploration ----------------------------------------------------------------------------
+class ExplorationPanel(EDPage):
+    TITLE = "EXPLORATION"
+    HELP_KEY = "exploration"
+    STORE = "neutron_route"
+
+    def build(self):
+        from . import finder, routes
+        self.routes = routes
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("system", "THIS SYSTEM"), ("find", "FIND"), ("neutron", "NEUTRON ROUTE"),
+                                   ("riches", "ROAD TO RICHES")])
+        # this system
+        body = fr["system"]
+        self.stats = self.stat_row(body, [("BODIES SCANNED", "scanned"), ("WORTH MAPPING", "worth"),
+                                          ("FIRST DISCOVERIES (TRIP)", "first"), ("JUMPS (TRIP)", "jumps"),
+                                          ("DISTANCE (TRIP)", "dist")])
+        self.sys_head = tk.Label(body, text="", bg=ED["bg"], fg=ED["bright"], font=self.f(11, True), anchor="w")
+        self.sys_head.pack(fill="x", pady=(8, 2))
+        self.body_tv = self.table(body, [("name", "BODY", 150, "w"), ("kind", "TYPE", 230, "w"), ("ls", "LS", 80, "e"),
+                                         ("flags", "", 230, "w"), ("worth", "MAP IT?", 220, "w")], height=12)
+        self.service_buttons(body, [("NEAREST UNIVERSAL CARTOGRAPHICS", "Universal Cartographics")])
+        tk.Label(body, text="Earth-like, water and ammonia worlds and terraformable planets are worth the most, more so "
+                            "if you're the first to discover or map them. Map them with probes (detailed surface "
+                            "scanner) before you leave. Sell data at Universal Cartographics; it's lost if you die.",
+                 bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(6, 0))
+        # find
+        loc = self.locator(fr["find"], list(finder.EXPLORE_SEARCHES), lambda what, ref: finder.search_bodies(what, ref),
+                           "Nearest known bodies of a type, or planets with Guardian, Thargoid, geological or biological "
+                           "signals. Data: Spansh, from players' scans.")
+        loc["box"].configure(state="readonly")
+        # neutron route
+        self._neutron(fr["neutron"])
+        # road to riches (the existing planner, as a tab)
+        from .richeswin import RichesPanel
+        self.riches = RichesPanel(fr["riches"], self.ctl)
+        self.riches.pack(fill="both", expand=True)
+
+    def _neutron(self, parent):
+        saved = self.ctl.store.load_data(self.STORE)
+        self.nroute = self.routes.from_dict(saved) if saved else None
+        self._njob = None
+        self._last_sys = None
+        row = tk.Frame(parent, bg=ED["bg"])
+        row.pack(fill="x", pady=(10, 4))
+        self.nvars = {}
+
+        def field(label, key, value, width):
+            tk.Label(row, text=label, bg=ED["bg"], fg=ED["mid"], font=self.f(9, True)).pack(side="left", padx=(0, 4))
+            v = tk.StringVar(value=str(value))
+            tk.Entry(row, textvariable=v, width=width, bg=ED["panel"], fg=ED["bright"], insertbackground=ED["orange"],
+                     relief="flat", font=self.f(11), highlightthickness=1, highlightbackground=ED["dim"],
+                     highlightcolor=ED["orange"]).pack(side="left", padx=(0, 12), ipady=3)
+            self.nvars[key] = v
+        r = self.nroute
+        where = getattr(getattr(self.ctl, "journal", None), "where", None)
+        jr = getattr(where, "jump_range", None)
+        field("FROM", "from", r.source if r else (self.current_system() or ""), 20)
+        field("TO", "to", r.destination if r else "", 20)
+        field("JUMP RANGE LY", "range", r.jump_range if r else (f"{jr:.1f}" if jr else "50"), 6)
+        field("EFFICIENCY %", "eff", 60, 4)
+        self.overcharge = tk.BooleanVar(value=False)
+        tk.Checkbutton(row, text="SCO drive (6× boost)", variable=self.overcharge, bg=ED["bg"], fg=ED["orange"],
+                       selectcolor=ED["panel"], activebackground=ED["bg"], font=self.f(10)).pack(side="left", padx=(0, 10))
+        self.button(row, "PLOT NEUTRON ROUTE", self.plot_neutron, primary=True).pack(side="left")
+        self.nstatus = tk.Label(parent, text="", bg=ED["bg"], fg=ED["bright"], font=self.f(11), anchor="w", justify="left",
+                                wraplength=1100)
+        self.nstatus.pack(fill="x", pady=(4, 2))
+        self.n_tv = self.table(parent, [("n", "#", 40, "e"), ("sys", "SYSTEM", 300, "w"), ("ns", "NEUTRON", 80, "center"),
+                                        ("jumps", "JUMPS", 70, "e"), ("ly", "LY", 90, "e"), ("left", "LY LEFT", 110, "e")],
+                               height=12)
+        self.n_tv.tag_configure("next", foreground=ED["bright"])
+        self.n_tv.bind("<Double-1>", lambda e: self.plot_waypoint(False))
+        b = tk.Frame(parent, bg=ED["bg"])
+        b.pack(fill="x", pady=(6, 0))
+        self.button(b, "PLOT COURSE TO NEXT STOP", lambda: self.plot_waypoint(True), primary=True).pack(side="left")
+        self.button(b, "PLOT COURSE TO SELECTED", lambda: self.plot_waypoint(False)).pack(side="left", padx=6)
+        self.button(b, "COPY SYSTEM NAME", self.copy_waypoint).pack(side="left")
+        self.button(b, "CLEAR ROUTE", self.clear_neutron).pack(side="right")
+        tk.Label(parent, text="Fly through a neutron star's jet cone to supercharge your FSD: the next jump goes 4× as "
+                              "far (6× with an SCO drive). Each supercharge wears your FSD a little, so carry an AFMU. "
+                              "Waypoints tick off as you arrive. Route: Spansh's neutron plotter.", bg=ED["bg"],
+                 fg=ED["dim"], font=self.f(9), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(6, 0))
+        self.show_neutron()
+
+    def plot_neutron(self):
+        if self._njob is not None:
+            return
+        try:
+            jr = float(self.nvars["range"].get())
+            eff = int(self.nvars["eff"].get())
+        except ValueError:
+            self.nstatus.configure(text="Jump range and efficiency must be numbers.")
+            return
+        src, dst = self.nvars["from"].get().strip(), self.nvars["to"].get().strip()
+        self._njob = True
+        self.nstatus.configure(text=f"Asking Spansh for a neutron route from {src} to {dst}…")
+        oc = bool(self.overcharge.get())
+        self.run_bg(lambda: self.routes.plan_neutron(src, dst, jr, eff, oc), self._neutron_done)
+
+    def _neutron_done(self, r):
+        self._njob = None
+        if isinstance(r, Exception) or r.error:
+            self.nstatus.configure(text=str(r) if isinstance(r, Exception) else r.error)
+            return
+        self.nroute = r
+        self.ctl.store.save_data(self.STORE, self.routes.to_dict(r))
+        self.ctl.log(f"Neutron route: {r.source} → {r.destination}, {r.total_jumps} jumps.", "good")
+        self.show_neutron()
+
+    def show_neutron(self):
+        r = self.nroute
+        if not r:
+            self.fill(self.n_tv, [])
+            self.nstatus.configure(text="Plot a route to see the neutron stars to fly through, in order.")
+            return
+        nxt = r.next_stop
+        self.fill(self.n_tv, [(str(i), (i, w.system, "★" if w.neutron else "", w.jumps, f"{w.distance_jumped:,.0f}",
+                                        f"{w.distance_left:,.0f}"),
+                               ("dim",) if w.done else (("next",) if w is nxt else ()))
+                              for i, w in enumerate(r.waypoints)])
+        done = sum(1 for w in r.waypoints[1:] if w.done)
+        self.nstatus.configure(text=f"{r.source} → {r.destination}  ·  {r.distance:,.0f} ly  ·  {r.total_jumps} jumps  ·  "
+                               f"{done} of {len(r.waypoints) - 1} stops done" + (f"  ·  next: {nxt.system}" if nxt else ""))
+
+    def _waypoint(self, nxt):
+        if not self.nroute:
+            return None
+        if nxt:
+            return self.nroute.next_stop
+        return self.picked(self.n_tv, self.nroute.waypoints)
+
+    def plot_waypoint(self, nxt):
+        w = self._waypoint(nxt)
+        if w:
+            self.plot_to(w.system)
+
+    def copy_waypoint(self):
+        from . import keys
+        w = self._waypoint(False) or self._waypoint(True)
+        if w:
+            keys.set_clipboard(w.system)
+
+    def clear_neutron(self):
+        self.nroute = None
+        self.ctl.store.clear_data(self.STORE)
+        self.show_neutron()
+
+    def on_show(self):
+        super().on_show()
+        if hasattr(self, "riches") and hasattr(self.riches, "on_show"):
+            self.riches.on_show()
+
+    def refresh(self):
+        x = self.cmdr.exploration
+        sysname = x.system or self.current_system()
+        if self.nroute and sysname and sysname != self._last_sys:
+            if self.nroute.arrived(sysname):
+                self.ctl.store.save_data(self.STORE, self.routes.to_dict(self.nroute))
+            self.show_neutron()
+        self._last_sys = sysname
+        bodies = sorted(x.bodies.values(), key=lambda b: b["ls"])
+        worth = [b for b in bodies if C.Exploration.worth(b)]
+        self.stats["scanned"].configure(text=f"{len(bodies)}" + (f" / {x.body_count}" if x.body_count else ""))
+        self.stats["worth"].configure(text=f"{sum(1 for b in worth if not b['mapped'])} to map" if worth else "–")
+        self.stats["first"].configure(text=f"{x.first_discoveries:,}")
+        self.stats["jumps"].configure(text=f"{x.jumps:,}")
+        self.stats["dist"].configure(text=f"{x.distance:,.0f} ly")
+        self.sys_head.configure(text=f"BODIES IN {sysname.upper()}" + ("  (all found)" if x.all_found else "")
+                                if sysname else "BODIES")
+        rows = []
+        for i, b in enumerate(bodies):
+            flags = ", ".join(f for f in (("undiscovered" if not b["discovered"] else ""),
+                                          ("unmapped" if b["planet"] and not b["was_mapped"] else ""),
+                                          ("landable" if b["landable"] else ""),
+                                          ("terraformable" if b["terraformable"] else "")) if f)
+            w = C.Exploration.worth(b)
+            rows.append((f"b{i}", ((b["name"].replace(sysname, "").strip() or b["name"]), b["kind"], f"{b['ls']:,.0f}",
+                                   flags, ("✓ mapped" if b["mapped"] else w)),
+                         ("good",) if w and not b["mapped"] else (("dim",) if b["mapped"] else ())))
+        self.fill(self.body_tv, rows, keep=False)
+        self.sub.configure(text="From your scans: honk, then use the FSS")

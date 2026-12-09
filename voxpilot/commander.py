@@ -590,6 +590,155 @@ class Exobio:
         return [surface_distance(here, p, self.position["radius"]) for p in self.current["samples"] if p]
 
 
+# ---- combat -------------------------------------------------------------------------------
+class Combat:
+    """Kills, bounties and bonds this session, and vouchers still to hand in (by faction: you redeem them with
+    that faction, or at Interstellar Factors)."""
+
+    def __init__(self):
+        self.unredeemed: dict[str, dict] = {}     # faction -> {"bounty": cr, "bond": cr}
+        self.rebuy: int | None = None
+        self.reset()
+
+    def reset(self):
+        self.kills: list[dict] = []               # {"t", "target", "faction", "reward", "kind"}
+        self.deaths = 0
+        self.interdicted = 0
+        self.escaped = 0
+        self.redeemed = 0
+
+    def _add(self, faction, kind, amount):
+        u = self.unredeemed.setdefault(faction or "?", {"bounty": 0, "bond": 0})
+        u[kind] = max(0, u[kind] + int(amount))
+
+    def feed(self, ev: dict) -> bool:
+        e = ev.get("event")
+        if e == "LoadGame":
+            self.reset()
+            return True
+        if e == "Bounty":
+            rewards = ev.get("Rewards") or [{"Faction": ev.get("Faction", ""), "Reward": ev.get("Reward", 0)}]
+            for r in rewards:
+                self._add(r.get("Faction", ""), "bounty", r.get("Reward", 0))
+            self.kills.append({"t": _ts(ev), "target": _loc(ev, "Target") or _loc(ev, "PilotName") or "?",
+                               "faction": ev.get("VictimFaction_Localised") or ev.get("VictimFaction", ""),
+                               "reward": int(ev.get("TotalReward", ev.get("Reward", 0)) or 0), "kind": "Bounty"})
+        elif e == "FactionKillBond":
+            self._add(ev.get("AwardingFaction_Localised") or ev.get("AwardingFaction", ""), "bond", ev.get("Reward", 0))
+            self.kills.append({"t": _ts(ev), "target": "Combat zone kill",
+                               "faction": ev.get("VictimFaction_Localised") or ev.get("VictimFaction", ""),
+                               "reward": int(ev.get("Reward", 0) or 0), "kind": "Bond"})
+        elif e == "RedeemVoucher" and str(ev.get("Type", "")).lower() in ("bounty", "combatbond"):
+            kind = "bounty" if str(ev["Type"]).lower() == "bounty" else "bond"
+            facs = ev.get("Factions") or [{"Faction": ev.get("Faction", ""), "Amount": ev.get("Amount", 0)}]
+            for f in facs:
+                self._add(f.get("Faction", ""), kind, -int(f.get("Amount", 0) or 0))
+            self.redeemed += int(ev.get("Amount", 0) or 0)
+        elif e == "Died":
+            self.deaths += 1
+            self.unredeemed = {}                  # vouchers are lost when you die
+        elif e == "Interdicted":
+            self.interdicted += 1
+        elif e == "EscapeInterdiction":
+            self.escaped += 1
+        elif e == "Loadout" and ev.get("Rebuy") is not None:
+            self.rebuy = int(ev["Rebuy"])
+        else:
+            return False
+        self.unredeemed = {k: v for k, v in self.unredeemed.items() if v["bounty"] or v["bond"]}
+        del self.kills[:-500]
+        return True
+
+    @property
+    def bounty_total(self) -> int:
+        return sum(k["reward"] for k in self.kills if k["kind"] == "Bounty")
+
+    @property
+    def bond_total(self) -> int:
+        return sum(k["reward"] for k in self.kills if k["kind"] == "Bond")
+
+
+# ---- exploration --------------------------------------------------------------------------
+HIGH_VALUE = {"Earthlike body": "Earth-like world", "Water world": "Water world", "Ammonia world": "Ammonia world"}
+
+
+class Exploration:
+    """The bodies in the system you're in (from your scans), which are worth mapping, and your trip so far."""
+
+    def __init__(self):
+        self.system = ""
+        self.bodies: dict = {}        # body id -> {...}
+        self.body_count: int | None = None
+        self.all_found = False
+        self.reset()
+
+    def reset(self):
+        self.jumps = 0
+        self.distance = 0.0
+        self.scanned = 0
+        self.mapped = 0
+        self.first_discoveries = 0
+
+    def feed(self, ev: dict) -> bool:
+        e = ev.get("event")
+        if e == "LoadGame":
+            self.reset()
+            return True
+        if e in ("FSDJump", "CarrierJump", "Location"):
+            if ev.get("StarSystem") != self.system:
+                self.bodies, self.body_count, self.all_found = {}, None, False
+            self.system = ev.get("StarSystem", "")
+            if e == "FSDJump":
+                self.jumps += 1
+                self.distance += float(ev.get("JumpDist", 0) or 0)
+            return True
+        if e == "FSSDiscoveryScan":
+            self.body_count = int(ev.get("BodyCount", 0) or 0)
+            return True
+        if e == "FSSAllBodiesFound":
+            self.all_found = True
+            return True
+        if e == "Scan" and ev.get("ScanType") != "NavBeaconDetail" and ev.get("BodyName"):
+            if ev.get("StarSystem") and ev["StarSystem"] != self.system:
+                return False
+            bid = ev.get("BodyID")
+            new = bid not in self.bodies
+            pc = ev.get("PlanetClass") or ""
+            kind = pc or (f"{ev.get('StarType', '')} star" if ev.get("StarType") else "")
+            if "Belt Cluster" in ev["BodyName"] or not kind:
+                return False
+            terra = str(ev.get("TerraformState", "")) in ("Terraformable", "Terraforming", "Terraformed")
+            self.bodies[bid] = {"name": ev["BodyName"], "kind": HIGH_VALUE.get(pc, kind), "planet": bool(pc),
+                                "ls": float(ev.get("DistanceFromArrivalLS", 0) or 0), "landable": bool(ev.get("Landable")),
+                                "terraformable": terra, "discovered": bool(ev.get("WasDiscovered", True)),
+                                "was_mapped": bool(ev.get("WasMapped", True)),
+                                "mapped": (self.bodies.get(bid) or {}).get("mapped", False),
+                                "atmosphere": ev.get("Atmosphere") or ""}
+            if new:
+                self.scanned += 1
+                if not self.bodies[bid]["discovered"]:
+                    self.first_discoveries += 1
+            return True
+        if e == "SAAScanComplete":
+            b = self.bodies.get(ev.get("BodyID"))
+            if b and not b["mapped"]:
+                b["mapped"] = True
+                self.mapped += 1
+            return True
+        return False
+
+    @staticmethod
+    def worth(b: dict) -> str:
+        """Why a body is worth mapping, or ''."""
+        if not b.get("planet"):
+            return ""
+        if b["kind"] in HIGH_VALUE.values():
+            return "High value: map it" + (" (terraformable)" if b["terraformable"] else "")
+        if b["terraformable"]:
+            return "Terraformable: map it"
+        return ""
+
+
 # ---- all of it together ------------------------------------------------------------------
 @dataclass
 class Commander:
@@ -599,6 +748,8 @@ class Commander:
     carrier: Carrier = field(default_factory=Carrier)
     colony: Colony = field(default_factory=Colony)
     exobio: Exobio = field(default_factory=Exobio)
+    combat: Combat = field(default_factory=Combat)
+    exploration: Exploration = field(default_factory=Exploration)
     cargo: dict = field(default_factory=dict)          # what's in your hold: name -> tonnes
     cargo_capacity: int | None = None
     credits: int | None = None
@@ -608,7 +759,8 @@ class Commander:
     def feed(self, ev: dict):
         e = ev.get("event")
         changed = False
-        for part in (self.materials, self.mining, self.session, self.carrier, self.colony, self.exobio):
+        for part in (self.materials, self.mining, self.session, self.carrier, self.colony, self.exobio, self.combat,
+                     self.exploration):
             changed = part.feed(ev) or changed
         if e == "Cargo" and ev.get("Vessel", "Ship") == "Ship" and "Inventory" in ev:
             self.cargo = {_commodity(i): int(i.get("Count", 0)) for i in ev["Inventory"]}

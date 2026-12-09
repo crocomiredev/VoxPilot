@@ -1,0 +1,450 @@
+"""Help for each tool: how to use the tool, and how to get started with that activity in Elite."""
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk
+
+from .crewboard import ED, mix
+from .theme import UF
+
+# key -> {"name", "tool": [(heading, text)], "start_title", "start": [(heading, text)]}
+HELP: dict[str, dict] = {}
+
+HELP["loadout"] = {
+    "name": "Ship loadout",
+    "tool": [
+        ("PICK A SHIP", "Choose a ship and press STOCK (as sold) or EMPTY (cheapest core modules only). "
+                        "IMPORT FROM GAME loads any ship you've flown, straight from Elite's journal, engineering "
+                        "included."),
+        ("FIT MODULES", "Click a slot on the left. Everything that fits it appears below, with its power draw, mass "
+                        "and price. Double-click one, or select it and press FIT MODULE. EMPTY SLOT removes it (core "
+                        "slots can't be empty). FILTER narrows the list."),
+        ("POWER", "Each module has a priority (1 to 5, set with ◀ ▶) and can be switched off with POWER, like the "
+                  "game's modules panel. The bars on the right show what's drawn with hardpoints retracted and "
+                  "deployed, against your power plant's output. Weapons only draw power while deployed. If you're "
+                  "over, the modules Elite would switch off turn red: whole groups go, priority 5 first."),
+        ("ENGINEERING", "Select a module, pick a blueprint, grade and roll (100% = a full roll), and press APPLY. "
+                        "Below it you'll see which engineers offer that grade and the materials for each roll. The "
+                        "tally updates: power, mass, jump range, shields and armour."),
+        ("THE TALLY", "Average cost (list prices: hull, armour, modules, rebuy), power, jump range (empty hold, full "
+                      "hold, longest single jump), shields, armour, cargo, fuel and mass."),
+        ("WHERE TO BUY", "Ranks the nearest outfitters by how many of the build's modules they stock, and lists what "
+                         "each is missing. Results open on the Stations page, ready to plot a course."),
+        ("BUILDS", "Type a name in BUILD and press SAVE. Pick one from the list to load it."),
+    ],
+    "start_title": "GETTING STARTED WITH OUTFITTING",
+    "start": [
+        ("RATINGS", "Modules come in classes (sizes 1 to 8) and ratings. A is the best performance, D is the "
+                    "lightest, E is the cheapest. Explorers love D-rated (light) modules for jump range; fighters "
+                    "want A-rated power plants, distributors and shields."),
+        ("WHAT MATTERS MOST", "Frame shift drive: jump range. Power plant: enough power for everything. Power "
+                              "distributor: how long your weapons, shields and boost last. Shield generator and "
+                              "hull: how much punishment you can take. Thrusters: speed and handling."),
+        ("POWER", "If you're short of power, set non-essential modules (cargo scoop, fuel scoop, FSD interdictor) to a "
+                  "high priority number like 5, so they switch off first when you deploy weapons."),
+        ("REBUY", "If your ship is destroyed you pay 5% of its value to get it back. Always keep at least that much: "
+                  "the tally shows your rebuy."),
+        ("ENGINEERING", "Once you've unlocked engineers, upgrades like Increased Range on the FSD or Dirty Drives on "
+                        "thrusters make a huge difference. Plan it here and send the shopping list to the "
+                        "Engineering page with ADD FROM MY LOADOUT."),
+    ],
+}
+
+HELP["materials"] = {
+    "name": "Engineering",
+    "tool": [
+        ("YOUR MATERIALS", "Read from Elite's journal: the full list Elite writes when you load the game, then every "
+                           "pickup, trade, discard and craft. Filter by raw, manufactured or encoded."),
+        ("BLUEPRINTS YOU WANT", "Pick the module type, blueprint and grade, and how many rolls per grade, then ADD. "
+                                "Each blueprint counts every grade from 1 up to the one you pick. ADD FROM MY LOADOUT "
+                                "adds everything planned on the Ship loadout page."),
+        ("WHAT YOU NEED", "Every material your list needs, how many you have, and how many you're short. Short ones "
+                          "come first, in red."),
+        ("TRADERS & BROKERS", "Buttons that find the nearest raw, manufactured or encoded material trader, and "
+                              "Guardian or human technology broker. Results open on the Stations page."),
+    ],
+    "start_title": "GETTING STARTED WITH ENGINEERING",
+    "start": [
+        ("WHAT IT IS", "Engineers upgrade your modules: more jump range, stronger shields, faster ships, harder-"
+                       "hitting weapons. Each engineer works on certain modules, up to a certain grade (1 to 5)."),
+        ("UNLOCK ENGINEERS", "Each engineer needs an invitation (usually a reputation, rank or a task), then a "
+                             "contribution, before they'll work for you. Felicity Farseer (FSD), Elvira Martuuk "
+                             "(FSD, shields) and the Dweller (power distributors) are common first picks. Odyssey "
+                             "players can also start with the Colonia engineers."),
+        ("GATHER MATERIALS", "Raw materials: from planet surfaces in the SRV, and from mining. Manufactured: from "
+                             "destroyed ships and signal sources. Encoded: from scanning ships, wakes and data points. "
+                             "Use a material trader to swap a surplus for what you're short of."),
+        ("ROLLING", "Each roll at a grade fills its progress bar. When the bar is full you can move up a grade. Pin a "
+                    "blueprint at an engineer to roll it later at any engineer's remote workshop (for that grade)."),
+        ("EXPERIMENTAL EFFECTS", "Once you're at a high grade you can add an experimental effect (one per module), "
+                                 "such as Mass Manager on the FSD."),
+    ],
+}
+
+HELP["trade"] = {
+    "name": "Trade",
+    "tool": [
+        ("ROUTE PLANNER", "Start from where you're docked (USE WHERE I'M DOCKED, filled in from the journal along "
+                          "with your cargo space and credits), set hops, distance and filters, and press PLAN "
+                          "ROUTE. Spansh can take a minute or two."),
+        ("THE ROUTE", "Each hop says where to buy, what (tonnes and prices), where to sell, the distance and the "
+                      "profit, with a running total. When you dock at a hop's destination it's ticked off and the "
+                      "next one is highlighted. Plot a course to the next stop or the selected one."),
+        ("COMMODITY FINDER", "Pick a commodity and find where to buy it cheapest or sell it for the most, nearby. "
+                             "Double-click something in your hold to find the best place to sell it."),
+    ],
+    "start_title": "GETTING STARTED WITH TRADING",
+    "start": [
+        ("THE IDEA", "Buy goods where they're cheap (high supply) and sell where they're wanted (high demand). "
+                     "Profit per tonne times cargo space is your profit per trip, so cargo space is everything."),
+        ("A FIRST SHIP", "A Cobra Mk III or Type-6 with cargo racks in every optional slot is a good start. Later, "
+                         "a Python or Type-7, then a Type-9, Cutter or Panther Clipper. Check the pad size: large "
+                         "ships can't dock at outposts."),
+        ("PLANNING", "Plan multi-hop routes so you never fly empty. Shorter hops and stations close to the star "
+                     "mean more trips per hour. Prices change as players trade, so check before you buy."),
+        ("SAFETY", "Pirates interdict traders. Keep a shield and some spare credits for rebuy, and submit to "
+                   "interdictions only if you can't escape (submitting gives a quicker FSD cooldown)."),
+    ],
+}
+
+HELP["mining"] = {
+    "name": "Mining",
+    "tool": [
+        ("THIS SESSION", "Tonnes refined and per hour, asteroids prospected (with what they hold and any "
+                         "motherlode), limpets launched and what's in your hold. FIND BEST PRICE searches nearby "
+                         "buyers of the selected commodity, best price first."),
+        ("FIND RESOURCES TO MINE", "Pick a commodity, optionally a ring type, reserves and minimum hotspots, and "
+                                   "press SEARCH NEARBY. You get rings with hotspots of it, nearest first, and the "
+                                   "other hotspots in each ring. Double-click to plot a course. Below are the rings "
+                                   "you've scanned in your current system."),
+        ("GUIDE", "Which ring type and mining method usually suit each commodity."),
+    ],
+    "start_title": "GETTING STARTED WITH MINING",
+    "start": [
+        ("A MINING SHIP", "Something with plenty of optional slots: a Cobra Mk III to start; a Python, Krait Mk II or "
+                          "Type-7 later. Fit a refinery, a prospector limpet controller, a collector limpet "
+                          "controller, cargo racks, and mining lasers on the hardpoints. Buy limpets at the "
+                          "station (Advanced Maintenance)."),
+        ("FIND A HOTSPOT", "Use FIND RESOURCES TO MINE, or scan a ring yourself: honk, use the FSS, then map the ring "
+                           "with probes to reveal its hotspots. Pristine reserves hold the most."),
+        ("LASER MINING", "In a hotspot, fire a prospector limpet at an asteroid to see what it holds. If it's rich in "
+                         "what you want, laser it: fragments drift off and your collector limpets bring them in, "
+                         "and the refinery turns them into tonnes. Platinum and Tritium are classic laser targets."),
+        ("CORE MINING", "For Low Temperature Diamonds, Void Opals and other gems. Fit a pulse wave analyser to spot "
+                        "motherlode asteroids, seismic charge launchers to crack them, and abrasion blasters for "
+                        "surface deposits. Prospectors confirm a motherlode before you start."),
+        ("SELLING", "Prices swing a lot between stations: FIND BEST PRICE finds the best nearby. Big loads can "
+                    "flood a station's demand, so check how much it wants."),
+    ],
+}
+
+HELP["exploration"] = {
+    "name": "Exploration",
+    "tool": [
+        ("THIS SYSTEM", "Bodies you've scanned in the system you're in: type, distance, whether they were already "
+                        "discovered or mapped, landable, terraformable, and whether they're worth mapping (Earth-like, "
+                        "water and ammonia worlds, and terraformables). Plus your trip so far: jumps, distance, first "
+                        "discoveries."),
+        ("FIND", "The nearest known bodies of a type (Earth-like worlds, black holes, neutron stars and more), or "
+                 "planets with Guardian, Thargoid, geological or biological signals. Double-click to plot a course."),
+        ("NEUTRON ROUTE", "Type a start, destination and your jump range, then press PLOT NEUTRON ROUTE. Each stop "
+                          "is a neutron star to fly through; the jumps column says how many jumps to reach it. "
+                          "Stops tick off as you arrive. Plot a course to the next stop with one click."),
+        ("ROAD TO RICHES", "VoxPilot's Road to Riches planner: a route of nearby planets worth scanning (and "
+                           "mapping) for money. Plan it, then follow it stop by stop."),
+    ],
+    "start_title": "GETTING STARTED WITH EXPLORATION",
+    "start": [
+        ("A SHIP", "Jump range comes first: a light ship with a good FSD (engineered for range, if you can), a fuel "
+                   "scoop (vital), a detailed surface scanner for mapping, and an AFMU to repair modules. An Asp "
+                   "Explorer, Diamondback Explorer, Krait Phantom or Mandalay are popular."),
+        ("SCAN A SYSTEM", "Jump in, honk (the discovery scanner) to reveal bodies, then open the Full Spectrum "
+                          "Scanner to identify them. Scanning pays a little; mapping pays much more."),
+        ("MAP THE VALUABLE ONES", "Earth-like, water and ammonia worlds and terraformable planets are worth mapping "
+                                  "with probes (fly close, fire probes until it's covered). Being first to discover "
+                                  "and first to map pays the most."),
+        ("NEUTRON STARS", "Flying through a neutron star's jet cone supercharges your FSD for one jump (four times "
+                          "the range, six with an SCO drive). It wears the FSD a little each time, so carry an AFMU. "
+                          "The NEUTRON ROUTE tab plans a chain of them."),
+        ("SELLING", "Sell data at Universal Cartographics, found at most stations. It's lost if you die, so sell "
+                    "it now and then on long trips."),
+    ],
+}
+
+HELP["exobio"] = {
+    "name": "Exobiology",
+    "tool": [
+        ("SAMPLING", "Planets with biological signals in your system (from your FSS scans), with their genuses once "
+                     "you map them, what those species pay, and how many you've finished. While you sample, the "
+                     "big numbers show the species, how many samples you have, and your live distance from the "
+                     "previous ones. It turns green once you're far enough away for the next sample."),
+        ("UNSOLD DATA", "Species you've finished but not sold, and their value. They're lost if you die."),
+        ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
+                         "it. Double-click to plot a course."),
+        ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
+                    "suits) open on the Stations page."),
+    ],
+    "start_title": "GETTING STARTED WITH EXOBIOLOGY",
+    "start": [],                                   # filled from commanderwin's guide
+}
+
+HELP["combat"] = {
+    "name": "Combat",
+    "tool": [
+        ("THIS SESSION", "Kills, bounties and combat bonds earned since you loaded the game, vouchers still to hand "
+                         "in (by faction), your ship's rebuy, interdictions and deaths."),
+        ("FIND COMBAT", "Pick an activity (conflict zones, pirate attacks, low-security bounty hunting or anarchy "
+                        "systems) and find the nearest systems for it. Double-click to plot a course."),
+        ("SERVICES", "Find the nearest Interstellar Factors (hand in vouchers from other factions, clear fines), "
+                     "rearm, repair, refuel or black market."),
+    ],
+    "start_title": "GETTING STARTED WITH COMBAT",
+    "start": [
+        ("A SHIP", "A Viper Mk III or Cobra Mk III to start, then a Vulture, Krait Mk II, Fer-de-Lance or Python. "
+                   "A-rated shields, power distributor and power plant matter most. Fit a kill warrant scanner to "
+                   "earn bounties from other jurisdictions too."),
+        ("BOUNTY HUNTING", "Go to a Resource Extraction Site (RES) or a nav beacon in a populated system. Scan ships: "
+                           "attack only those marked WANTED, or the police join in against you. Low and normal "
+                           "intensity RES are good places to learn."),
+        ("CONFLICT ZONES", "In systems at war, drop into a Conflict Zone and choose a side in the functions panel. "
+                           "You earn combat bonds for each enemy ship. Low intensity zones are the gentlest start."),
+        ("STAY ALIVE", "Manage power: pips to SYS for shields, to WEP for weapons. Leave (boost away and jump) when "
+                       "shields are down and your hull is falling. Always keep enough credits for rebuy."),
+        ("GET PAID", "Hand in bounty vouchers and combat bonds at a station of the faction that issued them, or at "
+                     "Interstellar Factors. Vouchers are lost if you die."),
+    ],
+}
+
+HELP["earnings"] = {
+    "name": "Earnings",
+    "tool": [
+        ("WHAT IT COUNTS", "Every credit in and out since you loaded the game, from Elite's journal: sales, missions, "
+                           "vouchers, exploration and exobiology data; purchases, fuel, repairs, ammo, rebuys and "
+                           "fines. RESET SESSION starts counting from now."),
+        ("NUMBERS", "Earned, spent, net and credits per hour; earnings by activity; unredeemed bounties and combat "
+                    "bonds; and a log of every entry."),
+    ],
+    "start_title": "GETTING STARTED MAKING CREDITS",
+    "start": [
+        ("EARLY ON", "Missions from the station board are the easiest start: deliveries, data couriers and "
+                     "passenger trips. Stack several going to the same place."),
+        ("REGULAR INCOME", "Trading (see the Trade tool), mining (Mining), exploration (Exploration) and exobiology "
+                           "(Exobiology) all pay well once you have the right ship. Exobiology and core mining pay "
+                           "the most for the time spent."),
+        ("SPEND WISELY", "Keep enough for your rebuy, buy a good ship for the job, and upgrade the modules that earn "
+                         "you money first (cargo, refinery, FSD)."),
+    ],
+}
+
+HELP["carrier"] = {
+    "name": "Fleet carrier",
+    "tool": [
+        ("WHAT IT SHOWS", "Your carrier's location, tritium in the fuel store, the scheduled jump with a countdown, "
+                          "finances (balance, reserve, available, taxes), capacity and free space, and your market "
+                          "orders. All from Elite's journal."),
+        ("FIRST TIME", "Open the carrier's management screen in Elite once, so VoxPilot can read its details. After "
+                       "that, jumps, fuel, orders and transfers update as they happen."),
+        ("BUTTONS", "PLOT COURSE TO CARRIER and COPY SYSTEM NAME."),
+    ],
+    "start_title": "GETTING STARTED WITH FLEET CARRIERS",
+    "start": [
+        ("WHAT IT IS", "A fleet carrier is a giant mobile station you own: it stores your ships and modules, can have "
+                       "its own market and services, and jumps up to 500 ly at a time."),
+        ("BUYING ONE", "Carriers cost about 5 billion credits, from a station with Fleet Carrier Administration. "
+                       "They also have a weekly upkeep, more with each service you add, taken from the carrier's "
+                       "balance."),
+        ("FUEL", "Jumps burn tritium from the fuel store (up to 1,000 t). Mine tritium in icy rings (the Mining tool "
+                 "finds hotspots) or buy it, then transfer it to the fuel store."),
+        ("JUMPING", "Pick a destination in the carrier's galaxy map. The jump is scheduled about 15 minutes ahead and "
+                    "there's a cooldown afterwards. Ships docked on it travel with it."),
+    ],
+}
+
+HELP["colony"] = {
+    "name": "Colonisation",
+    "tool": [
+        ("WHAT IT SHOWS", "Construction sites you've docked at: overall progress, and for each commodity how much is "
+                          "required, delivered and still needed, plus what's in your hold and how many trips are "
+                          "left at your cargo size."),
+        ("BUTTONS", "WHERE TO BUY finds the nearest market selling the selected commodity. PLOT COURSE TO SITE takes "
+                    "you back. Pick a different site from the list at the top."),
+    ],
+    "start_title": "GETTING STARTED WITH COLONISATION",
+    "start": [
+        ("WHAT IT IS", "You can claim an uncolonised system near inhabited space and build stations and settlements "
+                       "there with deliveries of construction materials."),
+        ("CLAIMING", "Talk to the System Colonisation contact at a station, pick an unclaimed system close enough to "
+                     "a colonised one, then fly there and deploy your claim within the time allowed."),
+        ("BUILDING", "Your first construction site appears in the system. Deliver the listed commodities (steel, "
+                     "aluminium, CMM composite and so on) before the deadline. A big cargo ship (Type-9, Cutter, "
+                     "Panther Clipper) or a fleet carrier makes it far quicker; friends can help deliver."),
+        ("NEXT", "Once the first port is built you can plan more facilities. Each one needs its own deliveries."),
+    ],
+}
+
+HELP["finder"] = {
+    "name": "Station finder",
+    "tool": [
+        ("SEARCH", "Type what you're after (\"5A frame shift drive\", \"material trader\", \"where can I sell "
+                   "painite\", \"a Taipan\") and press Enter. Suggestions drop down as you type."),
+        ("RESULTS", "The nearest matching stations, with distance, arrival distance, pad size and what matched. "
+                    "PLOT COURSE plots it in Elite (or opens the navigation panel if it's in your system)."),
+        ("BY VOICE", "\"Navigator, find the nearest station with a 5A frame shift drive\", then \"plot a course to the "
+                     "nearest one\"."),
+    ],
+    "start_title": "FINDING THINGS IN ELITE",
+    "start": [
+        ("OUTFITTING", "Big stations (Coriolis, Orbis, Ocellus) usually stock the most modules. High-tech and "
+                       "military economies sell different ships and modules than agricultural ones."),
+        ("SERVICES", "Material traders, technology brokers, Interstellar Factors, Vista Genomics and Universal "
+                     "Cartographics aren't everywhere: search for them by name."),
+        ("PADS", "Small ships dock anywhere; large ships need a large pad (not at outposts). The finder only shows "
+                 "stations your ship can dock at."),
+    ],
+}
+
+
+HELP["hud"] = {
+    "name": "Ship HUD colour",
+    "tool": [
+        ("PICK A LOOK", "Choose a theme on the Themes tab, or pick any colour with PICK A COLOUR. The preview shows a "
+                        "cockpit in the new colours (or your own screenshot: MY SCREENSHOT, then CHOOSE "
+                        "SCREENSHOT). SAVE AS THEME keeps your own."),
+        ("APPLY", "APPLY TO ELITE writes the colour into Elite's own HUD colour setting (no mods, nothing running in "
+                  "the game). RESET TO DEFAULT puts Elite's orange back; UNDO CHANGES goes back to what you had."),
+        ("PER SHIP", "On the Ships tab, give each ship its own theme, and turn on switching automatically when you "
+                     "change ships. Elite reads the HUD colour when it starts, so a change shows the next time you "
+                     "launch the game."),
+        ("ADVANCED", "The colour matrix: Elite's own numbers, for fine tuning."),
+    ],
+    "start_title": "ABOUT ELITE'S HUD COLOURS",
+    "start": [
+        ("HOW IT WORKS", "Elite lets you remix the HUD's colours with a small settings file "
+                         "(GraphicsConfigurationOverride.xml). VoxPilot edits only that file: it doesn't touch the "
+                         "game's own files or affect performance."),
+        ("TIPS", "Keep shields, hostile and friendly markers easy to tell apart: some colours make red hostiles look "
+                 "like friends. The preview shows them, so check before you apply."),
+    ],
+}
+
+HELP["riches"] = {
+    "name": "Road to Riches",
+    "tool": HELP["exploration"]["tool"][-1:] + [
+        ("PLAN", "Fill in your start system, jump range, search radius and minimum value, then PLOT ROUTE. Spansh "
+                 "finds nearby planets worth scanning (and mapping) and orders them into a route."),
+        ("FOLLOW", "PLOT COURSE TO NEXT STOP plots the next system in Elite. Planets tick off as you scan and map "
+                   "them. You can also ask the navigator: \"next stop\"."),
+    ],
+    "start_title": HELP["exploration"]["start_title"],
+    "start": HELP["exploration"]["start"],
+}
+
+
+HELP["voice"] = {
+    "name": "Voice commands",
+    "tool": [
+        ("YOUR COMMANDS", "Each command has an activation word (the crew member: computer, navigator, tactical…), the "
+                          "phrases that trigger it, and what it does: key presses, a reply, or a VoxPilot action. "
+                          "Add, edit, test or delete commands here; changes save straight away."),
+        ("PROFILES", "A profile is a whole set of commands. Switch or make new ones with the Profile menu. IMPORT "
+                     "ELITE KEYBINDS reads your own Elite controls so commands press the keys you use."),
+        ("TRY IT", "Turn on TEST in the bar at the top to run commands without pressing any keys: handy without the "
+                   "game open. START LISTENING (or LISTEN in the bar) and say a command."),
+    ],
+    "start_title": "GETTING STARTED WITH VOICE CONTROL",
+    "start": [
+        ("1. YOUR CONTROLS", "Press IMPORT ELITE KEYBINDS first, so VoxPilot presses the keys your game actually uses."),
+        ("2. SAY IT LIKE THIS", "Activation word, then the command, in one go: \"Computer, deploy landing gear\", "
+                                "\"Navigator, find the nearest material trader\". You can also say the word, wait "
+                                "for the reply, then the command."),
+        ("3. SETTINGS", "On the Settings page pick the speech engine, your microphone, how strictly commands must "
+                        "match, and each crew member's voice."),
+        ("4. KEEP ELITE FOCUSED", "Key presses go to the active window. Click back into Elite after using VoxPilot."),
+    ],
+}
+
+HELP["settings"] = {
+    "name": "Settings",
+    "tool": [
+        ("GENERAL", "Speech engine, microphone, privacy, updates, vJoy, test mode and the rest. Changes save as you go."),
+        ("ACTIVATION WORDS & LISTENING", "How VoxPilot listens (activation word, push to talk or always), how long "
+                                         "it listens after the word, stop phrases, strictness, your activation words, "
+                                         "and which window must be active before keys are pressed."),
+        ("VOICES & REPLIES", "Each crew member's voice (ElevenLabs, or free Windows and eSpeak voices) and the lines "
+                             "they say."),
+    ],
+    "start_title": "GETTING THE BEST RECOGNITION",
+    "start": [
+        ("MICROPHONE", "A headset mic close to your mouth works far better than a desk mic. Pick it on the General tab."),
+        ("ENGINE", "Try the engines on the General tab: some are faster, some more accurate. VoxPilot's own engine "
+                   "knows Elite's ship and module names."),
+        ("STRICTNESS", "If commands fire by accident, raise strictness; if you have to repeat yourself, lower it."),
+        ("WORDS", "Activation words with two or more syllables that you wouldn't say in a sentence work best."),
+    ],
+}
+
+
+def show_help(parent, key: str, tab: int = 0, font=UF):
+    """The help window for a tool: tab 0 = how to use it, tab 1 = getting started in Elite."""
+    h = HELP.get(key)
+    if not h:
+        return None
+    top = tk.Toplevel(parent)
+    top.title(f"Help: {h['name']}")
+    top.configure(bg=ED["bg"])
+    top.geometry("780x660")
+    tk.Label(top, text=f"HELP: {h['name'].upper()}", bg=ED["bg"], fg=ED["orange"], font=font(16, True),
+             anchor="w").pack(fill="x", padx=18, pady=(14, 4))
+    bar = tk.Frame(top, bg=ED["bg"])
+    bar.pack(fill="x", padx=18)
+    tk.Frame(top, bg=ED["orange"], height=2).pack(fill="x", padx=18)
+    fr = tk.Frame(top, bg=ED["bg"])
+    fr.pack(fill="both", expand=True, padx=18, pady=10)
+    txt = tk.Text(fr, bg=ED["bg"], fg=ED["orange"], relief="flat", wrap="word", font=font(11), padx=4,
+                  highlightthickness=0, cursor="arrow")
+    sb = ttk.Scrollbar(fr, orient="vertical", command=txt.yview)
+    txt.configure(yscrollcommand=sb.set)
+    txt.pack(side="left", fill="both", expand=True)
+    sb.pack(side="right", fill="y")
+    txt.tag_configure("h", foreground=ED["bright"], font=font(12, True), spacing1=10, spacing3=4)
+    txt.tag_configure("p", spacing3=6)
+    tabs = [("HOW TO USE THIS TOOL", h["tool"]), (h["start_title"], h["start"])]
+    btns = []
+
+    def pick(i):
+        for j, b in enumerate(btns):
+            b.configure(bg=ED["orange"] if j == i else ED["panel"], fg=ED["ink"] if j == i else ED["orange"])
+        txt.configure(state="normal")
+        txt.delete("1.0", "end")
+        for head, para in tabs[i][1]:
+            txt.insert("end", head + "\n", "h")
+            txt.insert("end", para + "\n", "p")
+        if key == "exobio" and i == 1:
+            from . import commander as C
+            txt.insert("end", "COLONY RANGES (MINIMUM DISTANCE BETWEEN SAMPLES)\n", "h")
+            txt.insert("end", "   ".join(f"{g} {m:,} m" for g, m in sorted(C.exo_data()["range"].items())) + "\n", "p")
+        txt.configure(state="disabled")
+        txt.yview_moveto(0)
+    for i, (label, _items) in enumerate(tabs):
+        b = tk.Label(bar, text=label, font=font(10, True), padx=14, pady=6, cursor="hand2")
+        b.pack(side="left", padx=(0, 4), pady=(4, 0))
+        b.bind("<Button-1>", lambda e, i=i: pick(i))
+        btns.append(b)
+    close = tk.Label(top, text="CLOSE", bg=ED["orange"], fg=ED["ink"], font=font(10, True), padx=14, pady=6,
+                     cursor="hand2")
+    close.bind("<Button-1>", lambda e: top.destroy())
+    close.bind("<Enter>", lambda e: close.configure(bg=mix(ED["orange"], "#ffffff", 0.18)))
+    close.bind("<Leave>", lambda e: close.configure(bg=ED["orange"]))
+    close.pack(pady=(0, 14))
+    pick(tab)
+    return top
+
+
+def help_button(parent, key: str, font=UF, bg=None):
+    """A small HELP button for a tool's title bar."""
+    b = tk.Label(parent, text="?  HELP", bg=bg or ED["panel"], fg=ED["orange"], font=font(10, True), padx=12, pady=4,
+                 cursor="hand2")
+    b.bind("<Enter>", lambda e: b.configure(bg=ED["faint"]))
+    b.bind("<Leave>", lambda e: b.configure(bg=bg or ED["panel"]))
+    b.bind("<Button-1>", lambda e: show_help(parent.winfo_toplevel(), key, font=font))
+    return b

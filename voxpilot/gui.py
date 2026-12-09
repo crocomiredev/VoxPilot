@@ -113,6 +113,9 @@ class App:
         self._profile_btn = mb
         ttk.Button(h, text="⇩ Import Elite keybinds", style="Ghost.TButton",
                    command=self.import_binds).pack(side="left", padx=(2, 0))
+        if self.shell is not None:
+            from .helpwin import help_button
+            help_button(h, "voice").pack(side="left", padx=(10, 0))
         self.board_btn = ttk.Button(h, text="▣ Pop out crew board" if self.shell else "▣ Crew board",
                                     style="Ghost.TButton", command=self.toggle_board)
         self.board_btn.pack(side="left", padx=(8, 0))
@@ -891,6 +894,8 @@ class App:
         top.pack(fill="x")
         tk.Label(top, text="SETTINGS", bg=ED["bg"], fg=ED["orange"], font=UF(18, True)).pack(
             side="left", padx=16, pady=(14, 4))
+        from .helpwin import help_button
+        help_button(top, "settings").pack(side="left", pady=(14, 4))
         tk.Label(top, text="Speech engine, listening, activation words, voices, privacy and updates. Changes save "
                            "as you go.",
                  bg=ED["bg"], fg=ED["mid"], font=UF(11)).pack(side="right", padx=16, pady=(14, 4))

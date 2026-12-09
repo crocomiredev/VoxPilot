@@ -177,7 +177,8 @@ def test_privacy_no_audio_or_transcript_writing():
     profiles.py writes config JSON; voicegen.py sends *reply text* to ElevenLabs and caches clips;
     updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh; riches.py sends
     *route requests* (start system, jump range, preferences) to Spansh; trade.py sends *trade route requests*
-    (start station, cargo, capital, preferences) to Spansh.
+    (start station, cargo, capital, preferences) to Spansh; routes.py sends *neutron route requests* (from, to,
+    jump range) to Spansh.
     None of those may touch the microphone or recognisers. Reading files is allowed only where it's
     needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
     Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, binds backups)."""
@@ -195,7 +196,7 @@ def test_privacy_no_audio_or_transcript_writing():
                     imported.add("." + (node.module or ""))
                 else:
                     imported.add((node.module or "").split(".")[0])
-        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py")
+        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py", "routes.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
@@ -2022,3 +2023,147 @@ def test_mining_hotspots():
                                                 "hotspots": {"Low Temperature Diamonds": 2}}
     c.feed({"event": "FSDJump", "StarSystem": "Elsewhere"})
     assert c.mining.rings == {}
+
+
+def test_help_for_every_tool():
+    pytest.importorskip("tkinter.filedialog")
+    from voxpilot import helpwin
+    import voxpilot.commanderwin  # noqa: F401  (fills in the exobiology guide)
+    want = {"loadout", "materials", "trade", "mining", "exploration", "exobio", "combat", "earnings", "carrier",
+            "colony", "finder", "hud", "riches", "voice", "settings"}
+    assert want <= set(helpwin.HELP)
+    for key, h in helpwin.HELP.items():
+        assert h["name"] and h["tool"] and h["start"] and h["start_title"].isupper(), key
+        for head, text in h["tool"] + h["start"]:
+            assert head.isupper() and len(text) > 20, (key, head)
+    assert helpwin.HELP["mining"]["start_title"] == "GETTING STARTED WITH MINING"
+    src = Path(__file__).resolve().parent.parent / "voxpilot"
+    pages = (src / "commanderwin.py").read_text() + (src / "tradewin.py").read_text()
+    import re
+    for key in re.findall(r'HELP_KEY = "(\w+)"', pages):
+        assert key in helpwin.HELP
+
+
+def test_combat_and_exploration_trackers():
+    from voxpilot.commander import Commander, Exploration
+    c = Commander()
+    for ev in [{"timestamp": "2026-12-08T10:00:00Z", "event": "LoadGame"},
+               {"timestamp": "2026-12-08T10:01:00Z", "event": "Bounty", "Target": "python", "Target_Localised": "Python",
+                "VictimFaction": "Pirates", "TotalReward": 300000,
+                "Rewards": [{"Faction": "Feds", "Reward": 200000}, {"Faction": "Locals", "Reward": 100000}]},
+               {"timestamp": "2026-12-08T10:02:00Z", "event": "FactionKillBond", "Reward": 80000, "AwardingFaction": "Feds",
+                "VictimFaction": "Imps"},
+               {"timestamp": "2026-12-08T10:03:00Z", "event": "RedeemVoucher", "Type": "bounty", "Amount": 100000,
+                "Factions": [{"Faction": "Locals", "Amount": 100000}]},
+               {"timestamp": "2026-12-08T10:04:00Z", "event": "Interdicted"},
+               {"timestamp": "2026-12-08T10:05:00Z", "event": "Loadout", "Ship": "krait_mkii", "Rebuy": 4000000}]:
+        c.feed(ev)
+    cb = c.combat
+    assert len(cb.kills) == 2 and cb.bounty_total == 300000 and cb.bond_total == 80000
+    assert cb.unredeemed == {"Feds": {"bounty": 200000, "bond": 80000}} and cb.rebuy == 4000000 and cb.interdicted == 1
+    c.feed({"event": "Died"})
+    assert cb.unredeemed == {} and cb.deaths == 1
+    for ev in [{"event": "FSDJump", "StarSystem": "Wregoe X", "JumpDist": 42.5},
+               {"event": "FSSDiscoveryScan", "BodyCount": 9},
+               {"event": "Scan", "BodyName": "Wregoe X A", "BodyID": 0, "StarType": "K", "DistanceFromArrivalLS": 0,
+                "WasDiscovered": True},
+               {"event": "Scan", "BodyName": "Wregoe X 3", "BodyID": 5, "PlanetClass": "Earthlike body",
+                "DistanceFromArrivalLS": 812.5, "TerraformState": "", "WasDiscovered": False, "WasMapped": False},
+               {"event": "Scan", "BodyName": "Wregoe X 4", "BodyID": 6, "PlanetClass": "High metal content body",
+                "TerraformState": "Terraformable", "WasDiscovered": True, "WasMapped": True, "Landable": False},
+               {"event": "Scan", "BodyName": "Wregoe X 4 a", "BodyID": 7, "PlanetClass": "Rocky body", "Landable": True},
+               {"event": "SAAScanComplete", "BodyName": "Wregoe X 3", "BodyID": 5}]:
+        c.feed(ev)
+    x = c.exploration
+    assert x.jumps == 1 and x.distance == 42.5 and x.body_count == 9 and x.first_discoveries == 1
+    assert x.bodies[5]["kind"] == "Earth-like world" and x.bodies[5]["mapped"] and x.mapped == 1
+    assert Exploration.worth(x.bodies[5]).startswith("High value")
+    assert Exploration.worth(x.bodies[6]) == "Terraformable: map it"
+    assert Exploration.worth(x.bodies[7]) == "" and Exploration.worth(x.bodies[0]) == ""
+    c.feed({"event": "FSDJump", "StarSystem": "Next", "JumpDist": 10})
+    assert x.bodies == {} and x.jumps == 2
+
+
+def test_locators():
+    from voxpilot import finder
+    sent = {}
+
+    def post(rows):
+        def f(body):
+            sent.clear()
+            sent.update(body)
+            return {"results": rows}
+        return f
+    sysrows = [{"name": "War Here", "distance": 5.0, "population": 1000, "controlling_minor_faction_state": "War",
+                "security": "Medium", "allegiance": "Federation", "controlling_minor_faction": "Feds"},
+               {"name": "Empty", "distance": 2.0, "population": 0, "controlling_minor_faction_state": "War"}]
+    found, err = finder.search_systems("Conflict zones (wars)", "Sol", post=post(sysrows))
+    assert [p.system for p in found] == ["War Here"] and found[0].detail == "War" and "Feds" in found[0].extra
+    assert sent["filters"] == {"state": {"value": ["War", "Civil War"]}} and sent["reference_system"] == "Sol"
+    found, err = finder.search_bodies("Black holes", "Sol", post=post([{"system_name": "Sag A", "name": "Sag A*",
+                                                                         "distance": 25900, "subtype": "Black Hole"}]))
+    assert found[0].detail == "Black Hole" and sent["filters"]["subtype"] == {"value": ["Black Hole"]}
+    found, err = finder.search_bodies("Planets with Guardian sites", "Sol", post=post([]))
+    assert not found and err and sent["filters"]["signals"][0]["name"] == "Guardian"
+    rows = [{"system_name": "HIP 1", "name": "HIP 1 3 a", "distance": 30, "landmarks": [
+        {"subtype": "Stratum Tectonicas", "variant": "Emerald"}, {"subtype": "Stratum Tectonicas", "variant": "Lime"},
+        {"subtype": "Bacterium Cerbrus"}]}]
+    found, err = finder.search_species("Stratum Tectonicas", "Sol", post=post(rows))
+    assert found[0].extra == "2 sites  ·  Emerald, Lime"
+    assert sent["filters"] == {"landmark_subtype": {"value": ["Stratum Tectonicas"]}}
+
+
+def test_neutron_route_against_a_local_stand_in(monkeypatch):
+    import http.server
+    import json as _json
+    import threading
+    import urllib.parse as up
+    from voxpilot import riches, routes
+    seen = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            form = up.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            seen.setdefault("forms", []).append(form)
+            if form["from"] == ["Nowhere"]:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error": "Could not find starting system"}')
+                return
+            self.send_response(202)
+            self.end_headers()
+            self.wfile.write(b'{"job": "N1", "status": "queued"}')
+
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(_json.dumps({"status": "ok", "state": "completed", "result": {
+                "distance": 22000.5, "total_jumps": 128, "system_jumps": [
+                    {"system": "Sol", "jumps": 0, "distance_jumped": 0, "distance_left": 22000.5, "neutron_star": False},
+                    {"system": "PSR J1752-2806", "jumps": 10, "distance_jumped": 407.5, "distance_left": 21629.4,
+                     "neutron_star": True},
+                    {"system": "Colonia", "jumps": 3, "distance_jumped": 150, "distance_left": 0, "neutron_star": False}]}}).encode())
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    monkeypatch.setattr(routes, "NEUTRON_URL", base + "/api/route")
+    monkeypatch.setattr(riches, "RESULTS_URL", base + "/api/results/{job}")
+    try:
+        r = routes.plan_neutron("Sol", "Colonia", 50, 60, overcharge=True, sleep=lambda s: None)
+        bad = routes.plan_neutron("Nowhere", "Colonia", 50, sleep=lambda s: None)
+    finally:
+        srv.shutdown()
+    assert not r.error and r.total_jumps == 128 and len(r.waypoints) == 3 and r.waypoints[1].neutron
+    first = seen["forms"][0]
+    assert first["supercharge_multiplier"] == ["6"] and first["range"] == ["50"] and first["efficiency"] == ["60"]
+    assert r.next_stop.system == "PSR J1752-2806"
+    assert r.arrived("PSR J1752-2806") and r.next_stop.system == "Colonia"
+    assert not r.arrived("Somewhere else")
+    assert bad.error == "Spansh: Could not find starting system"
+    back = routes.from_dict(routes.to_dict(r))
+    assert back.total_jumps == 128 and back.waypoints[1].done
+    assert routes.plan_neutron("", "Colonia", 50).error

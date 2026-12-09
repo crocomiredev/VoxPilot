@@ -162,6 +162,8 @@ class HudPanel(ttk.Frame):
         head = tk.Frame(self, bg=C["bg"])
         head.pack(fill="x", padx=16, pady=(14, 4))
         ttk.Label(head, text="SHIP HUD COLOUR", style="PageTitle.TLabel").pack(side="left")
+        from .helpwin import help_button
+        help_button(head, "hud").pack(side="left", padx=14)
         tk.Frame(self, bg=C["accent"], height=2).pack(fill="x", padx=16)
         outer = ttk.Frame(self, padding=14)
         outer.pack(fill="both", expand=True)

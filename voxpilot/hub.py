@@ -182,6 +182,10 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         for dy in (-.12, .12):
             cv.create_rectangle(cx - s * .1, cy + s * dy - s * .07, cx + s * .1, cy + s * dy + s * .07,
                                 outline=col, width=2)
+    elif kind == "combat":                       # crosshairs
+        cv.create_oval(cx - s * .42, cy - s * .42, cx + s * .42, cy + s * .42, outline=col, width=2)
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            cv.create_line(cx + dx * s * .2, cy + dy * s * .2, cx + dx * s * .6, cy + dy * s * .6, fill=col, width=2)
     elif kind == "exobio":                       # a sprouting plant
         cv.create_line(cx, cy + s * .5, cx, cy - s * .2, fill=col, width=2)
         cv.create_oval(cx - s * .45, cy - s * .35, cx, cy, outline=col, width=2)
@@ -326,7 +330,8 @@ TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "
 PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
          ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("settings", "SETTINGS")]
+         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("combat", "COMBAT"), ("exploration", "EXPLORATION"),
+         ("settings", "SETTINGS")]
 NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
             ("settings", "SETTINGS")]
 NAV_H = 54
@@ -499,16 +504,18 @@ class HomeView(tk.Frame):
                  action=lambda: sh.app.import_binds()),
             dict(title="Ship loadout", sub="Outfit, engineer, cost & power", icon="loadout", section="Commander tools",
                  action=lambda: sh.show("loadout")),
-            dict(title="Engineering", sub="Materials your blueprints need", icon="materials",
+            dict(title="Engineering", sub="Materials, traders, brokers", icon="materials",
                  section="Commander tools", action=lambda: sh.show("materials")),
-            dict(title="Trade routes", sub="Multi-hop profit routes", icon="trade", section="Commander tools",
+            dict(title="Trade", sub="Routes and commodity prices", icon="trade", section="Commander tools",
                  action=lambda: sh.show("trade")),
             dict(title="Mining", sub="Hotspots, prospects, prices", icon="mining", section="Commander tools",
                  action=lambda: sh.show("mining")),
-            dict(title="Exobiology", sub="Bio signals, samples, payouts", icon="exobio", section="Commander tools",
+            dict(title="Exploration", sub="Bodies, neutron routes, riches", icon="riches", section="Commander tools",
+                 action=lambda: sh.show("exploration")),
+            dict(title="Exobiology", sub="Bio signals, samples, species", icon="exobio", section="Commander tools",
                  action=lambda: sh.show("exobio")),
-            dict(title="Road to Riches", sub="Exploration money route", icon="riches", section="Commander tools",
-                 action=lambda: sh.show("riches")),
+            dict(title="Combat", sub="Bounties, bonds, conflict zones", icon="combat", section="Commander tools",
+                 action=lambda: sh.show("combat")),
             dict(title="Earnings", sub="Credits this session", icon="earnings", section="Commander tools",
                  action=lambda: sh.show("earnings")),
             dict(title="Fleet carrier", sub="Fuel, jumps, orders", icon="carrier", section="Commander tools",
@@ -669,17 +676,16 @@ class Shell:
             elif name == "finder":
                 from .finderwin import FinderPanel
                 v = FinderPanel(self.body, self.ctl)
-            elif name == "riches":
-                from .richeswin import RichesPanel
-                v = RichesPanel(self.body, self.ctl)
+            elif name == "riches":                  # Road to Riches is a tab of Exploration
+                v = self.page("exploration").riches
             elif name == "loadout":
                 from .loadoutwin import LoadoutPanel
                 v = LoadoutPanel(self.body, self.ctl)
-            elif name in ("materials", "mining", "earnings", "carrier", "colony", "exobio"):
+            elif name in ("materials", "mining", "earnings", "carrier", "colony", "exobio", "combat", "exploration"):
                 from . import commanderwin as cw
                 v = {"materials": cw.MaterialsPanel, "mining": cw.MiningPanel, "earnings": cw.SessionPanel,
-                     "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel, "exobio": cw.ExobioPanel}[name](self.body,
-                                                                                                         self.ctl)
+                     "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel, "exobio": cw.ExobioPanel,
+                     "combat": cw.CombatPanel, "exploration": cw.ExplorationPanel}[name](self.body, self.ctl)
             elif name == "trade":
                 from .tradewin import TradePanel
                 v = TradePanel(self.body, self.ctl)
@@ -695,6 +701,10 @@ class Shell:
     def show(self, name, bring_up=False):
         """Switch to a page. bring_up: also restore VoxPilot if it's minimised (by voice), handing keyboard
         focus straight back to Elite if Elite had it, so your next commands still reach the game."""
+        if name == "riches":                         # Road to Riches lives in the Exploration tool, as a tab
+            ex = self.show("exploration", bring_up)
+            ex.pick_section("riches")
+            return self.page("riches")
         p = self.page(name)
         if bring_up:
             self._bring_up()

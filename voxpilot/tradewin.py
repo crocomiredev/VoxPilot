@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 import time
 import tkinter as tk
+from tkinter import ttk
 
 from . import trade as T
 from .commanderwin import EDPage, cr
@@ -13,7 +14,8 @@ STORE = "trade_route"
 
 
 class TradePanel(EDPage):
-    TITLE = "TRADE ROUTES"
+    TITLE = "TRADE"
+    HELP_KEY = "trade"
 
     def build(self):
         saved = self.ctl.store.load_data(STORE)
@@ -21,8 +23,13 @@ class TradePanel(EDPage):
         self._job = None
         self._docked = None
         st = self.route.settings if self.route else T.Settings()
-        form = tk.Frame(self, bg=ED["bg"])
-        form.pack(fill="x", padx=16, pady=(10, 4))
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 6))
+        fr = self.sections(outer, [("route", "ROUTE PLANNER"), ("goods", "COMMODITY FINDER")])
+        self._commodity_finder(fr["goods"])
+        R = fr["route"]
+        form = tk.Frame(R, bg=ED["bg"])
+        form.pack(fill="x", pady=(10, 4))
         self.vars = {}
 
         def field(row, label, key, value, width=10):
@@ -60,28 +67,57 @@ class TradePanel(EDPage):
         self.plan_btn = self.button(r3, "PLAN ROUTE", self.plan, primary=True)
         self.plan_btn.pack(side="right")
 
-        self.status = tk.Label(self, text="", bg=ED["bg"], fg=ED["bright"], font=self.f(11), anchor="w", justify="left",
+        self.status = tk.Label(R, text="", bg=ED["bg"], fg=ED["bright"], font=self.f(11), anchor="w", justify="left",
                                wraplength=1100)
-        self.status.pack(fill="x", padx=16, pady=(4, 2))
-        mid = tk.Frame(self, bg=ED["bg"])
-        mid.pack(fill="both", expand=True, padx=16)
+        self.status.pack(fill="x", pady=(4, 2))
+        mid = tk.Frame(R, bg=ED["bg"])
+        mid.pack(fill="both", expand=True)
         self.tv = self.table(mid, [("n", "#", 34, "e"), ("from", "BUY AT", 250, "w"), ("goods", "BUY", 300, "w"),
                                    ("to", "SELL AT", 250, "w"), ("ly", "LY", 60, "e"), ("profit", "PROFIT", 130, "e"),
                                    ("total", "RUNNING TOTAL", 140, "e")], height=12)
         self.tv.tag_configure("next", foreground=ED["bright"])
         self.tv.bind("<Double-1>", lambda e: self.plot_selected())
-        bot = tk.Frame(self, bg=ED["bg"])
-        bot.pack(fill="x", padx=16, pady=(8, 12))
+        bot = tk.Frame(R, bg=ED["bg"])
+        bot.pack(fill="x", pady=(8, 4))
         self.button(bot, "PLOT COURSE TO NEXT STOP", self.plot_next, primary=True).pack(side="left")
         self.button(bot, "PLOT COURSE TO SELECTED", self.plot_selected).pack(side="left", padx=6)
         self.button(bot, "COPY SYSTEM NAME", self.copy).pack(side="left")
         self.button(bot, "CLEAR ROUTE", self.clear).pack(side="right")
-        tk.Label(self, text="Route data: Spansh (spansh.co.uk), from players' market data. Prices move: check them "
+        tk.Label(R, text="Route data: Spansh (spansh.co.uk), from players' market data. Prices move: check them "
                             "before you buy. Planning can take a minute or two.", bg=ED["bg"], fg=ED["faint"],
-                 font=self.f(9), anchor="w").pack(fill="x", padx=16, pady=(0, 8))
+                 font=self.f(9), anchor="w").pack(fill="x", pady=(0, 4))
         if not st.system:
             self.use_docked(quiet=True)
         self.show_route()
+
+    def _commodity_finder(self, parent):
+        from . import finder
+        self.heading(parent, "BUY OR SELL A COMMODITY")
+        row = tk.Frame(parent, bg=ED["bg"])
+        row.pack(fill="x", pady=(4, 0))
+        self.goods_var = tk.StringVar(value="Gold")
+        ttk.Combobox(row, textvariable=self.goods_var, width=30, values=sorted(finder.COMMODITIES)).pack(side="left")
+        self.button(row, "WHERE TO BUY (CHEAPEST)", lambda: self._goods(False), primary=True).pack(side="left", padx=8)
+        self.button(row, "WHERE TO SELL (BEST PRICE)", lambda: self._goods(True), primary=True).pack(side="left")
+        tk.Label(parent, text="Searches nearby markets on the Stations page, best price first, with stock or demand and "
+                              "how old the prices are. From there you can plot a course.", bg=ED["bg"], fg=ED["dim"],
+                 font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(6, 0))
+        self.heading(parent, "IN YOUR HOLD")
+        self.hold_tv = self.table(parent, [("name", "COMMODITY", 260, "w"), ("t", "TONNES", 90, "e")], height=8)
+        self.hold_tv.bind("<Double-1>", lambda e: self._goods(True, self.selected(self.hold_tv)))
+        tk.Label(parent, text="Double-click something in your hold to find the best place to sell it.", bg=ED["bg"],
+                 fg=ED["dim"], font=self.f(10), anchor="w").pack(fill="x", pady=(4, 0))
+
+    def _goods(self, selling, name=None):
+        from . import finder
+        name = (name or self.goods_var.get()).strip()
+        if not name:
+            return
+        q = finder.Query(commodity=name, selling=selling, best_price=True,
+                         label=f"the best price for {name}" if selling else f"the cheapest {name}")
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(q.label, query=q)
 
     def live(self):
         return self._job is not None
@@ -180,6 +216,7 @@ class TradePanel(EDPage):
         self._docked = d
         if self._job is None:
             self.show_route()
+        self.fill(self.hold_tv, [(n, (n, t), ()) for n, t in sorted(self.cmdr.cargo.items()) if t])
 
     def _hop(self, which):
         if not self.route or not self.route.hops:

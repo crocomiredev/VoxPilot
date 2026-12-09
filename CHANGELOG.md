@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.10.0
+- **Help on every tool:** a **? HELP** button next to each tool's title opens two tabs.
+  - **How to use the tool.**
+  - **Getting started with the activity in Elite:** mining, engineering, trading, exploration, exobiology, combat, outfitting, fleet carriers, colonisation, making credits, HUD colours, voice control and recognition.
+- **Exploration** (new tool; Road to Riches is now one of its tabs):
+  - **THIS SYSTEM:** bodies worth mapping, plus your trip so far.
+  - **FIND:** the nearest Earth-like worlds, black holes, neutron stars, Guardian or Thargoid sites and more.
+  - **NEUTRON ROUTE:** a neutron highway plotter. Stops tick off as you arrive, with plot-course buttons.
+- **Combat** (new tool):
+  - **THIS SESSION:** kills, bounties, bonds and vouchers to hand in by faction, plus your rebuy.
+  - **FIND COMBAT:** conflict zones, pirate attacks, low-security and anarchy systems.
+  - **SERVICES:** the nearest Interstellar Factors, rearm, repair, refuel and black market.
+- **New tabs in existing tools:**
+  - **Engineering:** TRADERS & BROKERS.
+  - **Trade** (renamed from Trade routes): COMMODITY FINDER (cheapest to buy, best to sell, and selling what's in your hold).
+  - **Mining:** GUIDE.
+  - **Exobiology:** FIND SPECIES (the nearest logged sites of any species).
+
 ## 1.9.0
 - **Exobiology** (new Commander tools tile):
   - **Systems:** planets with biological signals in the system you're in, with their genuses once mapped and what each genus's species pay.

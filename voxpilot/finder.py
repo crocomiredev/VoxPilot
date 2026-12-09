@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 SPANSH_URL = "https://spansh.co.uk/api/stations/search"
 BODIES_URL = "https://spansh.co.uk/api/bodies/search"
+SYSTEMS_URL = "https://spansh.co.uk/api/systems/search"
 USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/matthewbrightdev-source/VoxPilot)"
 
 # ---- what you can ask for -----------------------------------------------------
@@ -1118,6 +1119,112 @@ def search_hotspots(commodity: str, ref_system: str | None = None, ring_type: st
                                sig[commodity], others, str(b.get("reserve_level") or "")))
     out.sort(key=lambda h: (h.distance, -h.count))
     return out, ("" if out else f"No {commodity} hotspots found near {ref_system or 'Sol'} with those filters.")
+
+
+# ---- system and body locators (combat, exploration, exobiology) --------------------------
+@dataclass
+class Place:
+    system: str
+    distance: float               # ly
+    name: str = ""                # body name, for body searches
+    detail: str = ""              # state / subtype / what was found
+    extra: str = ""               # security, faction, landmarks…
+    arrival: float | None = None  # ls
+
+
+# combat: what to look for -> (system filters, wants populated systems, what it means)
+COMBAT_SEARCHES = {
+    "Conflict zones (wars)": ({"state": {"value": ["War", "Civil War"]}}, True,
+                              "Systems at war: look for Conflict Zones in the navigation panel and pick a side."),
+    "Pirate attacks": ({"state": {"value": ["Pirate Attack"]}}, True,
+                       "Systems under pirate attack: plenty of wanted ships at nav beacons and Resource Extraction Sites."),
+    "Bounty hunting (low security)": ({"security": {"value": ["Low"]}}, True,
+                                      "Low security systems: Resource Extraction Sites there have lots of wanted pirates."),
+    "Anarchy systems": ({"security": {"value": ["Anarchy"]}}, True,
+                        "No police: everyone's fair game (no bounties, but no fines either)."),
+}
+
+WHITE_DWARFS = ["White Dwarf (D) Star", "White Dwarf (DA) Star", "White Dwarf (DAB) Star", "White Dwarf (DAV) Star",
+                "White Dwarf (DAZ) Star", "White Dwarf (DB) Star", "White Dwarf (DBV) Star", "White Dwarf (DBZ) Star",
+                "White Dwarf (DC) Star", "White Dwarf (DCV) Star", "White Dwarf (DQ) Star"]
+# exploration: what to look for -> body filters
+EXPLORE_SEARCHES = {
+    "Earth-like worlds": {"subtype": {"value": ["Earth-like world"]}},
+    "Water worlds": {"subtype": {"value": ["Water world"]}},
+    "Ammonia worlds": {"subtype": {"value": ["Ammonia world"]}},
+    "Gas giants with life": {"subtype": {"value": ["Gas giant with water-based life", "Gas giant with ammonia-based life"]}},
+    "Black holes": {"subtype": {"value": ["Black Hole"]}},
+    "Neutron stars (jet cone boost)": {"subtype": {"value": ["Neutron Star"]}},
+    "White dwarfs": {"subtype": {"value": WHITE_DWARFS}},
+    "Wolf-Rayet stars": {"subtype": {"value": ["Wolf-Rayet Star", "Wolf-Rayet C Star", "Wolf-Rayet N Star",
+                                               "Wolf-Rayet NC Star", "Wolf-Rayet O Star"]}},
+    "Planets with Guardian sites": {"signals": [{"comparison": "<=>", "count": [1, 999], "name": "Guardian"}]},
+    "Planets with Thargoid sites": {"signals": [{"comparison": "<=>", "count": [1, 999], "name": "Thargoid"}]},
+    "Planets with geological signals": {"signals": [{"comparison": "<=>", "count": [1, 999], "name": "Geological"}]},
+    "Planets with biological signals": {"signals": [{"comparison": "<=>", "count": [1, 999], "name": "Biological"}]},
+}
+
+
+def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, post=None):
+    body = {"filters": filters, "reference_system": ref_system or "Sol",
+            "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": 0}
+    try:
+        data = (post or (lambda b: _post(b, url=url)))(body)
+    except urllib.error.HTTPError as e:
+        return None, f"Spansh said: HTTP {e.code}"
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return None, f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+    except ValueError:
+        return None, "Spansh sent back something unexpected."
+    if data.get("error"):
+        return None, str(data["error"])
+    return data.get("results") or [], ""
+
+
+def search_systems(what: str, ref_system: str | None = None, size: int = 40, post=None) -> tuple[list, str]:
+    """Nearest systems for a combat activity (COMBAT_SEARCHES key)."""
+    filters, populated, _why = COMBAT_SEARCHES[what]
+    rows, err = _spansh_search(SYSTEMS_URL, filters, ref_system, size, post)
+    if rows is None:
+        return [], err
+    out = []
+    for r in rows:
+        if populated and not (r.get("population") or 0):
+            continue
+        out.append(Place(str(r.get("name", "?")), float(r.get("distance", 0) or 0), "",
+                         str(r.get("controlling_minor_faction_state") or r.get("state") or ""),
+                         "  ·  ".join(x for x in (str(r.get("security") or ""), str(r.get("allegiance") or ""),
+                                                   str(r.get("controlling_minor_faction") or "")) if x)))
+    return out, ("" if out else f"Nothing found near {ref_system or 'Sol'}.")
+
+
+def search_bodies(what: str, ref_system: str | None = None, size: int = 40, post=None,
+                  filters: dict | None = None) -> tuple[list, str]:
+    """Nearest bodies for an exploration target (EXPLORE_SEARCHES key), or custom body filters."""
+    rows, err = _spansh_search(BODIES_URL, filters or EXPLORE_SEARCHES[what], ref_system, size, post)
+    if rows is None:
+        return [], err
+    out = []
+    for r in rows:
+        sig = ", ".join(f"{x.get('name')} ×{x.get('count')}" for x in (r.get("signals") or []) if x.get("name"))
+        out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                         str(r.get("subtype") or ""), sig, r.get("distance_to_arrival")))
+    return out, ("" if out else f"Nothing found near {ref_system or 'Sol'}.")
+
+
+def search_species(species: str, ref_system: str | None = None, size: int = 40, post=None) -> tuple[list, str]:
+    """Nearest bodies where players have logged this exobiology species (Codex landmarks)."""
+    rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": [species]}}, ref_system, size, post)
+    if rows is None:
+        return [], err
+    out = []
+    for r in rows:
+        marks = [m for m in (r.get("landmarks") or []) if str(m.get("subtype", "")) == species]
+        variants = sorted({str(m.get("variant") or "") for m in marks} - {""})
+        out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                         species, (f"{len(marks)} sites" if marks else "") + (f"  ·  {', '.join(variants)}" if variants else ""),
+                         r.get("distance_to_arrival")))
+    return out, ("" if out else f"No logged {species} found near {ref_system or 'Sol'}.")
 
 
 def result_to_dict(res: SearchResult) -> dict:
