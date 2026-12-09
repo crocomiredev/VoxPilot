@@ -178,10 +178,11 @@ def test_privacy_no_audio_or_transcript_writing():
     updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh; riches.py sends
     *route requests* (start system, jump range, preferences) to Spansh; trade.py sends *trade route requests*
     (start station, cargo, capital, preferences) to Spansh; routes.py sends *neutron route requests* (from, to,
-    jump range) to Spansh.
+    jump range) to Spansh; hudmod.py downloads the 3DMigoto engine from GitHub when you click Install.
     None of those may touch the microphone or recognisers. Reading files is allowed only where it's
     needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
-    Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, binds backups)."""
+    Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, VoxPilot's HUD mod files
+    in the game folder (hudmod.py), binds backups)."""
     banned_imports = {"wave", "soundfile", "scipy", "pydub", "logging", "requests", "urllib", "socket", "http"}
     files = list((ROOT / "voxpilot").glob("*.py")) + list((ROOT / "voxpilot" / "engines").glob("*.py"))
     assert len(files) > 15
@@ -196,13 +197,14 @@ def test_privacy_no_audio_or_transcript_writing():
                     imported.add("." + (node.module or ""))
                 else:
                     imported.add((node.module or "").split(".")[0])
-        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py", "routes.py")
+        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py", "routes.py",
+                              "hudmod.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
             assert not {"sounddevice", "vosk", "faster_whisper", ".engine", ".engines", ".controller"} & imported, (py.name, imported)
-        if py.name not in ("profiles.py", "voicegen.py", "updater.py", "hudcolor.py", "binds_import.py",
-                           "journal.py"):
+        if py.name not in ("profiles.py", "voicegen.py", "updater.py", "hudcolor.py", "hudmod.py",
+                           "binds_import.py", "journal.py"):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     f = node.func
@@ -864,7 +866,8 @@ def test_engines_route_searches_but_not_commands():
 
 
 def test_hud_colour_only_touches_elites_settings_file(tmp_path):
-    """Performance & safety: the HUD feature edits one settings XML, never the game install or its DLLs."""
+    """The classic HUD method edits one settings XML, never the game install or its DLLs. (The live method,
+    hudmod.py, is tested in test_hudmod.py.)"""
     from voxpilot import hudcolor as hc
     p = tmp_path / "Options" / "Graphics" / "GraphicsConfigurationOverride.xml"
     p.parent.mkdir(parents=True)
@@ -874,9 +877,9 @@ def test_hud_colour_only_touches_elites_settings_file(tmp_path):
     written = {q for q in tmp_path.rglob("*") if q.is_file()}
     assert written <= {p} | set((tmp_path / "bk").rglob("*"))
     assert "Options" in str(hc.override_path()) and "Graphics" in str(hc.override_path())
-    src = (ROOT / "voxpilot" / "hudcolor.py").read_text() + (ROOT / "voxpilot" / "hudeditor.py").read_text()
+    src = (ROOT / "voxpilot" / "hudcolor.py").read_text()
     for bad in ("d3d11", "dxgi", "3dmigoto", ".dll", "Products", "steamapps"):
-        assert bad.lower() not in src.lower().replace("no dlls", "").replace("dlls into", ""), bad
+        assert bad.lower() not in src.lower(), bad
 
 
 def test_hud_screenshot_recolour_matches_direct_colours():

@@ -9,7 +9,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 - **Imports your Elite keybinds.** Point it at your `.binds` file and every command uses *your* keys.
 - **One window, one look.** Every program is a page of the same Elite-styled window: Home, Voice commands, Crew board, Station finder and HUD colour. A navigation bar switches between them, and the listener status in its corner shows listening is running on every page.
 - **Station finder.** Say **"Navigator, find the nearest station with a 4A gimballed multi-cannon"** and you get a list of stations near you. **"Plot a course to the first one"** sets the route in the galaxy map.
-- **Ship HUD colour.** 16 premade themes, your own saved themes and a different theme per ship. There's a preview on your own screenshot, and frame rate is unaffected.
+- **Ship HUD colour.** VoxPilot's own live HUD mod (themes fade in as you switch ships, light on frame rate), or Elite's own colour setting as a fallback. 16 premade themes, your own themes and a different theme per ship, with a preview on your own screenshot.
 - **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
 - **Updates itself.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles.
 
@@ -257,12 +257,23 @@ The **Colonisation** tile tracks construction sites you've docked at: progress, 
 
 ## Ship HUD colour
 
-The **Ship HUD colour** tile changes your HUD's colours using Elite's own colour setting (`GraphicsConfigurationOverride.xml`).
+The **Ship HUD colour** tile has two tabs, sharing your themes and per-ship choices.
 
-- **No performance cost:** nothing is injected into the game, no DLLs or shader mods are installed and nothing runs in Elite, so your frame rate is unaffected. (Shader-injection mods like EDHM are what can cost frames.) A test checks that only that settings file is changed, and the previous file is backed up first.
+**VOXPILOT MOD · LIVE** (the main way) is VoxPilot's own HUD mod, written from scratch. Colours change in game straight away, and switching ships fades the HUD to that ship's theme.
+
+- **Install:** find your game folder (Steam, Epic or Frontier), close Elite and click **Install the mod**. VoxPilot downloads the free, open-source [3DMigoto](https://github.com/bo3b/3Dmigoto) engine (version 1.3.16, about 5 MB) from its official GitHub release, checks it, and adds `d3d11.dll`, `d3dcompiler_46.dll` and its own `d3dx.ini` to the game folder. **Uninstall** removes exactly what it added. It won't overwrite another mod such as EDHM or ReShade.
+- **How it works:** instead of shipping edited copies of Elite's shaders (which break when a game update changes them), VoxPilot gives 3DMigoto a few lines of pattern. As Elite loads its shaders, every HUD shader that scales its colour by Elite's HUD constant gets 7 instructions that run the colour through your theme. Everything else in the game is untouched.
+- **Frame rate:** 7 instructions on HUD pixels only, no logging or debug features, and patched shaders are cached so loading is as fast as before after the first run.
+- **Instant switching:** the themes your ships use (up to 10) sit on keys no keyboard has (F13–F22). VoxPilot "presses" one and the HUD fades to it in half a second, with no reload. Other colours load with a quick settings reload (F24). Don't bind F13–F24 in Elite.
+- **Shader check:** after a game update, turn on the check, play for a minute and see which HUD shaders the mod recolours on your PC and which it misses. The report stays on your PC.
+
+**CLASSIC · AFTER A RESTART** is the fallback, used when the mod isn't installed (or you turn off **Use the VoxPilot mod for my ships**). It uses Elite's own colour setting (`GraphicsConfigurationOverride.xml`): nothing in the game folder and no effect on frame rate, but Elite only reads it when the game starts. When you use the mod, set Elite's own colour back to standard on the mod tab, or both will change the colours.
+
+Both tabs have:
+
 - **Themes:** 16 premade themes (ice blue, blue with red enemies and green friends, purple, gold, military green, night amber and more), **Pick a colour…**, **Save as theme…** for your own, and **Reset to default** for standard orange.
 - **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours. You can also **Choose screenshot…** with one saved from the web, such as a Sidewinder cockpit. Set **taken with** to the colours that screenshot shows. VoxPilot picks "Standard orange" for pictures from outside Elite's screenshot folder.
-- **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships. Elite only reads the colour when it starts, so the new ship's theme is saved straight away and shows the next time you launch.
+- **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships.
 
 ## Voices & replies
 
@@ -320,6 +331,7 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
   - ElevenLabs, if you add a key
   - station searches: Spansh receives only what you asked for (e.g. "Multi-Cannon, size 4") and your current system
   - Road to Riches: Spansh receives your start/destination system, jump range and planner choices
+  - the HUD mod's engine, downloaded once from 3DMigoto's GitHub release when you click Install
 - The free voices (Windows voices, eSpeak NG) run entirely on your PC. Station-finder lines only ever use these.
 - ElevenLabs only ever receives the *reply text* ("Deploying hardpoints, sir."), once per line, to make a clip. Your microphone audio is never sent. The code that talks to ElevenLabs can't access the microphone (a test enforces this).
 - Your ElevenLabs API key is stored encrypted with Windows DPAPI, so only your Windows account can read it.
@@ -362,7 +374,7 @@ Choosing "No" in the update prompt skips that version.
 ```
 VoxPilot.pyw          app entry point
 voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
-voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour;
+voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudmod.py / hudeditor.py = HUD colour;
                       loadout.py / loadoutwin.py / outfitting.json = ship loadout builder;
                       commander.py / commanderwin.py = engineering, mining, exobiology, earnings, carrier,
                       colonisation; exobio.json = exobiology species data;

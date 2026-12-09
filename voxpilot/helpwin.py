@@ -307,21 +307,37 @@ HELP["finder"] = {
 HELP["hud"] = {
     "name": "Ship HUD colour",
     "tool": [
+        ("TWO TABS", "VOXPILOT MOD · LIVE is VoxPilot's own HUD mod: colours change in game straight away. CLASSIC "
+                     "· AFTER A RESTART is the fallback: Elite's own colour setting, which shows the next time Elite "
+                     "starts. Both share your themes and ships."),
+        ("INSTALL THE MOD", "On the VoxPilot mod tab, FIND IT locates your game folder (or CHOOSE FOLDER and pick the "
+                            "one with EliteDangerous64.exe in it). Close Elite, then INSTALL THE MOD. It downloads "
+                            "the free, open-source 3DMigoto engine once (about 5 MB) and adds three files to the game "
+                            "folder. UNINSTALL removes exactly those. If EDHM or another mod uses the same files, "
+                            "uninstall that first."),
         ("PICK A LOOK", "Choose a theme on the Themes tab, or pick any colour with PICK A COLOUR. The preview shows a "
                         "cockpit in the new colours (or your own screenshot: MY SCREENSHOT, then CHOOSE "
                         "SCREENSHOT). SAVE AS THEME keeps your own."),
-        ("APPLY", "APPLY TO ELITE writes the colour into Elite's own HUD colour setting (no mods, nothing running in "
-                  "the game). RESET TO DEFAULT puts Elite's orange back; UNDO CHANGES goes back to what you had."),
-        ("PER SHIP", "On the Ships tab, give each ship its own theme, and turn on switching automatically when you "
-                     "change ships. Elite reads the HUD colour when it starts, so a change shows the next time you "
-                     "launch the game."),
-        ("ADVANCED", "The colour matrix: Elite's own numbers, for fine tuning."),
+        ("APPLY", "APPLY NOW (mod) or APPLY TO ELITE (Classic). RESET TO DEFAULT puts Elite's orange back; UNDO "
+                  "CHANGES goes back to what you had."),
+        ("PER SHIP", "On the Ships tab, give each ship its own theme and turn on switching automatically. With the "
+                     "mod, the HUD fades to the new ship's theme as you switch. The themes your ships use (up to "
+                     "10) sit on instant keys; others load with a quick settings reload."),
+        ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
+                         "Elite's HUD shaders the mod recolours on your PC and which it missed. STOP THE CHECK when "
+                         "done (it slows loading)."),
+        ("KEYS", "The mod switches themes with F13 to F24, keys no keyboard has. Don't bind those in Elite."),
     ],
     "start_title": "ABOUT ELITE'S HUD COLOURS",
     "start": [
-        ("HOW IT WORKS", "Elite lets you remix the HUD's colours with a small settings file "
-                         "(GraphicsConfigurationOverride.xml). VoxPilot edits only that file: it doesn't touch the "
-                         "game's own files or affect performance."),
+        ("HOW THE MOD WORKS", "Elite draws the HUD with small GPU programs (shaders). The 3DMigoto engine lets "
+                              "VoxPilot add a few instructions to just the HUD's shaders as the game loads them, "
+                              "running each HUD colour through your theme. Nothing else in the game is changed. "
+                              "Like any graphics mod, it isn't made by Frontier: use it at your own risk."),
+        ("ELITE'S OWN SETTING", "Without mods, Elite lets you remix the HUD's colours with a small settings file "
+                                "(GraphicsConfigurationOverride.xml), read when the game starts. The Classic tab "
+                                "edits only that file. When you use the mod, set it back to standard on the mod "
+                                "tab, or both will change the colours."),
         ("TIPS", "Keep shields, hostile and friendly markers easy to tell apart: some colours make red hostiles look "
                  "like friends. The preview shows them, so check before you apply."),
     ],

@@ -628,13 +628,24 @@ class Controller:
         threading.Thread(target=work, daemon=True, name="hud-after-exit").start()
 
     def apply_ship_hud(self, ship, startup: bool = False):
-        """Save the HUD theme for this ship (Elite shows it next time it starts)."""
+        """Apply the HUD theme for this ship: live through VoxPilot's HUD mod if it's installed (fades in
+        straight away), else in Elite's own colour file (Elite shows it next time it starts)."""
+        from . import hudmod
         from . import hudcolor as hc
         store = hc.ThemeStore()
         if not (store.data.get("auto", True) and self.settings.get("hud_auto_apply", True)):
             return
         name = store.theme_for(ship)
-        m = store.theme(name) if name else None
+        if not name:
+            return
+        before = store.data.get("game_dir")
+        game = hudmod.use_mod(store.data)
+        if store.data.get("game_dir") != before:
+            store.save()
+        if game is not None:
+            self._apply_ship_hud_mod(store, game, ship, name, startup)
+            return
+        m = store.theme(name)
         if not m:
             return
         cur = hc.read_matrix()
@@ -652,6 +663,31 @@ class Controller:
         self.log(f'🎨 HUD theme "{name}" saved for your {ship.label}. {when}', "good")
         if not startup:
             self.ui_events.append(("hud_pending", {"theme": name, "ship": ship.label}))
+
+    def _apply_ship_hud_mod(self, store, game, ship, name, startup):
+        """Per-ship theme through VoxPilot's HUD mod: a preset key fades it in with no reload; anything else
+        is written to the mod's settings and reloaded (a quick settings reload, not a shader rebuild)."""
+        from . import hudmod
+        m = store.theme(name)
+        if not m:
+            return
+        try:
+            res = hudmod.apply_theme(store.data, game, m, name, store.theme)
+        except Exception as e:
+            self.log(f"Couldn't apply the HUD theme for your {ship.type_name}: {e}", "warn")
+            return
+        store.data["applied_mod"] = name
+        store.save()
+        if not res["key"]:
+            return
+        from .binds_import import elite_running
+        if not elite_running():
+            return                                   # d3dx.ini already starts with it
+        hudmod.press(res["key"], self.kb)
+        if startup:
+            return
+        self.log(f'🎨 HUD theme "{name}" for your {ship.label}.', "good")
+        self.ui_events.append(("hud_live", {"theme": name, "ship": ship.label}))
 
     # ---- station finder ------------------------------------------------------------
     def _finder_word(self, word):

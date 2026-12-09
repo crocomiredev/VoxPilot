@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+- **VoxPilot's own live HUD mod.** The Ship HUD colour page now has its own HUD mod, written from scratch on the open-source 3DMigoto engine. Colours change in game straight away, and switching ships fades the HUD to that ship's theme in half a second. **Install the mod** downloads the engine once from its official GitHub release; **Uninstall** removes exactly what it added. It won't overwrite another mod (EDHM, ReShade).
+- **Built to last and to stay light.** No copies of Elite's shaders: a few lines of pattern add 7 instructions to the HUD's shaders as the game loads them, so game updates are less likely to break it. Nothing outside the HUD is touched, logging and debug are off, and patched shaders are cached.
+- **Instant theme keys.** The themes your ships use sit on F13–F22 (keys no keyboard has), so switching needs no reload.
+- **Shader check** shows which of Elite's HUD shaders the mod recolours on your PC, with a local report.
+- **The old method is the fallback.** Elite's own colour setting moved to a **Classic** tab, used automatically when the mod isn't installed (or when you turn off **Use the VoxPilot mod for my ships**).
+
 ## 1.10.4
 - **Per-ship HUD colours are more reliable.** When Elite quits, VoxPilot waits until the game has fully closed, then saves the current ship's theme again. So if the game writes its own settings back on the way out, your ship's colours still show next launch.
 - **Clearer message:** switching ships says plainly that Elite only reads HUD colours when it starts, so the new colours appear after you restart Elite. The HUD colour page shows that too.

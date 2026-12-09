@@ -38,6 +38,8 @@ SCAN = {
     "NumpadAdd": (0x4E, False), "Numpad1": (0x4F, False), "Numpad2": (0x50, False),
     "Numpad3": (0x51, False), "Numpad0": (0x52, False), "NumpadDecimal": (0x53, False),
     "F11": (0x57, False), "F12": (0x58, False),
+    # F13-F24: on no keyboard; VoxPilot's HUD mod uses them to switch themes
+    **{f"F{n}": (0x64 + n - 13, False) for n in range(13, 24)}, "F24": (0x76, False),
     # extended keys (0xE0 prefix)
     "NumpadEnter": (0x1C, True), "RightCtrl": (0x1D, True), "NumpadDivide": (0x35, True),
     "RightAlt": (0x38, True), "Home": (0x47, True), "Up": (0x48, True),
@@ -50,7 +52,7 @@ SCAN = {
 VK = {
     **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
     **{str(d): 0x30 + d for d in range(10)},
-    **{f"F{i}": 0x6F + i for i in range(1, 13)},
+    **{f"F{i}": 0x6F + i for i in range(1, 25)},
     **{f"Numpad{d}": 0x60 + d for d in range(10)},
     "NumpadMultiply": 0x6A, "NumpadAdd": 0x6B, "NumpadSubtract": 0x6D,
     "NumpadDecimal": 0x6E, "NumpadDivide": 0x6F, "NumpadEnter": 0x0D,

@@ -704,8 +704,8 @@ class Shell:
                 from .tradewin import TradePanel
                 v = TradePanel(self.body, self.ctl)
             elif name == "hud":
-                from .hudeditor import HudPanel
-                v = HudPanel(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
+                from .hudeditor import HudPage
+                v = HudPage(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
             else:
                 raise KeyError(name)
             v.shell = self
@@ -805,6 +805,8 @@ class Shell:
                 self.pages["riches"].refresh_where()
             if kind == "ship" and "hud" in self.pages:
                 self.pages["hud"].fill_ships()
+        elif kind == "hud_live" and "hud" in self.pages:
+            self.pages["hud"].live.on_show()
         elif kind == "hud_pending" and "hud" in self.pages:
             self.pages["hud"].status.configure(
                 text=f'Saved "{data["theme"]}" for your {data["ship"]}. Elite only reads HUD colours when it starts: '

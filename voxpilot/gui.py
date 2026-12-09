@@ -2113,13 +2113,13 @@ class App:
         if self.shell is not None:
             self.shell.show("hud")
             return
-        from .hudeditor import HudPanel
+        from .hudeditor import HudPage
         win = tk.Toplevel(self.root)
         win.title("VoxPilot · Ship HUD colour")
         win.configure(bg=C["bg"])
         from .popups import popup
         popup(win, self.root, 1120, 680)
-        HudPanel(win, log=self.ctl.log, current_ship=self.ctl.current_ship).pack(fill="both", expand=True)
+        HudPage(win, log=self.ctl.log, current_ship=self.ctl.current_ship).pack(fill="both", expand=True)
 
     def do_app_action(self, name: str):
         """VoxPilot actions from voice commands."""
