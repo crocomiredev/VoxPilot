@@ -324,6 +324,8 @@ HELP["hud"] = {
         ("PER SHIP", "On the Ships tab, give each ship its own theme and turn on switching automatically. With the "
                      "mod, the HUD fades to the new ship's theme as you switch. The themes your ships use (up to "
                      "10) sit on instant keys; others load with a quick settings reload."),
+        ("PANELS AND MENUS", "RECOLOUR PANELS AND MENUS TOO also themes starport services, ship panels and other "
+                             "menus. Portraits and other pictures keep their own colours."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. STOP THE CHECK when "
                          "done (it slows loading)."),

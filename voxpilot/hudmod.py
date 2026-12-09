@@ -96,23 +96,101 @@ REPLACE_REG = _KEEP + _matrix_code("${reg}", "${reg}")
 REPLACE_YZW = _KEEP + _matrix_code("${reg}", "${reg}", "yzw")
 REPLACE_OUT = (["dcl_constantbuffer CB1[91]${pre}", "// voxpilot-hud\\n",
                 "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0"))
-REGEX_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
-                ("VoxPilotHud3", PATTERN_REG, REPLACE_REG), ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
-                ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
+HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
+              ("VoxPilotHud3", PATTERN_REG, REPLACE_REG), ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
+              ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
+
+# ---- panels and menus (starport services, ship panels, galaxy map...) -----------------------------------
+# Elite's 2D UI is drawn by a small family of shaders that all end the same way: the source colour (a flat
+# fill, text, or a picture's pixels, picked by feature flags in cb2[2]) times a tint (v1) plus an offset (v2):
+#     mad rC.xyzw, rC.xyzw, v1.xyzw, v2.xyzw
+# Right after that line the colour goes through the theme matrix, by an amount that keeps pictures as they
+# are: flat fills, text and lines are recoloured fully; a picture (a portrait, a photo) only if it's tinted
+# with a HUD colour (a white icon tinted orange), never when its tint is neutral (white/grey). The amount is
+# also multiplied by x13 in d3dx.ini, so panels can be switched on and off live. Each pattern is anchored on
+# the flags line that identifies that shader's family.
+PANELS = 13                                          # IniParams x13: 1 = recolour panels and menus, 0 = don't
+_CX = r"(?P<cx>mad (?P<c>r\d+)\.xyzw, (?P=c)\.xyzw, v1\.xyzw, v2\.xyzw\n)(?!// voxpilot-ui)"
+_ZERO4 = r"l\(0\.000000, 0\.000000, 0\.000000, 0\.000000\)"
+# the main UI shader: source = lerp(fill colour v3, picture, flag4 · v0.z), or the picture alone (no flags
+# 4/64), or white (flag 1). We note how much of the colour is the picture (p) while the flags are still there.
+PATTERN_UI_MAIN = (r"(?P<a>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(4, 64, 68, 1\)\n"
+                   r"itof (?P=f)\.xyzw, (?P=f)\.xyzw\n"
+                   r"ne (?P=f)\.xyzw, " + _ZERO4 + r", (?P=f)\.xyzw\n"
+                   r"and (?P=f)\.x, (?P=f)\.x, v0\.z\n)(?P<pre>[\s\S]*?)" + _CX)
+# text and vector shapes: the colour is always the fill colour (only the glyph's alpha comes from a texture)
+PATTERN_UI_TEXT = r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(64, 68, 1, 128\)\n[\s\S]*?)" + _CX
+# two-texture fills (gradients, pictures): the colour is the textures', unless flag 1 makes it white
+PATTERN_UI_FILL = (r"(?P<pre>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0x00010000, 0x00020000\)\n"
+                   r"[\s\S]*?)" + _CX)
 
 
-def patch_preview(asm: str) -> tuple[str, int]:
-    """What 3DMigoto will do to one shader's asm (same patterns, run with Python's regex): (new asm, patches)."""
-    n = 0
-    for _name, pat, rep in REGEX_GROUPS:
+def _ui_recolour(keep_line: str | None) -> list[str]:
+    """Asm run on the tinted colour ${c}: amount = x13 · max(not-a-picture, tint is a HUD colour), then
+    ${c}.rgb = lerp(${c}.rgb, matrix · ${c}.rgb, amount). `keep_line` sets ${vpP}.y = how much of the colour
+    is NOT a picture (None: always 1, nothing to work out)."""
+    ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
+    code = ["// voxpilot-ui\\n"]
+    if keep_line is None:
+        code += ["mov ${vpT}.x, l(1.000000)\\n"]
+    else:
+        code += [keep_line,
+                 # how coloured the tint is: (max - min) / max of v1.rgb, 0.15 -> 0, 0.35 -> 1
+                 "max ${vpT}.x, v1.y, v1.x\\n", "max ${vpT}.x, ${vpT}.x, v1.z\\n",
+                 "min ${vpT}.y, v1.y, v1.x\\n", "min ${vpT}.y, ${vpT}.y, v1.z\\n",
+                 "add ${vpT}.y, ${vpT}.x, -${vpT}.y\\n", "max ${vpT}.x, ${vpT}.x, l(0.000100)\\n",
+                 "div ${vpT}.x, ${vpT}.y, ${vpT}.x\\n",
+                 "mad_sat ${vpT}.x, ${vpT}.x, l(5.000000), l(-0.750000)\\n",
+                 "max ${vpT}.x, ${vpT}.x, ${vpP}.y\\n"]
+    code += ["ld_indexable(texture1d)(float,float,float,float) ${vpA}.x, l(%d, 0, 0, 0), t120.xyzw\\n" % PANELS,
+             "mul ${vpT}.x, ${vpT}.x, ${vpA}.x\\n",
+             ld % ROWS[0], "mul ${vpB}.xyz, ${vpA}.xyzx, ${c}.xxxx\\n",
+             ld % ROWS[1], "mad ${vpB}.xyz, ${vpA}.xyzx, ${c}.yyyy, ${vpB}.xyzx\\n",
+             ld % ROWS[2], "mad ${vpB}.xyz, ${vpA}.xyzx, ${c}.zzzz, ${vpB}.xyzx\\n",
+             "add ${vpB}.xyz, ${vpB}.xyzx, -${c}.xyzx\\n",
+             "mad ${c}.xyz, ${vpT}.xxxx, ${vpB}.xyzx, ${c}.xyzx\\n"]
+    return code
+
+
+REPLACE_UI_MAIN = (["${a}",
+                    # p = flag1 ? 0 : (flags 4/64 ? flag4 · v0.z : 1); keep ${vpP}.x until the tint line
+                    "movc ${vpP}.x, ${f}.z, ${f}.x, l(1.000000)\\n",
+                    "movc ${vpP}.x, ${f}.w, l(0.000000), ${vpP}.x\\n",
+                    "${pre}${cx}"] + _ui_recolour("add ${vpP}.y, -${vpP}.x, l(1.000000)\\n"))
+REPLACE_UI_TEXT = ["${pre}${cx}"] + _ui_recolour(None)
+REPLACE_UI_FILL = ["${pre}${cx}"] + _ui_recolour("movc ${vpP}.y, ${f}.x, l(1.000000), l(0.000000)\\n")
+UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
+             ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
+             ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
+REGEX_GROUPS = HUD_GROUPS + UI_GROUPS
+_TEMP_REGS = {"vpA": "r900", "vpB": "r901", "vpC": "r902", "vpP": "r903", "vpT": "r904"}
+
+
+def group_temps(rep) -> str:
+    """The temporary registers a replacement uses, for its [ShaderRegex] temps= line."""
+    return " ".join(t for t in _TEMP_REGS if "${" + t + "}" in "".join(rep))
+
+
+def patch_groups(asm: str) -> tuple[str, list]:
+    """What 3DMigoto will do to one shader's asm (same patterns, run with Python's regex):
+    (new asm, names of the groups that patched it)."""
+    hit = []
+    for name, pat, rep in REGEX_GROUPS:
         rx = re.compile(pat, re.I | re.M)
         repl = "".join(rep).replace("\\n", "\n")
-        repl = re.sub(r"\$\{(vp[A-C])\}", lambda m: {"vpA": "r900", "vpB": "r901", "vpC": "r902"}[m.group(1)], repl)
+        repl = re.sub(r"\$\{(vp[A-Z])\}", lambda m: _TEMP_REGS[m.group(1)], repl)
         repl = re.sub(r"\$\{(\w+)\}", r"\\g<\1>", repl)
         new, k = rx.subn(repl, asm, count=1)
         if k:
-            asm, n = new, n + 1
-    return asm, n
+            asm = new
+            hit.append(name)
+    return asm, hit
+
+
+def patch_preview(asm: str) -> tuple[str, int]:
+    """(new asm, number of places patched)."""
+    new, hit = patch_groups(asm)
+    return new, len(hit)
 
 
 # ---- finding the game -----------------------------------------------------------------------------------
@@ -320,9 +398,9 @@ def _matrix_lines(m) -> list[str]:
     return out
 
 
-def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS) -> str:
+def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True) -> str:
     """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload; `slots` is up to 10
-    (name, matrix) presets on F13–F22."""
+    (name, matrix) presets on F13–F22; `panels` recolours panels and menus too (starport services etc.)."""
     L = [MARK + f" (3DMigoto {ENGINE_VERSION}). Written by VoxPilot: changes here are replaced.",
          "; Remove it from VoxPilot (Ship HUD colour > VoxPilot mod > Uninstall).",
          "",
@@ -351,14 +429,15 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
          "",
          "[Constants]", "; the HUD colour matrix: (r, g, b) becomes r*row10 + g*row11 + b*row12"]
     L += _matrix_lines(current)
+    L += ["; panels and menus (starport services, ship panels): 1 = recolour, 0 = leave (pictures never change)",
+          f"x{PANELS} = {1 if panels else 0}"]
     for key, (name, m) in zip(SLOT_KEYS, slots):
         L += ["", f"[KeyVoxPilot{key}]", f"; {name}"[:120], f"key=no_modifiers VK_{key}", "type=activate"]
         L += _matrix_lines(m)
         if fade_ms:
             L += [f"transition={int(fade_ms)}", "transition_type=cosine"]
     for name, pat, rep in REGEX_GROUPS:
-        temps = "vpA vpB vpC" if "vpC" in "".join(rep) else "vpA vpB"
-        L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={temps}",
+        L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}",
               "", f"[ShaderRegex{name}.Pattern]", pat,
               "", f"[ShaderRegex{name}.Pattern.Replace]"] + rep + \
              ["", f"[ShaderRegex{name}.InsertDeclarations]", "dcl_resource_texture1d (float,float,float,float) t120"]
@@ -373,7 +452,8 @@ def _write(path: Path, text: str):
 
 
 # ---- install / uninstall --------------------------------------------------------------------------------
-def install(game_dir, zip_path: Path | None = None, current=IDENTITY, slots=(), manifest: Path | None = None) -> dict:
+def install(game_dir, zip_path: Path | None = None, current=IDENTITY, slots=(), manifest: Path | None = None,
+            panels: bool = True) -> dict:
     """Copy 3DMigoto's x64 engine into the game folder and write VoxPilot's d3dx.ini. Refuses to touch
     another mod's files."""
     g = Path(game_dir)
@@ -390,7 +470,7 @@ def install(game_dir, zip_path: Path | None = None, current=IDENTITY, slots=(), 
     for name, data in files.items():
         (g / name).write_bytes(data)
         record["files"][name] = hashlib.sha256(data).hexdigest()
-    _write(g / "d3dx.ini", config_text(current, list(slots)))
+    _write(g / "d3dx.ini", config_text(current, list(slots), panels=panels))
     mf = Path(manifest or MANIFEST)
     mf.parent.mkdir(parents=True, exist_ok=True)
     mf.write_text(json.dumps(record, indent=2), encoding="utf-8")
@@ -609,7 +689,7 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
     slots = plan_slots(data, name, lookup)
     data["mod_slots"] = [n for n, _ in slots]
     fade = int(data.get("mod_fade_ms", FADE_MS))
-    text = config_text(matrix, slots, checking=checking, fade_ms=fade)
+    text = config_text(matrix, slots, checking=checking, fade_ms=fade, panels=bool(data.get("mod_panels", True)))
     same_presets = _presets(text) == _presets(old_text)
     written = text != old_text
     if written:
@@ -623,8 +703,10 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
 
 
 def _presets(text: str) -> str:
-    """Everything except the [Constants] starting colour (changing that alone needs no reload to switch)."""
-    return re.sub(r"\[Constants\][\s\S]*?(?=\r?\n\[)", "", text)
+    """Everything except the starting colour (changing that alone needs no reload: a preset key switches it).
+    Other settings, such as the panels switch, do need a reload."""
+    rows = "|".join(str(r) for r in ROWS)
+    return re.sub(r"^[xyz](?:%s) = .*$" % rows, "", text, flags=re.M)
 
 
 def read_current(game_dir):
@@ -663,40 +745,49 @@ def set_checking(game_dir, on: bool) -> bool:
 
 
 def check_shaders(game_dir) -> dict:
-    """Read the pixel shaders 3DMigoto exported and sort them: HUD shaders the pattern recolours, ones that
-    look like HUD shaders (same constant buffer) but use code it doesn't know, and everything else."""
+    """Read the pixel shaders 3DMigoto exported and sort them: HUD and panel/menu shaders the patterns recolour,
+    and ones that look like them (same constant buffer / UI flags) but use code they don't know."""
     folder = Path(game_dir) / "ShaderCache"
-    res = {"total": 0, "patched": [], "missed": [], "patches": 0}
+    res = {"total": 0, "patched": [], "missed": [], "patches": 0, "ui_patched": [], "ui_missed": []}
     for p in sorted(folder.glob("*-ps.txt")) if folder.is_dir() else []:
         asm = _read(p)
         res["total"] += 1
-        if _DCL.lower() not in asm.lower():
+        low = asm.lower()
+        hud, ui = _DCL.lower() in low, "cb2[2].xxxx, l(" in low
+        if not (hud or ui):
             continue
-        _new, n = patch_preview(asm)
-        if n:
-            res["patched"].append(p.name[:16])
+        _new, hit = patch_groups(asm)
+        h = p.name[:16]
+        if hud:
+            n = sum(1 for g in hit if g.startswith("VoxPilotHud"))
             res["patches"] += n
-        else:
-            res["missed"].append(p.name[:16])
+            res["patched" if n else "missed"].append(h)
+        if ui:
+            res["ui_patched" if any(g.startswith("VoxPilotUi") for g in hit) else "ui_missed"].append(h)
     return res
 
 
 def check_report(game_dir, res: dict) -> str:
-    """A plain-text report of the shader check (kept on this PC) with the code around Elite's HUD constant
-    for shaders the pattern missed, so the pattern can be extended."""
+    """A plain-text report of the shader check (kept on this PC) with the code around the colour for shaders
+    the patterns missed, so the patterns can be extended."""
     g = Path(game_dir)
     lines = [f"VoxPilot HUD mod shader check, {time.strftime('%Y-%m-%d %H:%M')}",
              f"Pixel shaders seen: {res['total']}",
              f"HUD shaders recoloured: {len(res['patched'])} ({res['patches']} places)",
-             f"HUD-like shaders not recoloured: {len(res['missed'])}", ""]
-    for h in res["missed"]:
-        asm = _read(g / "ShaderCache" / f"{h}-ps.txt").splitlines()
-        hits = [i for i, l in enumerate(asm) if "cb1[90]" in l.lower()]
-        lines.append(f"--- {h}-ps: lines using cb1[90]: {len(hits)}")
-        for i in hits[:4]:
-            lines += asm[max(0, i - 2):i + 3] + ["..."]
-        lines.append("")
-    lines.append("Recoloured: " + " ".join(res["patched"]))
+             f"HUD-like shaders not recoloured: {len(res['missed'])}",
+             f"Panel/menu shaders recoloured: {len(res.get('ui_patched', []))}",
+             f"Panel/menu-like shaders not recoloured: {len(res.get('ui_missed', []))}", ""]
+    for kind, hashes, marker in (("HUD", res["missed"], "cb1[90]"),
+                                 ("panel/menu", res.get("ui_missed", []), "cb2[2].xxxx")):
+        for h in hashes:
+            asm = _read(g / "ShaderCache" / f"{h}-ps.txt").splitlines()
+            hits = [i for i, l in enumerate(asm) if marker in l.lower() or "v1.xyzw, v2.xyzw" in l.lower()]
+            lines.append(f"--- {kind} {h}-ps: lines of interest: {len(hits)}")
+            for i in hits[:4]:
+                lines += asm[max(0, i - 2):i + 3] + ["..."]
+            lines.append("")
+    lines.append("HUD recoloured: " + " ".join(res["patched"]))
+    lines.append("Panels recoloured: " + " ".join(res.get("ui_patched", [])))
     return "\n".join(lines)
 
 

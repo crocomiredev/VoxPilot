@@ -109,7 +109,7 @@ def test_config_is_lean_and_parseable():
     lines = text.split("\r\n")
     assert lines[0].startswith(hm.MARK)
     for must in ("calls=0", "debug=0", "hunting=0", "export_shaders=0", "dump_usage=0", "cache_shaders=1",
-                 "check_foreground_window=0", "stereo_params=-1", "ini_params=120", "show_warnings=0",
+                 "check_foreground_window=0", "stereo_params=-1", "ini_params=120", "show_warnings=0", "x13 = 1",
                  "reload_config=no_modifiers VK_F24", "[KeyVoxPilotF13]", "key=no_modifiers VK_F14",
                  "transition=500", "transition_type=cosine", "shader_model=ps_5_0",
                  "dcl_resource_texture1d (float,float,float,float) t120"):
@@ -126,7 +126,7 @@ def test_config_is_lean_and_parseable():
         if section and ".Pattern" in section and line:
             assert not line.startswith((";", "[")), line
             if section.endswith(".Replace]"):
-                assert line.endswith("\\n") or line.endswith("${pre}") or line.endswith("${line}"), line
+                assert line.endswith(("\\n", "${pre}", "${line}", "${cx}", "${a}")), line
     groups = re.findall(r"^\[ShaderRegex(\w+)\]\r?$", text, re.M)
     assert groups == sorted(groups) and len(groups) == len(hm.REGEX_GROUPS)
     assert "transition" not in hm.config_text(hc.IDENTITY, slots, fade_ms=0)
@@ -322,3 +322,151 @@ def test_failed_move_puts_everything_back(tmp_path, monkeypatch):
         hm.set_aside_other(g, root=tmp_path / "aside")
     assert sorted(p.name for p in g.iterdir()) == ["EDHM-ini", "EliteDangerous64.exe", "d3d11.dll", "d3dx.ini"]
     assert not any((tmp_path / "aside").iterdir())
+
+
+# Elite's 2D UI shaders (panels, starport services), in their shape: flags in cb2[2] pick the source colour,
+# then "mad colour, colour, v1 (tint), v2 (offset)".
+UI_MAIN_PS = """ps_5_0
+dcl_constantbuffer CB2[3], immediateIndexed
+dcl_input_ps linear v0.xyzw
+dcl_input_ps linear v1.xyzw
+dcl_input_ps linear v2.xyzw
+dcl_input_ps linear v3.xyzw
+dcl_output o0.xyzw
+dcl_temps 4
+sample_indexable(texture2d)(float,float,float,float) r0.xyzw, v0.xyxx, t1.xyzw, s0
+add r1.xyzw, r0.xyzw, -v3.xyzw
+and r2.xyzw, cb2[2].xxxx, l(4, 64, 68, 1)
+itof r2.xyzw, r2.xyzw
+ne r2.xyzw, l(0.000000, 0.000000, 0.000000, 0.000000), r2.xyzw
+and r2.x, r2.x, v0.z
+mad r1.xyzw, r2.xxxx, r1.xyzw, v3.xyzw
+movc r2.x, r2.y, r0.w, l(1.000000)
+mul r1.w, r1.w, r2.x
+movc r1.xyzw, r2.zzzz, r1.xyzw, r0.xyzw
+movc r1.xyzw, r2.wwww, l(1.000000,1.000000,1.000000,1.000000), r1.xyzw
+mad r1.xyzw, r1.xyzw, v1.xyzw, v2.xyzw
+max r1.xyzw, r1.xyzw, l(0.000000, 0.000000, 0.000000, 0.000000)
+mov o0.xyzw, r1.xyzw
+ret
+"""
+UI_TEXT_PS = """ps_5_0
+dcl_constantbuffer CB2[3], immediateIndexed
+dcl_temps 2
+sample_indexable(texture2d)(float,float,float,float) r0.x, v0.xyxx, t1.wxyz, s0
+and r1.xyzw, cb2[2].xxxx, l(64, 68, 1, 128)
+mov r0.xyz, v3.xyzx
+mad r0.xyzw, r0.xyzw, v1.xyzw, v2.xyzw
+mov o0.xyzw, r0.xyzw
+ret
+"""
+
+
+def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix=((0, 0, 1), (0, 1, 0), (1, 0, 0)),
+           panels=1.0):
+    """A tiny interpreter for the patched main UI shader: the colour it outputs for one pixel."""
+    import numpy as np
+    new, hit = hm.patch_groups(asm)
+    assert hit
+    R = {}
+    ini = {10: (*matrix[0], 0), 11: (*matrix[1], 0), 12: (*matrix[2], 0), 13: (panels, 0, 0, 0)}
+    V = {"v0": (0.5, 0.5, v0z, 1), "v1": v1, "v2": v2, "v3": v3}
+    F = {"cb2[2]": [flags] * 4}
+
+    def comp(x):
+        return "xyzw".index(x)
+
+    def src(tok):
+        neg = tok.startswith("-")
+        tok = tok.lstrip("-")
+        if tok.startswith("l("):
+            vals = [int(v, 16) if "x" in v else float(v) if "." in v else int(v) for v in tok[2:-1].split(",")]
+            vals = (vals * 4)[:4]
+            return np.array(vals, dtype=object) * (-1 if neg else 1)
+        base, sw = tok.rsplit(".", 1)
+        if base in V:
+            vec = V[base]
+        elif base in F:
+            vec = F[base]
+        else:
+            vec = R.setdefault(base, [0.0] * 4)
+        out = np.array([vec[comp(c)] for c in (sw * 4)[:4]], dtype=object)
+        return -out if neg else out
+
+    def dst(tok, vals, lanes=None):
+        base, mask = tok.split(".")
+        reg = R.setdefault(base, [0.0] * 4)
+        for i, c in enumerate("xyzw"):
+            if c in mask:
+                reg[i] = vals[i]
+
+    for line in new.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("//", "ps_", "dcl_", "ret")):
+            continue
+        op, rest = line.split(" ", 1)
+        args = [a.strip() for a in re.split(r",\s*(?![^()]*\))", rest)]
+        if op.startswith("sample_indexable"):
+            dst(args[0], list(tex) * 1)
+        elif op.startswith("ld_indexable"):
+            idx = int(args[1][2:].split(",")[0])
+            dst(args[0], src_ini(ini, idx, args[2]))
+        else:
+            a = [src(x) for x in args[1:]]
+            f = {"add": lambda: a[0] + a[1], "mul": lambda: a[0] * a[1], "mad": lambda: a[0] * a[1] + a[2],
+                 "mad_sat": lambda: np.array([min(max(v, 0), 1) for v in a[0] * a[1] + a[2]], dtype=object),
+                 "max": lambda: np.array([max(x, y) for x, y in zip(a[0], a[1])], dtype=object),
+                 "min": lambda: np.array([min(x, y) for x, y in zip(a[0], a[1])], dtype=object),
+                 "div": lambda: np.array([x / y for x, y in zip(a[0], a[1])], dtype=object),
+                 "mov": lambda: a[0],
+                 "itof": lambda: np.array([float(int(v)) for v in a[0]], dtype=object),
+                 "ne": lambda: np.array([x != y for x, y in zip(a[0], a[1])], dtype=object),
+                 "and": lambda: np.array([(y if x is True else 0) if isinstance(x, bool) else
+                                          (int(x) & int(y) if isinstance(y, int) else 0) for x, y in zip(a[0], a[1])],
+                                         dtype=object),
+                 "movc": lambda: np.array([y if x else z for x, y, z in zip(a[0], a[1], a[2])], dtype=object)}[op]()
+            dst(args[0], list(f))
+    return tuple(round(float(v), 3) for v in R["o0"][:3])
+
+
+def src_ini(ini, idx, tok):
+    sw = tok.split(".")[1]
+    vec = ini.get(idx, (0, 0, 0, 0))
+    return [vec["xyzw".index(c)] for c in sw]
+
+
+def test_panel_shaders_recolour_ui_but_not_pictures():
+    pytest.importorskip("numpy")
+    for asm in (UI_MAIN_PS, UI_TEXT_PS):
+        new, hit = hm.patch_groups(asm)
+        assert len(hit) == 1 and hit[0].startswith("VoxPilotUi") and "// voxpilot-ui" in new
+        assert hm.patch_groups(new)[1] == []                         # never twice
+    orange = (1.0, 0.45, 0.0, 1)
+    swapped = (0.0, 0.45, 1.0)                                       # the test matrix swaps red and blue
+    # flat orange fill (flags 64: fill colour, texture alpha mask): recoloured
+    assert run_ui(UI_MAIN_PS, (1, 1, 1, 1), 0.0, 64, (1, 1, 1, 1), v3=orange) == swapped
+    # a portrait: picture pixels (flag 4, v0.z = 1), neutral tint: exactly as it was
+    skin = (0.8, 0.55, 0.4, 1)
+    assert run_ui(UI_MAIN_PS, skin, 1.0, 4, (1, 1, 1, 1)) == (0.8, 0.55, 0.4)
+    assert run_ui(UI_MAIN_PS, skin, 0.0, 0, (0.6, 0.6, 0.6, 1)) == (0.48, 0.33, 0.24)   # picture, dimmed grey
+    # a white icon tinted orange: the tint is a HUD colour, so it's recoloured
+    assert run_ui(UI_MAIN_PS, (1, 1, 1, 1), 1.0, 4, orange) == swapped
+    # solid colour from the tint alone (flag 1): recoloured
+    assert run_ui(UI_MAIN_PS, (0.3, 0.3, 0.3, 1), 0.0, 1, orange) == swapped
+    # panels switched off (x13 = 0): nothing changes
+    assert run_ui(UI_MAIN_PS, (1, 1, 1, 1), 0.0, 64, (1, 1, 1, 1), v3=orange, panels=0.0) == (1.0, 0.45, 0.0)
+    assert "x13 = 0" in hm.config_text(hc.IDENTITY, [], panels=False)
+
+
+def test_panels_switch_reloads(tmp_path):
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    lookup = lambda n: hc.PRESETS.get(n)
+    data = {"ships": {"7:krait": "Gold"}}
+    hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)
+    assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup)["key"] == "F13"
+    data["mod_panels"] = False                     # not a colour change: needs the settings reload
+    assert hm.apply_theme(data, g, hc.PRESETS["Gold"], "Gold", lookup) == {"key": "F24", "written": True}
+    assert "x13 = 0" in (g / "d3dx.ini").read_text()
+    res = hm.check_shaders(g)
+    assert res["ui_patched"] == [] and res["ui_missed"] == []

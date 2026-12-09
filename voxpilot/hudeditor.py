@@ -369,6 +369,11 @@ class HudPanel(ttk.Frame):
         self.fade = tk.BooleanVar(value=int(self.store.data.get("mod_fade_ms", hudmod.FADE_MS)) > 0)
         ttk.Checkbutton(f, text="Fade smoothly between themes", variable=self.fade,
                         command=self.on_fade).pack(anchor="w", pady=(4, 0))
+        self.panels = tk.BooleanVar(value=bool(self.store.data.get("mod_panels", True)))
+        ttk.Checkbutton(f, text="Recolour panels and menus too (starport services, ship panels)",
+                        variable=self.panels, command=self.on_panels).pack(anchor="w", pady=(4, 0))
+        ttk.Label(f, text="Portraits and other pictures keep their own colours.", style="Dim.TLabel",
+                  wraplength=340, justify="left").pack(anchor="w", padx=(22, 0))
 
         ttk.Label(f, text="Shader check", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
         self.check_lbl = ttk.Label(f, text="", style="Dim.TLabel", wraplength=360, justify="left")
@@ -521,7 +526,8 @@ class HudPanel(ttk.Frame):
                                         f"was.\n\n{e}") from e
                 slots = hudmod.plan_slots(self.store.data, self._theme_name(), self.store.theme)
                 self.store.data["mod_slots"] = [n for n, _ in slots]
-                hudmod.install(self.game, current=self.matrix, slots=slots)
+                hudmod.install(self.game, current=self.matrix, slots=slots,
+                               panels=bool(self.store.data.get("mod_panels", True)))
                 err = None
             except Exception as e:
                 err = e
@@ -587,6 +593,12 @@ class HudPanel(ttk.Frame):
         if hudmod.installed(self.game):
             self.apply(quiet=True)          # rewrites the presets with/without the fade
 
+    def on_panels(self):
+        self.store.data["mod_panels"] = bool(self.panels.get())
+        self.store.save()
+        if hudmod.installed(self.game):
+            self.apply(quiet=True)          # switches live (a quick settings reload)
+
     def toggle_check(self):
         on = not hudmod.status(self.game)["checking"]
         hudmod.set_checking(self.game, on)
@@ -608,9 +620,11 @@ class HudPanel(ttk.Frame):
             hudmod._write(path, report)
         except OSError:
             path = None
-        txt = (f"{res['total']} pixel shaders seen. {len(res['patched'])} HUD shaders are recoloured by the mod. "
-               + (f"{len(res['missed'])} look like HUD shaders but use code the mod doesn't recognise yet: those "
-                  "parts of the HUD keep their colour." if res["missed"] else "No HUD shaders were missed."))
+        txt = (f"{res['total']} pixel shaders seen. {len(res['patched'])} HUD shaders and "
+               f"{len(res['ui_patched'])} panel/menu shaders are recoloured by the mod. "
+               + (f"{len(res['missed'])} HUD-like and {len(res['ui_missed'])} panel-like shaders use code the mod "
+                  "doesn't recognise yet: those parts keep their colour." if res["missed"] or res["ui_missed"]
+                  else "None were missed."))
         if path:
             txt += f"\n\nThe full report is in:\n{path}\n(Share it if you'd like those missed shaders added.)"
         messagebox.showinfo("Shader check", txt, parent=self)

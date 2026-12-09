@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0
+- **The HUD mod now recolours panels and menus**: starport services, ship panels and other 2D menus take your theme too. **Portraits and other pictures keep their own colours**: Elite's UI shaders already know whether a pixel comes from a flat fill, text or a picture, so the mod recolours fills, text and lines, and only recolours a picture when Elite tints it with a HUD colour (like a white icon shown in orange). An untinted portrait is never touched.
+- **Recolour panels and menus too** on the mod tab switches this on or off live.
+- The shader check now reports panel/menu shaders as well as HUD shaders.
+
 ## 1.11.2
 - **Fixed: "A required privilege is not held" when moving EDHM aside.** EDHM-UI puts EDHM-ini and ShaderFixes in the game folder as links to its own data folder. VoxPilot now removes just those links (EDHM-UI's data stays where it is) and recreates them when you put EDHM back, which needs no admin rights. If moving EDHM aside ever fails, everything goes back and the message says your game folder is unchanged.
 
