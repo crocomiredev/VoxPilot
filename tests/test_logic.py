@@ -284,10 +284,10 @@ def test_updater_versions_and_install():
         (app / "data" / "settings.json").write_text('{"mine": true}')
         zp = d / "u.zip"
         with zipfile.ZipFile(zp, "w") as z:
-            z.writestr("matthewbrightdev-source-VoxPilot-abc/VoxPilot.pyw", "new")
-            z.writestr("matthewbrightdev-source-VoxPilot-abc/voxpilot/gui.py", "new")
-            z.writestr("matthewbrightdev-source-VoxPilot-abc/requirements.txt", "vosk\nnumpy")
-            z.writestr("matthewbrightdev-source-VoxPilot-abc/data/settings.json", "{}")  # must be ignored
+            z.writestr("crocomiredev-VoxPilot-abc/VoxPilot.pyw", "new")
+            z.writestr("crocomiredev-VoxPilot-abc/voxpilot/gui.py", "new")
+            z.writestr("crocomiredev-VoxPilot-abc/requirements.txt", "vosk\nnumpy")
+            z.writestr("crocomiredev-VoxPilot-abc/data/settings.json", "{}")  # must be ignored
         r = updater.install_from_zip(zp, app, app / "data")
         assert (app / "VoxPilot.pyw").read_text() == "new"
         assert (app / "voxpilot" / "gui.py").read_text() == "new"

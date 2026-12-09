@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.15.1
+- VoxPilot's GitHub home moved to **github.com/crocomiredev/VoxPilot** (the old address redirects). Updates, links and the app's web identifier now use the new address.
+
 ## 1.15.0
 - **Ship hologram recoloured.** Your ship's and your target's holograms now take your HUD theme. They're drawn by shared shaders that also draw other things, so the mod changes only HUD-coloured pixels there (Elite's HUD colours have a blue channel of exactly 0) and leaves the rest alone. The flat HUD shaders are matched exactly as before.
 - **Starport services window in your theme, text in an accent colour.** The window and panels take the theme's main colour, and text in Elite's orange takes a new **accent** colour. Pick it per theme on the Themes tab (**Pick accent…**), or **Default** for a lighter shade of the theme. Instant theme keys carry each theme's accent. White text and portraits are unchanged.

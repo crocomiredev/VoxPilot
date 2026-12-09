@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 
 ROUTE_URL = "https://spansh.co.uk/api/riches/route"
 RESULTS_URL = "https://spansh.co.uk/api/results/{job}"
-USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/matthewbrightdev-source/VoxPilot)"
+USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/crocomiredev/VoxPilot)"
 
 
 @dataclass

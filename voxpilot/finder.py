@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 SPANSH_URL = "https://spansh.co.uk/api/stations/search"
 BODIES_URL = "https://spansh.co.uk/api/bodies/search"
 SYSTEMS_URL = "https://spansh.co.uk/api/systems/search"
-USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/matthewbrightdev-source/VoxPilot)"
+USER_AGENT = "VoxPilot (Elite voice commands; https://github.com/crocomiredev/VoxPilot)"
 
 # ---- what you can ask for -----------------------------------------------------
 # name -> (Spansh spellings, spoken synonyms, kind, sizes)
