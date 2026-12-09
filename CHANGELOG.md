@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.16.4
+- **Shader check finds possible hologram shaders.** When a check finishes, VoxPilot lists the shaders that could draw holograms (marking the ones it already knows) and keeps copies of them in `data\hudmod\check-shaders`. This makes it possible to add new hologram shaders after a game update changes them.
+
 ## 1.16.3
 - **HUD mod: holograms recolour again, and stars and lights don't.** The game draws holograms with the same shaders it uses for stars, lights and ships, so telling them apart by colour wasn't reliable. Now the mod only touches those shaders while the game is drawing a known hologram shader (picked out by its fingerprint), and then applies that hologram's own colour test: HUD red for your ship's hull, orange for the target hologram, all of it for the outline. Every other draw passes through those shaders unchanged, at no extra cost.
 - If a future game update changes a hologram shader, that hologram just stops changing colour; nothing else gets recoloured by mistake.

@@ -852,6 +852,20 @@ _reload_lock = threading.Lock()
 # for one game session: when Elite closes, VoxPilot saves the results and turns the export off.
 CHECK_REPORT = DATA_DIR / "hudmod" / "shader-check.txt"
 CHECK_SUMMARY = DATA_DIR / "hudmod" / "shader-check.json"
+CHECK_KEEP = DATA_DIR / "hudmod" / "check-shaders"      # copies of the hologram candidates, kept after a check
+_SHARED_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\]", re.I)
+
+
+def holo_candidates(game_dir) -> list[str]:
+    """Hashes of exported shaders that could draw a hologram: the big shared 3D shaders that scale their colour
+    by cb1[90].y (the known hologram shaders all do). Marked * when it's already a known hologram shader."""
+    folder = Path(game_dir) / "ShaderCache"
+    out = []
+    for p in sorted(folder.glob("*-ps.txt")) if folder.is_dir() else []:
+        asm = _read(p)
+        if _SHARED_RE.search(asm) and "cb1[90].yyyy" in asm.lower():
+            out.append(p.name[:16])
+    return out
 
 
 def has_exports(game_dir) -> bool:
@@ -864,6 +878,15 @@ def save_check(game_dir, res: dict):
     Returns the report's path, or None if it couldn't be written."""
     try:
         CHECK_REPORT.parent.mkdir(parents=True, exist_ok=True)
+        cands = holo_candidates(game_dir)
+        res = dict(res, holo=cands)
+        if cands:
+            # keep these (a few dozen at most): the rest of the export is deleted when the check stops
+            CHECK_KEEP.mkdir(parents=True, exist_ok=True)
+            for old in CHECK_KEEP.glob("*-ps.txt"):
+                old.unlink()
+            for h in cands:
+                _write(CHECK_KEEP / f"{h}-ps.txt", _read(Path(game_dir) / "ShaderCache" / f"{h}-ps.txt"))
         _write(CHECK_REPORT, check_report(game_dir, res))
         _write(CHECK_SUMMARY, json.dumps(dict(res, when=time.strftime("%Y-%m-%d %H:%M"))))
         return CHECK_REPORT
@@ -952,6 +975,10 @@ def check_report(game_dir, res: dict) -> str:
             for i in hits[:4]:
                 lines += asm[max(0, i - 2):i + 3] + ["..."]
             lines.append("")
+    holo = res.get("holo", [])
+    lines.append(f"Possible hologram shaders: {len(holo)} (copies kept in {CHECK_KEEP})")
+    lines.append("  " + " ".join(h + ("*" if h in HOLO_SHADERS else "") for h in holo))
+    lines.append("  * = already a known hologram shader")
     lines.append("HUD recoloured: " + " ".join(res["patched"]))
     lines.append("Panels recoloured: " + " ".join(res.get("ui_patched", [])))
     return "\n".join(lines)

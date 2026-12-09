@@ -594,6 +594,23 @@ def test_check_finishes_itself_after_a_session(tmp_path, monkeypatch):
     assert last["patched"] == ["aaaaaaaaaaaaaaaa"] and "when" in last and hm.CHECK_REPORT.is_file()
 
 
+def test_check_keeps_hologram_candidates(tmp_path, monkeypatch):
+    monkeypatch.setattr(hm, "CHECK_REPORT", tmp_path / "data" / "shader-check.txt")
+    monkeypatch.setattr(hm, "CHECK_SUMMARY", tmp_path / "data" / "shader-check.json")
+    monkeypatch.setattr(hm, "CHECK_KEEP", tmp_path / "data" / "keep")
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    hm.set_checking(g, True)
+    (g / "ShaderCache").mkdir(exist_ok=True)
+    (g / "ShaderCache" / "aaaaaaaaaaaaaaaa-ps.txt").write_text(HUD_PS)
+    (g / "ShaderCache" / "bbbbbbbbbbbbbbbb-ps.txt").write_text(HOLO_PS)
+    res = hm.finish_check(g)
+    assert hm.last_check()["holo"] == ["bbbbbbbbbbbbbbbb"]
+    assert (tmp_path / "data" / "keep" / "bbbbbbbbbbbbbbbb-ps.txt").read_text() == HOLO_PS
+    assert "Possible hologram shaders: 1" in hm.CHECK_REPORT.read_text()
+    assert not hm.has_exports(g)
+
+
 def test_reloads_close_together_are_merged(monkeypatch):
     import threading
     import time as t
