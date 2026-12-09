@@ -249,3 +249,32 @@ def test_keys_and_safety():
     src = (ROOT / "voxpilot" / "hudmod.py").read_text(encoding="utf-8")
     # one download only, from 3DMigoto's official GitHub release; no EDHM files or copies of game shaders
     assert src.count("urlopen(") == 1 and "EDHM-ini/" not in src and "ShaderFixes/" not in src
+
+
+def test_move_edhm_aside_and_back(tmp_path):
+    g = make_game(tmp_path)
+    for f in ("d3d11.dll", "d3dcompiler_47.dll", "EDHM-Uninstall.bat"):
+        (g / f).write_bytes(b"edhm " + f.encode())
+    (g / "d3dx.ini").write_text("; EDHM's settings")
+    (g / "EDHM-ini").mkdir()
+    (g / "EDHM-ini" / "Startup-Profile.ini").write_text("[Constants]")
+    (g / "ShaderFixes").mkdir()
+    (g / "ShaderFixes" / "abc-ps.txt").write_text("edhm shader")
+    before = {p.relative_to(g): p.read_bytes() for p in g.rglob("*") if p.is_file()}
+    assert hm.can_set_aside(g)
+    aside = hm.set_aside_other(g, root=tmp_path / "aside")
+    left = sorted(p.name for p in g.iterdir())
+    assert left == ["EliteDangerous64.exe", "d3dcompiler_47.dll"]          # only what isn't EDHM's for sure
+    assert (aside / "EDHM-ini" / "Startup-Profile.ini").is_file()
+    assert hm.set_aside_folders(g, root=tmp_path / "aside") == [aside]
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    with pytest.raises(FileExistsError):
+        hm.restore_set_aside(g, aside)                                   # not while VoxPilot's mod is in
+    hm.uninstall(g, manifest=tmp_path / "m.json")
+    hm.restore_set_aside(g, aside)
+    assert {p.relative_to(g): p.read_bytes() for p in g.rglob("*") if p.is_file()} == before
+    assert not aside.exists()
+    # ReShade's d3d11.dll isn't something VoxPilot knows how to move
+    (g / "d3dx.ini").unlink()
+    (g / "ReShade.ini").write_text("")
+    assert hm.other_mod(g) == "ReShade" and not hm.can_set_aside(g)

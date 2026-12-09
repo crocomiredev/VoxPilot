@@ -397,24 +397,29 @@ class HudPanel(ttk.Frame):
                                          "EliteDangerous64.exe in it (…\\Products\\elite-dangerous-odyssey-64).")
         else:
             self.game_lbl.configure(text=st["game_dir"] + ("" if st["game"] else "  (no EliteDangerous64.exe here)"))
+        install_text, install_on = "Install the mod", False
         if st["installed"]:
             self.mod_lbl.configure(text="✓ Installed. Themes show in game straight away. It loads with Elite, so "
                                         "if Elite was already running, restart it once.", style="Good.TLabel")
-            self.install_btn.state(["disabled"])
-            self.uninstall_btn.state(["!disabled"])
-        elif st["other"]:
-            self.mod_lbl.configure(text=f"{st['other']} is installed in this folder and uses the same files. "
-                                        f"Uninstall {st['other']} first (VoxPilot won't overwrite another mod).",
+        elif st["other"] and hudmod.can_set_aside(self.game):
+            self.mod_lbl.configure(text=f"{st['other']} is installed here and uses the same files. VoxPilot can "
+                                        f"move {st['other']}'s files to a backup folder (nothing is deleted) and "
+                                        f"install its own mod. Uninstall puts {st['other']} back if you want it.",
                                    style="Warn.TLabel")
-            self.install_btn.state(["disabled"])
-            self.uninstall_btn.state(["disabled"])
+            install_text, install_on = f"Move {st['other']} aside and install", True
+        elif st["other"]:
+            self.mod_lbl.configure(text=f"{st['other']} is installed here and uses the same file (d3d11.dll). "
+                                        f"Uninstall {st['other']} first, then click Find it.", style="Warn.TLabel")
         else:
             self.mod_lbl.configure(text="Not installed. Install adds the free, open-source 3DMigoto engine "
                                         f"({hudmod.ENGINE_VERSION}, downloaded from its official GitHub page) and "
                                         "VoxPilot's settings to your game folder. Uninstall removes exactly those.",
                                    style="TLabel")
-            self.install_btn.state(["!disabled"] if st["game"] else ["disabled"])
-            self.uninstall_btn.state(["disabled"])
+            install_on = bool(st["game"])
+        # a disabled button shouldn't look like the one to click
+        self.install_btn.configure(text=install_text, style="Accent.TButton" if install_on else "TButton")
+        self.install_btn.state(["!disabled"] if install_on else ["disabled"])
+        self.uninstall_btn.state(["!disabled"] if st["installed"] else ["disabled"])
         if not st["installed"]:
             self.check_lbl.configure(text="Available once the mod is installed.")
             self.check_btn.state(["disabled"])
@@ -486,8 +491,14 @@ class HudPanel(ttk.Frame):
             messagebox.showinfo("Install the HUD mod", "Close Elite first (the mod's files can't be added while "
                                 "the game is running).", parent=self)
             return
+        other = hudmod.other_mod(self.game)
+        if other and not hudmod.can_set_aside(self.game):
+            return
         need = not hudmod.ENGINE_ZIP.is_file()
-        msg = ("VoxPilot will download the 3DMigoto engine (version "
+        msg = (f"{other}'s files ({', '.join(n for n in hudmod.OTHER_MOD_FILES if (self.game / n).exists())}) "
+               f"will be moved to a backup folder, not deleted:\n{hudmod.SET_ASIDE}\n"
+               f"Uninstalling VoxPilot's mod later offers to put {other} back.\n\n" if other else "")
+        msg += ("VoxPilot will download the 3DMigoto engine (version "
                f"{hudmod.ENGINE_VERSION}, about 5 MB) from its official GitHub page:\n{hudmod.ENGINE_URL}\n\n"
                if need else "")
         msg += (f"It then adds d3d11.dll, d3dcompiler_46.dll and d3dx.ini to:\n{self.game}\n\n"
@@ -498,15 +509,26 @@ class HudPanel(ttk.Frame):
         self.mod_lbl.configure(text="Downloading…" if need else "Installing…", style="TLabel")
 
         def work():
+            aside = None
             try:
                 if need:
-                    hudmod.download_engine()
+                    hudmod.download_engine()      # first, so nothing moves if the download fails
+                if other:
+                    aside = hudmod.set_aside_other(self.game)
                 slots = hudmod.plan_slots(self.store.data, self._theme_name(), self.store.theme)
                 self.store.data["mod_slots"] = [n for n, _ in slots]
                 hudmod.install(self.game, current=self.matrix, slots=slots)
                 err = None
             except Exception as e:
                 err = e
+                if aside is not None:             # put the other mod back as it was
+                    try:
+                        hudmod.uninstall(self.game)
+                        hudmod.restore_set_aside(self.game, aside)
+                    except Exception as e2:
+                        err = Exception(f"{e}\n\nAlso couldn't put {other} back: {e2}\nIts files are in {aside}")
+            if other and aside is not None and err is None:
+                self.log(f"Moved {other}'s files aside to {aside}.", "good")
             self.after(0, lambda: self._installed(err))
         import threading
         threading.Thread(target=work, daemon=True, name="hudmod-install").start()
@@ -535,6 +557,17 @@ class HudPanel(ttk.Frame):
             return
         removed = hudmod.uninstall(self.game)
         self.log("Removed VoxPilot's HUD mod: " + ", ".join(removed) + ".", "good")
+        aside = hudmod.set_aside_folders(self.game)
+        if aside:
+            what = aside[0].name.split("-")[0]
+            if messagebox.askyesno("Uninstall", f"Put {what} back the way it was before VoxPilot's mod?",
+                                   parent=self):
+                try:
+                    hudmod.restore_set_aside(self.game, aside[0])
+                    self.log(f"{what} is back in the game folder.", "good")
+                except Exception as e:
+                    messagebox.showerror("Uninstall", f"Couldn't put {what} back:\n{e}\nIts files are in "
+                                         f"{aside[0]}", parent=self)
         self._mod_refresh()
         self._status_text()
 

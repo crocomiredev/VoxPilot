@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1
+- **EDHM no longer blocks the HUD mod.** If EDHM (or another 3DMigoto mod) is in your game folder, the button now reads **Move EDHM aside and install**: VoxPilot moves EDHM's files to a backup folder (nothing is deleted) and installs its mod. **Uninstall** offers to put EDHM back exactly as it was. If anything fails partway, EDHM is put back automatically.
+- Greyed-out buttons on the mod tab no longer look clickable.
+
 ## 1.11.0
 - **VoxPilot's own live HUD mod.** The Ship HUD colour page now has its own HUD mod, written from scratch on the open-source 3DMigoto engine. Colours change in game straight away, and switching ships fades the HUD to that ship's theme in half a second. **Install the mod** downloads the engine once from its official GitHub release; **Uninstall** removes exactly what it added. It won't overwrite another mod (EDHM, ReShade).
 - **Built to last and to stay light.** No copies of Elite's shaders: a few lines of pattern add 7 instructions to the HUD's shaders as the game loads them, so game updates are less likely to break it. Nothing outside the HUD is touched, logging and debug are off, and patched shaders are cached.

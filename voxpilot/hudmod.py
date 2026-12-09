@@ -423,6 +423,70 @@ def uninstall(game_dir, manifest: Path | None = None) -> list[str]:
     return removed
 
 
+# ---- another 3DMigoto mod (EDHM) in the way -------------------------------------------------------------
+# What EDHM's own EDHM-Uninstall.bat removes, minus d3dcompiler_47.dll (it may not be EDHM's, and leaving it
+# does no harm). Moved to a backup folder, never deleted, so it can be put back.
+OTHER_MOD_FILES = ("d3d11.dll", "d3dx.ini", "d3dcompiler_46.dll", "nvapi64.dll", "EDHM-ini", "ShaderFixes",
+                   "ShaderCache", "EDHM-Uninstall.bat", "d3d11_log.txt", "d3d11_profile_log.txt",
+                   "d3dcompiler_46_log.txt", "nvapi_log.txt", "ShaderUsage.txt")
+SET_ASIDE = DATA_DIR / "hudmod" / "set-aside"
+
+
+def can_set_aside(game_dir) -> bool:
+    """The mod in the way is a 3DMigoto mod (EDHM or similar), whose files VoxPilot knows how to move."""
+    return other_mod(game_dir) in ("EDHM", "another 3DMigoto mod")
+
+
+def set_aside_other(game_dir, root: Path | None = None) -> Path:
+    """Move EDHM's (or another 3DMigoto mod's) files out of the game folder into a backup folder, so
+    VoxPilot's mod can be installed. Nothing is deleted; restore_set_aside() puts them back. If any move
+    fails, everything already moved goes back and the error is raised."""
+    g = Path(game_dir)
+    if not can_set_aside(g):
+        raise ValueError("there's no EDHM or other 3DMigoto mod here to move aside")
+    name = other_mod(g).split()[0]
+    dest = Path(root or SET_ASIDE) / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    dest.mkdir(parents=True, exist_ok=False)
+    moved = []
+    try:
+        for item in OTHER_MOD_FILES:
+            src = g / item
+            if src.exists():
+                shutil.move(str(src), str(dest / item))
+                moved.append(item)
+    except Exception:
+        for item in reversed(moved):
+            shutil.move(str(dest / item), str(g / item))
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    (dest / "from.txt").write_text(f"{g}\n{name}\n", encoding="utf-8")
+    return dest
+
+
+def set_aside_folders(game_dir, root: Path | None = None) -> list[Path]:
+    """Backups made by set_aside_other() for this game folder, newest first."""
+    out = []
+    r = Path(root or SET_ASIDE)
+    for d in sorted(r.iterdir(), reverse=True) if r.is_dir() else []:
+        try:
+            if (d / "from.txt").read_text(encoding="utf-8").splitlines()[0] == str(Path(game_dir)):
+                out.append(d)
+        except (OSError, IndexError):
+            pass
+    return out
+
+
+def restore_set_aside(game_dir, folder: Path):
+    """Put a moved-aside mod back (only once VoxPilot's mod is gone and nothing else uses those files)."""
+    g, folder = Path(game_dir), Path(folder)
+    if installed(g) or (g / "d3d11.dll").exists() or (g / "d3dx.ini").exists():
+        raise FileExistsError("uninstall VoxPilot's HUD mod first")
+    for item in OTHER_MOD_FILES:
+        if (folder / item).exists() and not (g / item).exists():
+            shutil.move(str(folder / item), str(g / item))
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 # ---- applying themes ------------------------------------------------------------------------------------
 def plan_slots(data: dict, wanted: str | None, lookup) -> list:
     """Which themes sit on the 10 instant keys: every theme a ship uses comes first (so switching ships is

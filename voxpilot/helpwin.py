@@ -313,8 +313,9 @@ HELP["hud"] = {
         ("INSTALL THE MOD", "On the VoxPilot mod tab, FIND IT locates your game folder (or CHOOSE FOLDER and pick the "
                             "one with EliteDangerous64.exe in it). Close Elite, then INSTALL THE MOD. It downloads "
                             "the free, open-source 3DMigoto engine once (about 5 MB) and adds three files to the game "
-                            "folder. UNINSTALL removes exactly those. If EDHM or another mod uses the same files, "
-                            "uninstall that first."),
+                            "folder. UNINSTALL removes exactly those. If EDHM is installed, the button reads MOVE EDHM "
+                            "ASIDE AND INSTALL: EDHM's files go to a backup folder and UNINSTALL offers to put EDHM "
+                            "back."),
         ("PICK A LOOK", "Choose a theme on the Themes tab, or pick any colour with PICK A COLOUR. The preview shows a "
                         "cockpit in the new colours (or your own screenshot: MY SCREENSHOT, then CHOOSE "
                         "SCREENSHOT). SAVE AS THEME keeps your own."),
