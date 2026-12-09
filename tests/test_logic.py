@@ -2307,3 +2307,105 @@ def test_law_and_disorder_finder_and_new_ships():
     s = j.ship_from_event({"event": "Loadout", "Ship": "futureship_01", "Ship_Localised": "Future Ship",
                            "ShipID": 99})
     assert s.type_name == "Future Ship" and j.Ship(100, "futureship_01").type_name == "Future Ship"
+
+
+def test_exobio_search_skips_bodies_you_have_analysed(tmp_path):
+    import json as _json
+    from voxpilot import commander as C, finder as f
+    evs = [
+        {"event": "ApproachBody", "StarSystem": "Col 285 Sector AB-C d1", "SystemAddress": 111, "Body": "Col 285 Sector AB-C d1 2 a", "BodyID": 7},
+        {"event": "Touchdown", "SystemAddress": 111, "Body": "Col 285 Sector AB-C d1 2 a", "BodyID": 7},
+        {"event": "ScanOrganic", "ScanType": "Log", "Genus": "$Codex_Ent_Bacterial_Genus_Name;", "Species": "$Codex_Ent_Bacterial_01_Name;",
+         "Species_Localised": "Bacterium Aurasus", "SystemAddress": 111, "Body": 7},
+        {"event": "ScanOrganic", "ScanType": "Analyse", "Species": "$Codex_Ent_Bacterial_01_Name;",
+         "Species_Localised": "Bacterium Aurasus", "SystemAddress": 111, "Body": 7},
+        # only started sampling this one: not done
+        {"event": "ScanOrganic", "ScanType": "Sample", "Species_Localised": "Stratum Tectonicas", "SystemAddress": 111, "Body": 7},
+    ]
+    j = tmp_path / "Journal.2026-12-09T120000.01.log"
+    j.write_text("\n".join(_json.dumps(e, separators=(",", ":")) for e in evs) + "\n", encoding="utf-8")
+
+    class Store:
+        saved = None
+
+        def load_data(self, n):
+            return self.saved
+
+        def save_data(self, n, d):
+            Store.saved = _json.loads(_json.dumps(d))
+    st = Store()
+    h = C.bio_history(st, [j])
+    assert h.analysed("Bacterium Aurasus", "Col 285 Sector AB-C d1 2 a")
+    assert h.analysed("bacterium aurasus", system_address=111, body_id=7)
+    assert not h.analysed("Stratum Tectonicas", "Col 285 Sector AB-C d1 2 a")       # not finished
+    assert not h.analysed("Bacterium Aurasus", "Col 285 Sector AB-C d1 3")          # another body
+    # saved, and reloaded without reading the journal again
+    assert Store.saved and C.bio_history(st, [j]).analysed("Bacterium Aurasus", "Col 285 Sector AB-C d1 2 a")
+
+    rows = [{"name": "Col 285 Sector AB-C d1 2 a", "system_name": "Col 285 Sector AB-C d1", "distance": 3,
+             "landmarks": [{"subtype": "Bacterium Aurasus"}]},
+            {"name": "Synuefe XY 4 c", "system_name": "Synuefe XY", "distance": 9,
+             "landmarks": [{"subtype": "Bacterium Aurasus"}]}]
+    post = lambda body: {"results": rows}
+    places, err = f.search_species("Bacterium Aurasus", "Sol", post=post,
+                                   skip=lambda r: h.analysed("Bacterium Aurasus", r["name"]))
+    assert [p.name for p in places] == ["Synuefe XY 4 c"] and places.hidden == 1 and not err
+    places, err = f.search_species("Bacterium Aurasus", "Sol", post=lambda b: {"results": rows[:1]},
+                                   skip=lambda r: h.analysed("Bacterium Aurasus", r["name"]))
+    assert places == [] and "already analysed" in err
+    # other species on that body still show
+    places, _ = f.search_species("Stratum Tectonicas", "Sol", post=lambda b: {"results": [
+        dict(rows[0], landmarks=[{"subtype": "Stratum Tectonicas"}])]},
+        skip=lambda r: h.analysed("Stratum Tectonicas", r["name"]))
+    assert len(places) == 1
+
+
+def test_earnings_session_log(tmp_path):
+    import json as _json
+    from voxpilot import commander as C
+
+    def jl(name, evs):
+        p = tmp_path / name
+        p.write_text("\n".join(_json.dumps(e, separators=(",", ":")) for e in evs) + "\n", encoding="utf-8")
+        return p
+    a = jl("Journal.2026-12-08T180000.01.log", [
+        {"timestamp": "2026-12-08T18:00:00Z", "event": "LoadGame", "Commander": "Jameson", "Credits": 1000000,
+         "Ship": "python", "Ship_Localised": "Python", "GameMode": "Open"},
+        {"timestamp": "2026-12-08T18:10:00Z", "event": "MarketSell", "Type": "gold", "Type_Localised": "Gold",
+         "Count": 10, "SellPrice": 9000, "TotalSale": 90000, "AvgPricePaid": 8000},
+        {"timestamp": "2026-12-08T18:20:00Z", "event": "RefuelAll", "Cost": 500, "Amount": 10},
+        {"timestamp": "2026-12-08T19:00:00Z", "event": "Shutdown"},
+        # a load where nothing was earned or spent: not listed
+        {"timestamp": "2026-12-08T20:00:00Z", "event": "LoadGame", "Commander": "Jameson", "Credits": 1089500},
+        {"timestamp": "2026-12-08T20:05:00Z", "event": "FSDJump", "StarSystem": "Sol"},
+        {"timestamp": "2026-12-08T21:00:00Z", "event": "LoadGame", "Commander": "Jameson", "Credits": 1089500},
+        {"timestamp": "2026-12-08T21:30:00Z", "event": "MissionCompleted", "Name": "Mission_Delivery",
+         "LocalisedName": "Deliver 6 units of Gold", "Reward": 250000},
+    ])
+    b = jl("Journal.2026-12-08T210000.02.log", [      # Elite continued that session in a second file
+        {"timestamp": "2026-12-08T22:15:00Z", "event": "SellExplorationData", "TotalEarnings": 40000},
+    ])
+
+    class Store:
+        saved = None
+
+        def load_data(self, n):
+            return self.saved
+
+        def save_data(self, n, d):
+            Store.saved = _json.loads(_json.dumps(d))
+    log = C.earnings_log(Store(), [a, b])
+    ss = log.sessions()
+    assert len(ss) == 2                                  # newest first, the empty one left out
+    last, first = ss
+    assert first["cmdr"] == "Jameson" and first["ship"] == "Python" and first["credits"] == 1000000
+    assert first["income"] == 90000 and first["spent"] == 500 and first["net"] == 89500
+    assert first["trade_profit"] == 10000 and first["by_category"] == {"Trade": 90000, "Running costs": -500}
+    assert [e[3] for e in first["entries"]] == ["10 t Gold", "Refuel All"]
+    assert abs(first["hours"] - 1.0) < 1e-6          # 18:00 load to 19:00 shutdown
+    assert last["income"] == 290000 and len(last["entries"]) == 2      # joined across the .02 file
+    assert abs(last["hours"] - 1.25) < 1e-6
+    assert Store.saved is not None
+    # reading again from the saved log: same result, and no journal needs reading
+    again = C.EarningsLog.from_dict(Store.saved)
+    assert again.update([a, b]) is False and again.sessions()[0]["net"] == 290000

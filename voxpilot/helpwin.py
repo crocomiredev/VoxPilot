@@ -180,7 +180,8 @@ HELP["exobio"] = {
                      "previous ones. It turns green once you're far enough away for the next sample."),
         ("UNSOLD DATA", "Species you've finished but not sold, and their value. They're lost if you die."),
         ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
-                         "it. Double-click to plot a course."),
+                         "it, leaving out bodies where you've already analysed that species (from your journals). "
+                         "Double-click to plot a course."),
         ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
                     "suits) open on the Stations page."),
     ],
@@ -223,6 +224,10 @@ HELP["earnings"] = {
                            "fines. RESET SESSION starts counting from now."),
         ("NUMBERS", "Earned, spent, net and credits per hour; earnings by activity; unredeemed bounties and combat "
                     "bonds; and a log of every entry."),
+        ("SESSION LOG", "Every game session's earnings, from all your journals (each time the game loads is a "
+                        "session). Pick a session to see its earnings by activity and every event; the drop-down "
+                        "shows one activity only. The log is kept in VoxPilot's data, so it stays even if old "
+                        "journals are deleted. REFRESH reads anything new (it also updates by itself while you play)."),
     ],
     "start_title": "GETTING STARTED MAKING CREDITS",
     "start": [

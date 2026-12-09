@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+- **Earnings: session log.** A new **SESSION LOG** tab lists every game session's earnings (date, length, earned, spent, net, per hour), built from all your journals, including sessions from before this update. Pick one to see its earnings by activity and every event, and filter the events by activity. The log is saved in VoxPilot's data, so it survives old journals being deleted; each journal is read once.
+- **Exobiology: no repeat visits.** Find species leaves out bodies where you've already analysed that species (all three samples), from your journals. Other species on the same body still show, and the hint says how many bodies were left out.
+
 ## 1.13.0
 For Elite's **Law & Disorder** update (9 December 2026):
 - **Station finder:** new contacts **Record Cleaner** ("clear my notoriety", "clean my record") and **Syndicate Administrator**; new modules **Scanner Scrambler** and **FSD Destabiliser**, plus the Copperhead's **Manifest Scan Neutraliser** and **Emissions Sink Stabiliser**. Spansh's names for these aren't published yet, so VoxPilot searches several spellings.

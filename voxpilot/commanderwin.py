@@ -672,8 +672,11 @@ class SessionPanel(EDPage):
     REFRESH_MS = 2000
 
     def build(self):
-        body = tk.Frame(self, bg=ED["bg"])
-        body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("now", "THIS SESSION"), ("log", "SESSION LOG")])
+        self._build_log(fr["log"])
+        body = fr["now"]
         self.stats = self.stat_row(body, [("EARNED", "in"), ("SPENT", "out"), ("NET", "net"), ("PER HOUR", "rate"),
                                           ("UNREDEEMED", "pending")])
         cols = tk.Frame(body, bg=ED["bg"])
@@ -712,10 +715,116 @@ class SessionPanel(EDPage):
         mins = int((time.time() - s.started) // 60)
         self.sub.configure(text=f"Since {time.strftime('%H:%M', time.localtime(s.started))} ({mins // 60}h {mins % 60:02d}m)"
                            + (f"  ·  balance at load {cr(s.credits)}" if s.credits is not None else ""))
+        # keep the log current while you play (only the journal being written is read again)
+        if getattr(self, "section", "") == "log" and time.time() - self._log_loaded > 60:
+            self.load_log()
 
     def reset(self):
         self.cmdr.session.reset()
         self.cmdr.version += 1
+
+    # ---- session log: every game session's earnings, from your journals
+    def _build_log(self, body):
+        self.log_sessions: list = []
+        self._log_loaded = 0.0
+        self._log_busy = False
+        bar = tk.Frame(body, bg=ED["bg"])
+        bar.pack(fill="x", pady=(10, 4))
+        self.button(bar, "REFRESH", self.load_log).pack(side="left")
+        self.log_hint = tk.Label(bar, text="Reading your journals…", bg=ED["bg"], fg=ED["dim"], font=self.f(10),
+                                 anchor="w")
+        self.log_hint.pack(side="left", padx=10)
+        self.heading(body, "SESSIONS")
+        self.sess_tv = self.table(body, [("date", "DATE", 110, "w"), ("time", "START", 70, "w"),
+                                         ("len", "LENGTH", 80, "e"), ("cmdr", "COMMANDER", 150, "w"),
+                                         ("in", "EARNED", 140, "e"), ("out", "SPENT", 130, "e"),
+                                         ("net", "NET", 140, "e"), ("rate", "PER HOUR", 130, "e")], height=7,
+                                  expand=False)
+        self.sess_tv.bind("<<TreeviewSelect>>", lambda e: self.show_session())
+        cols = tk.Frame(body, bg=ED["bg"])
+        cols.pack(fill="both", expand=True, pady=(8, 0))
+        left = tk.Frame(cols, bg=ED["bg"], width=340)
+        left.pack(side="left", fill="both")
+        right = tk.Frame(cols, bg=ED["bg"])
+        right.pack(side="right", fill="both", expand=True, padx=(12, 0))
+        self.heading(left, "BY ACTIVITY")
+        self.sess_cat_tv = self.table(left, [("cat", "ACTIVITY", 180, "w"), ("amt", "CREDITS", 140, "e")], height=10)
+        head = tk.Frame(right, bg=ED["bg"])
+        head.pack(fill="x")
+        self.sess_head = tk.Label(head, text="EVENTS", bg=ED["bg"], fg=ED["bright"], font=self.f(11, True),
+                                  anchor="w")
+        self.sess_head.pack(side="left", pady=(10, 2))
+        self.sess_filter = tk.StringVar(value="All activities")
+        self.sess_filter_box = ttk.Combobox(head, textvariable=self.sess_filter, width=22, state="readonly",
+                                            values=["All activities"])
+        self.sess_filter_box.pack(side="right", pady=(10, 2))
+        self.sess_filter_box.bind("<<ComboboxSelected>>", lambda e: self.show_session())
+        self.sess_ev_tv = self.table(right, [("time", "TIME", 70, "w"), ("cat", "ACTIVITY", 140, "w"),
+                                             ("what", "WHAT", 300, "w"), ("amt", "CREDITS", 140, "e")], height=10)
+        self.load_log()
+
+    def load_log(self):
+        """Bring the session log up to date from your journals (only new or grown journals are read)."""
+        if self._log_busy:
+            return
+        self._log_busy = True
+        store = getattr(self.ctl, "store", None)
+
+        def done(r):
+            self._log_busy = False
+            self._log_loaded = time.time()
+            if isinstance(r, Exception):
+                self.log_hint.configure(text=f"Couldn't read your journals: {r}")
+                return
+            self.log_sessions = r.sessions()
+            self.fill_sessions()
+        self.run_bg(lambda: C.earnings_log(store), done)
+
+    def fill_sessions(self):
+        sel = self.selected(self.sess_tv)
+        rows = []
+        for i, s in enumerate(self.log_sessions):
+            mins = int(s["hours"] * 60)
+            start = time.localtime(s["start"])
+            rows.append((str(i), (time.strftime("%a %d %b %Y", start), time.strftime("%H:%M", start),
+                                  f"{mins // 60}h {mins % 60:02d}m", s.get("cmdr") or "", cr(s["income"]),
+                                  cr(s["spent"]), cr(s["net"]), cr(s["per_hour"]) + "/h"),
+                         ("short",) if s["net"] < 0 else ()))
+        self.fill(self.sess_tv, rows, keep=False)
+        n = len(self.log_sessions)
+        total = sum(s["net"] for s in self.log_sessions)
+        self.log_hint.configure(text=(f"{n} session{'s' if n != 1 else ''} with earnings or spending, "
+                                      f"{cr(total)} net in all. Pick one to see what happened."
+                                      if n else "No sessions with earnings yet."))
+        if n:
+            pick = sel if sel is not None and self.sess_tv.exists(sel) else "0"
+            self.sess_tv.selection_set(pick)
+            self.show_session()
+
+    def show_session(self):
+        i = self.selected(self.sess_tv)
+        if i is None or int(i) >= len(self.log_sessions):
+            return
+        s = self.log_sessions[int(i)]
+        cats = list(s["by_category"])
+        self.sess_filter_box.configure(values=["All activities"] + cats)
+        want = self.sess_filter.get()
+        if want != "All activities" and want not in cats:
+            want = "All activities"
+            self.sess_filter.set(want)
+        self.fill(self.sess_cat_tv, [(c, (c, cr(a)), ("short",) if a < 0 else ())
+                                     for c, a in s["by_category"].items()] +
+                  ([("tp", ("  of which trade profit", cr(s["trade_profit"])), ("dim",))] if s["trade_profit"] else []),
+                  keep=False)
+        evs = [e for e in s["entries"] if want == "All activities" or e[1] == want]
+        self.fill(self.sess_ev_tv, [(f"e{k}", (time.strftime("%H:%M", time.localtime(t)), c, w, cr(a)),
+                                     ("short",) if a < 0 else ()) for k, (t, c, a, w) in enumerate(evs)], keep=False)
+        start = time.strftime("%a %d %b %H:%M", time.localtime(s["start"]))
+        extra = "  ·  ".join(x for x in (s.get("ship") or "", s.get("mode") or "",
+                                         f"balance at load {cr(s['credits'])}" if s.get("credits") is not None else "")
+                             if x)
+        self.sess_head.configure(text=f"EVENTS  ·  {start}  ·  {len(evs)} of {len(s['entries'])}"
+                                      + (f"  ·  {extra}" if extra else ""))
 
 
 # ---- fleet carrier -------------------------------------------------------------------------
@@ -949,9 +1058,10 @@ class ExobioPanel(EDPage):
         fr = self.sections(outer, [("track", "SAMPLING"), ("find", "FIND SPECIES")])
         names = sorted({v["name"] for v in C.exo_data()["species"].values()},
                        key=lambda n: -(C.species_info(name=n) or {}).get("value", 0))
-        loc = self.locator(fr["find"], names, lambda sp, ref: finder.search_species(sp, ref),
+        loc = self.locator(fr["find"], names, self._find_species,
                            "Find the nearest bodies where players have logged a species (most valuable first in the "
-                           "list). Data: Spansh, from players' Codex entries.")
+                           "list), leaving out bodies where you've already analysed it. Data: Spansh, from players' "
+                           "Codex entries.")
         loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
             text=f"{loc['var'].get()}: worth {cr((C.species_info(name=loc['var'].get()) or {}).get('value', 0))} at Vista "
                  f"Genomics; samples {C.colony_range((C.species_info(name=loc['var'].get()) or {}).get('genus', ''))} m apart."))
@@ -983,6 +1093,22 @@ class ExobioPanel(EDPage):
         self.note = tk.Label(body, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left",
                              wraplength=1100)
         self.note.pack(fill="x", pady=(6, 0))
+
+    def _find_species(self, species, ref):
+        """Spansh search, minus bodies where you've already analysed this species (from your journals)."""
+        from . import finder
+        hist = C.bio_history(getattr(self.ctl, "store", None))
+
+        def done(row):
+            sid = row.get("system_id64", row.get("system_id", row.get("systemId64")))
+            bid = row.get("body_id", row.get("bodyId"))
+            return hist.analysed(species, str(row.get("name") or ""), sid, bid)
+        places, err = finder.search_species(species, ref, size=60, skip=done)
+        hidden = getattr(places, "hidden", 0)
+        if places and hidden:
+            err = (f"{len(places)} found near {ref}, nearest first ({hidden} where you've already analysed {species} "
+                   "left out). Double-click one to plot a course.")
+        return places, err
 
     def refresh(self):
         x = self.cmdr.exobio

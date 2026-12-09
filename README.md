@@ -242,6 +242,8 @@ The **Combat** tile has three tabs:
 
 The **Exobiology** tile, for sampling alien life on foot (Odyssey). The **FIND SPECIES** tab finds the nearest bodies where players have logged a species (most valuable first in the list). **HOW TO GET STARTED** opens a step-by-step guide: the gear to buy, finding and mapping planets with life, taking three samples, the colony range for each genus, and selling.
 
+Find species leaves out bodies where you've already analysed that species (all three samples, from your journals). Other species on the same body still show.
+
 - **Biological signals** in the system you're in, from your FSS scans: each planet's signal count, its genuses once you map it with probes, how many species you've analysed there, and what that genus's species pay.
 - **Sampling:** the species you're sampling and how many of its three samples you have, with a live distance from your previous samples (from Elite's Status.json). It turns green when you're past the genus's colony range (500 m for Bacterium, 800 m for Osseus, and so on).
 - **Unsold data** and its value at Vista Genomics' standard rates (being the first to log a species pays up to five times more). Unsold data is lost if you die, so the page reminds you. It also shows what you've sold this session.
@@ -252,6 +254,8 @@ Species payouts come from the EDMC-BioScan plugin's tables; colony ranges are th
 ## Earnings
 
 The **Earnings** tile adds up credits in and out since you loaded the game (or since **RESET SESSION**): sales, missions, redeemed bounties and bonds, exploration and exobiology data on one side; purchases, fuel, repairs, ammo, rebuys and fines on the other. It shows net credits, credits per hour, earnings by activity, unredeemed bounties and combat bonds, and a log of every entry.
+
+The **SESSION LOG** tab keeps every game session's earnings, built from all your journals (each game load is a session, so older sessions are there too). Pick a session to see its earnings by activity and every event, and filter the events by activity. The log is saved in VoxPilot's data, so it stays even if old journals are deleted.
 
 ## Fleet carrier
 

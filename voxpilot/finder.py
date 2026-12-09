@@ -1309,19 +1309,32 @@ def search_bodies(what: str, ref_system: str | None = None, size: int = 40, post
     return out, ("" if out else f"Nothing found near {ref_system or 'Sol'}.")
 
 
-def search_species(species: str, ref_system: str | None = None, size: int = 40, post=None) -> tuple[list, str]:
-    """Nearest bodies where players have logged this exobiology species (Codex landmarks)."""
+def search_species(species: str, ref_system: str | None = None, size: int = 40, post=None,
+                   skip=None) -> tuple[list, str]:
+    """Nearest bodies where players have logged this exobiology species (Codex landmarks). `skip(row)` -> True
+    leaves a body out (e.g. one where you've already analysed this species); `.hidden` on the returned list
+    says how many were left out."""
     rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": [species]}}, ref_system, size, post)
     if rows is None:
         return [], err
-    out = []
+    out = _PlaceList()
     for r in rows:
+        if skip and skip(r):
+            out.hidden += 1
+            continue
         marks = [m for m in (r.get("landmarks") or []) if str(m.get("subtype", "")) == species]
         variants = sorted({str(m.get("variant") or "") for m in marks} - {""})
         out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
                          species, (f"{len(marks)} sites" if marks else "") + (f"  ·  {', '.join(variants)}" if variants else ""),
                          r.get("distance_to_arrival")))
+    if not out and out.hidden:
+        return out, (f"You've already analysed {species} on all {out.hidden} nearby bodies where it's logged. "
+                     "Try another species.")
     return out, ("" if out else f"No logged {species} found near {ref_system or 'Sol'}.")
+
+
+class _PlaceList(list):
+    hidden = 0
 
 
 def result_to_dict(res: SearchResult) -> dict:

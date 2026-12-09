@@ -75,6 +75,22 @@ def journals(d: Path | None = None) -> list[Path]:
     return sorted(d.glob("Journal.*.log"), key=lambda p: p.stat().st_mtime)
 
 
+def read_events(path: Path, only=None):
+    """The events in one journal file. `only`: event names to keep (others are skipped without parsing)."""
+    keys = tuple(f'"event":"{e}"' for e in only) if only else None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if keys and not any(k in line for k in keys):
+                    continue
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+    except OSError:
+        return
+
+
 def ship_from_event(ev: dict) -> Ship | None:
     e = ev.get("event")
     for k in ("Ship", "ShipType"):           # Elite names new ships itself: remember it

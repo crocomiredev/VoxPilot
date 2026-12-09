@@ -317,6 +317,119 @@ class Session:
         return (self.income - self.spent) / hours
 
 
+class EarningsLog:
+    """Every game session's earnings, from all your journals, kept in VoxPilot's data (so it survives journals
+    being cleared). A session starts when the game loads (LoadGame) and runs until the next load; a journal
+    that continues a session (Elite splits long ones into .02, .03 files) is joined onto it. Each journal is
+    read once, unless it has grown since."""
+
+    EVENTS = tuple(INCOME) + tuple(SPENDING) + ("LoadGame", "Shutdown", "Bounty", "FactionKillBond", "FSDJump",
+                                                "Docked", "Undocked", "Touchdown", "Liftoff")
+    MAX_ENTRIES = 3000                 # per session, newest kept
+
+    def __init__(self):
+        self.files: dict = {}           # journal file name -> {"sig": [size, mtime], "segments": [...]}
+
+    @staticmethod
+    def _segments(events) -> list[dict]:
+        """Cut one journal's events at each game load: [{"load": {...} or None, "first", "last", "entries",
+        "trade_profit"}]. A segment without "load" continues the session from the journal before."""
+        segs, sess, cur = [], None, None
+
+        def close():
+            if cur is not None and (cur["load"] or sess.entries):
+                cur["entries"] = [list(x) for x in sess.entries]
+                cur["trade_profit"] = sess.trade_profit
+                segs.append(cur)
+        for ev in events:
+            t = _ts(ev)
+            if ev.get("event") == "LoadGame" or cur is None:
+                if ev.get("event") == "LoadGame":
+                    close()
+                    cur = {"load": {"cmdr": ev.get("Commander", ""), "credits": ev.get("Credits"),
+                                    "ship": ev.get("Ship_Localised") or ev.get("Ship", ""), "mode": ev.get("GameMode", "")},
+                           "first": t, "last": t, "entries": [], "trade_profit": 0}
+                else:
+                    cur = {"load": None, "first": t, "last": t, "entries": [], "trade_profit": 0}
+                sess = Session()
+            sess.feed(ev)
+            if ev.get("event") == "LoadGame":
+                sess.credits = ev.get("Credits")
+            cur["last"] = max(cur["last"], t)
+        close()
+        return segs
+
+    def update(self, files) -> bool:
+        from . import journal
+        changed = False
+        for f in files:
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            sig = [st.st_size, int(st.st_mtime)]
+            if (self.files.get(f.name) or {}).get("sig") == sig:
+                continue
+            self.files[f.name] = {"sig": sig, "segments": self._segments(journal.read_events(f, self.EVENTS))}
+            changed = True
+        return changed
+
+    def sessions(self) -> list[dict]:
+        """Sessions with any earnings or spending, newest first: {"start", "end", "hours", "cmdr", "credits",
+        "ship", "mode", "income", "spent", "net", "per_hour", "trade_profit", "by_category", "entries"}."""
+        out, cur = [], None
+        for name in sorted(self.files):                 # journal names sort by date (and part)
+            for seg in self.files[name]["segments"]:
+                if seg["load"] or cur is None:
+                    if cur is not None:
+                        out.append(cur)
+                    load = seg["load"] or {}
+                    cur = {"start": seg["first"], "end": seg["last"], "cmdr": load.get("cmdr", ""),
+                           "credits": load.get("credits"), "ship": load.get("ship", ""), "mode": load.get("mode", ""),
+                           "entries": [], "trade_profit": 0, "source": name}
+                cur["end"] = max(cur["end"], seg["last"])
+                cur["entries"] += [tuple(e) for e in seg["entries"]]
+                cur["trade_profit"] += seg.get("trade_profit", 0)
+        if cur is not None:
+            out.append(cur)
+        result = []
+        for s in out:
+            if not s["entries"]:
+                continue
+            s["entries"] = s["entries"][-self.MAX_ENTRIES:]
+            s["income"] = sum(a for _t, _c, a, _w in s["entries"] if a > 0)
+            s["spent"] = -sum(a for _t, _c, a, _w in s["entries"] if a < 0)
+            s["net"] = s["income"] - s["spent"]
+            s["hours"] = max((s["end"] - s["start"]) / 3600, 1 / 60)
+            s["per_hour"] = s["net"] / s["hours"]
+            cats: dict = {}
+            for _t, c, a, _w in s["entries"]:
+                cats[c] = cats.get(c, 0) + a
+            s["by_category"] = dict(sorted(cats.items(), key=lambda kv: -kv[1]))
+            result.append(s)
+        return list(reversed(result))
+
+    def to_dict(self) -> dict:
+        return {"files": self.files}
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "EarningsLog":
+        log = cls()
+        if d:
+            log.files = dict(d.get("files") or {})
+        return log
+
+
+def earnings_log(store=None, journal_files=None) -> EarningsLog:
+    """The session log, brought up to date from the journals (and saved in VoxPilot's data, if `store`)."""
+    from . import journal
+    log = EarningsLog.from_dict(store.load_data("earnings_log") if store else None)
+    files = journal.journals() if journal_files is None else journal_files
+    if log.update(files) and store:
+        store.save_data("earnings_log", log.to_dict())
+    return log
+
+
 # ---- fleet carrier -----------------------------------------------------------------------
 class Carrier:
     def __init__(self):
@@ -588,6 +701,83 @@ class Exobio:
             return []
         here = (self.position["lat"], self.position["lon"])
         return [surface_distance(here, p, self.position["radius"]) for p in self.current["samples"] if p]
+
+
+class BioHistory:
+    """Every species you've analysed (all three samples), from all your journals: which body, in which system.
+    ScanOrganic only gives the body's number, so its name comes from Touchdown/ApproachBody/Disembark.
+    Old journals don't change, so each file is read once (the result is saved with the other VoxPilot data)."""
+
+    EVENTS = ("ScanOrganic", "Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark")
+
+    def __init__(self):
+        self.done: set = set()        # (system address, body id, species lower)
+        self.names: dict = {}         # (system address, body id) -> body name
+        self.files: dict = {}         # journal file name -> [size, modified time]
+
+    def feed(self, ev: dict):
+        e = ev.get("event")
+        addr, bid = ev.get("SystemAddress"), ev.get("BodyID")
+        if e in ("Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark") and addr is not None \
+                and bid is not None and ev.get("Body"):
+            self.names[(addr, bid)] = str(ev["Body"])
+        elif e == "ScanOrganic" and str(ev.get("ScanType", "")) == "Analyse" and addr is not None:
+            body = ev.get("Body", bid)
+            info = species_info(ev.get("Species", ""), ev.get("Species_Localised", "")) or {}
+            name = info.get("name") or ev.get("Species_Localised") or ev.get("Species") or ""
+            if body is not None and name:
+                self.done.add((addr, body, str(name).lower()))
+
+    def update(self, files) -> bool:
+        """Read journals that are new or have grown since last time. Returns True if anything changed."""
+        from . import journal
+        changed = False
+        for f in files:
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            sig = [st.st_size, int(st.st_mtime)]
+            if self.files.get(f.name) == sig:
+                continue
+            for ev in journal.read_events(f, self.EVENTS):
+                self.feed(ev)
+            self.files[f.name] = sig
+            changed = True
+        return changed
+
+    def analysed(self, species: str, body_name: str = "", system_address=None, body_id=None) -> bool:
+        """Have you analysed this species on this body? Matched by Elite's ids when known, else by body name."""
+        sp = str(species).lower()
+        if system_address is not None and body_id is not None and (system_address, body_id, sp) in self.done:
+            return True
+        if body_name:
+            bn = body_name.lower()
+            return any(sp == s and self.names.get((a, b), "").lower() == bn for a, b, s in self.done)
+        return False
+
+    def to_dict(self) -> dict:
+        return {"files": self.files, "done": sorted(list(x) for x in self.done),
+                "names": [[a, b, n] for (a, b), n in self.names.items()]}
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "BioHistory":
+        h = cls()
+        if d:
+            h.files = {k: list(v) for k, v in (d.get("files") or {}).items()}
+            h.done = {(a, b, s) for a, b, s in d.get("done") or []}
+            h.names = {(a, b): n for a, b, n in d.get("names") or []}
+        return h
+
+
+def bio_history(store=None, journal_files=None) -> BioHistory:
+    """Your analysed species, kept up to date from the journals (and saved in VoxPilot's data, if `store`)."""
+    from . import journal
+    h = BioHistory.from_dict(store.load_data("exobio_history") if store else None)
+    files = journal.journals() if journal_files is None else journal_files
+    if h.update(files) and store:
+        store.save_data("exobio_history", h.to_dict())
+    return h
 
 
 # ---- combat -------------------------------------------------------------------------------
