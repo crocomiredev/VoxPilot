@@ -145,6 +145,7 @@ Ask your crew, or type into the **Station finder** tile:
 - **GU-97** at Empire stations, **F63 Condor** at Federation stations, **Taipan** at Independent and Alliance stations.
 - **Guardian fighters** (XG7 Trident, XG8 Javelin, XG9 Lance), once unlocked, at stations with a Guardian tech broker.
 - **Scorpion SRV** (Odyssey) at stations with a military economy (and Jameson Memorial); the **Scarab** comes with any planetary vehicle hangar.
+- **Rhino** (the 2026 mining SRV) and **Nomad** (the ship-launched vessel) aren't sold at stations yet: they come from the Elite store. Searching for them finds the nearest stations selling the hangar they launch from: a **Large Planetary Vehicle Hangar** (or Mk II) for the Rhino, a **Vessel Hangar** (or Mk II) for the Nomad. You can also search for those hangars by name.
 The navigator says which rule it used. Saying "fighter hangar" or "vehicle hangar" still finds the module itself.
 
 Pausing mid-sentence is fine. If you stop after "find the nearest station with…", the navigator waits for the rest, and you don't need to repeat the activation word. It only asks what to look for once you've gone quiet.

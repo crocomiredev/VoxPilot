@@ -2216,3 +2216,28 @@ def test_popups_open_over_their_window_on_its_monitor():
     tall = W(w=400, h=1000)
     assert centre_over(tall, main_right).endswith("+0")   # never above the owner's top edge
     assert centre_over(W(w=200, h=100), None) == "+860+490"
+
+
+def test_rhino_and_nomad_search_for_their_hangars():
+    """The Rhino SRV and the Nomad come from the Elite store, not stations: searching for them finds the hangars
+    they launch from (as Spansh names them), and says so."""
+    from voxpilot import finder as f
+    q = f.parse("navigator, where can I buy a rhino")
+    assert q.vehicle == "Rhino SRV" and "Elite store" in q.notes[0] and q.describe() == "a hangar for the Rhino SRV"
+    assert f.build_request(q)["filters"]["modules"] == [
+        {"name": ["Large Planetary Vehicle Hangar", "Mk II Large Planetary Vehicle Hangar"]}]
+    n = f.parse("find a nomad")
+    assert n.vehicle == "Nomad" and f.build_request(n)["filters"]["modules"] == [{"name": ["Vessel Hangar",
+                                                                                          "Mk II Vessel Hangar"]}]
+    row = {"name": "Jameson Memorial", "system_name": "Shinrarta Dezhra", "distance": 3, "type": "Orbis Starport",
+           "has_large_pad": True, "modules": [{"name": "Mk II Large Planetary Vehicle Hangar"}]}
+    assert f.match_row(q, row).matched == ["Mk II Large Planetary Vehicle Hangar"]
+    assert f.match_row(q, dict(row, modules=[{"name": "Planetary Vehicle Hangar"}])) is None
+    # the hangars on their own, and "Mk II" isn't a size
+    assert f.parse("find a large vehicle hangar").module == "Large Planetary Vehicle Hangar"
+    mk2 = f.parse("find a mk 2 vessel hangar")
+    assert mk2.module == "Vessel Hangar" and mk2.size is None
+    assert f.parse("find a vehicle hangar").module == "Planetary Vehicle Hangar"
+    assert f.parse("find a krait mk 2").ship == "Krait MkII"
+    assert "rhino" in f.sapi_item_phrases() and "nomad" in f.sapi_item_phrases()
+    assert f.suggestions("rhi")[0].text == "Rhino SRV"

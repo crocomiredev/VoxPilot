@@ -61,7 +61,7 @@ ELITE_TERMS = [
     "Asp Explorer", "Cobra", "Viper", "Sidewinder", "Type-9", "Type-10", "Beluga", "Orca", "Dolphin",
     "Diamondback", "Keelback", "Vulture", "Mandalay", "Corsair",
     # fighters and SRVs
-    "Taipan", "Condor", "GU-97", "Trident", "Javelin", "Lance", "Scarab", "Scorpion", "SRV",
+    "Taipan", "Condor", "GU-97", "Trident", "Javelin", "Lance", "Scarab", "Scorpion", "Rhino", "Nomad", "SRV",
     # station finder
     "material trader", "technology broker", "interstellar factors", "universal cartographics", "outfitting",
     "shipyard", "tritium", "painite", "low temperature diamonds", "void opal", "platinum", "palladium",

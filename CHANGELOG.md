@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.2
+- **Station finder: the Rhino and the Nomad.** "Where can I buy a Rhino" and "find a Nomad" now work. Both come from the Elite store rather than stations for now, so the finder says so and lists the nearest stations selling the hangar they need:
+  - **Rhino:** Large Planetary Vehicle Hangar or its Mk II.
+  - **Nomad:** Vessel Hangar or its Mk II.
+- **Hangars by name:** you can search for these hangars directly. "Mk II" is no longer mistaken for a size.
+
 ## 1.10.1
 - **Popups open on VoxPilot's monitor:** help windows, the command editors, the plot-steps editor and the add-app dialog now open centred over VoxPilot's window, in front, instead of wherever Windows put new windows (usually the main monitor). This works for monitors to the left of or above the main one too: one dialog used to be pushed off those.
 - **Pop-out windows:** the first time you pop out the crew board or the mini listener, it opens over VoxPilot's window rather than on the main monitor. After that they remember where you left them, as before.

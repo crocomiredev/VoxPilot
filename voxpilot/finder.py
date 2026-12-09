@@ -71,6 +71,13 @@ MODULES = {
     "Fighter Hangar": (["Fighter Hangar"], ["fighter hangar", "fighter bay"], "optional", (5, 7)),
     "Planetary Vehicle Hangar": (["Planetary Vehicle Hangar"], ["vehicle hangar", "srv hangar", "srv bay"],
                                  "optional", (2, 6)),
+    # 2026: the Rhino mining SRV needs a large hangar; the Nomad (a ship-launched vessel) a vessel hangar
+    "Large Planetary Vehicle Hangar": (["Large Planetary Vehicle Hangar", "Mk II Large Planetary Vehicle Hangar"],
+                                       ["large planetary vehicle hangar", "large vehicle hangar", "large srv hangar",
+                                        "large srv bay", "rhino hangar", "rhino bay"], "optional", (1, 8)),
+    "Vessel Hangar": (["Vessel Hangar", "Mk II Vessel Hangar"], ["vessel hangar", "vessel bay", "nomad hangar",
+                                                                "nomad bay", "ship launched vessel hangar"],
+                      "optional", (1, 8)),
     "Standard Docking Computer": (["Standard Docking Computer"], ["docking computer"], "optional", (1, 1)),
     "Advanced Docking Computer": (["Advanced Docking Computer"], ["advanced docking computer",
                                                                   "advanced docking"], "optional", (1, 1)),
@@ -137,6 +144,11 @@ VEHICLES = {
     "Scorpion SRV": (["scorpion srv", "scorpion s r v", "scorpion", "scorpions", "combat srv"], "srv",
                      {"economy": "Military"}),
     "Scarab SRV": (["scarab srv", "scarab s r v", "scarab", "scarabs"], "srv", {}),
+    # not sold at stations yet (Elite store, ARX): the finder looks for the hangar they need
+    "Rhino SRV": (["rhino srv", "rhino s r v", "rhino", "rhinos", "mining srv", "mining buggy", "surface mining vehicle"],
+                  "srv", {"hangar": ["Large Planetary Vehicle Hangar", "Mk II Large Planetary Vehicle Hangar"], "store": True}),
+    "Nomad": (["nomad", "nomads", "ship launched vessel", "ship launched vessels"], "vessel",
+              {"hangar": ["Vessel Hangar", "Mk II Vessel Hangar"], "store": True}),
 }
 VEHICLE_NOTES = {
     "fighter": "Fighters are bought for your fighter hangar at stations with outfitting: GU-97 at Empire stations, "
@@ -151,6 +163,10 @@ VEHICLE_NOTES = {
 def vehicle_note(name: str) -> str:
     """One short spoken line explaining which stations sell this fighter or SRV."""
     _syn, kind, rule = VEHICLES[name]
+    if rule.get("store"):
+        what = "a large planetary vehicle hangar" if kind == "srv" else "a vessel hangar"
+        return (f"The {name.replace(' SRV', '')} isn't sold at stations yet: it comes from the Elite store. It launches "
+                f"from {what}, so here's where to buy one.")
     plural = {"GU-97 Imperial Fighter": "GU-97s", "Scorpion SRV": "Scorpions", "Scarab SRV": "Scarabs",
               "Guardian fighter": "Guardian fighters"}.get(name, name + "s")
     if rule.get("allegiance"):
@@ -334,7 +350,10 @@ class Query:
         if self.ship:
             bits.append(("an " if self.ship[0] in "AEIOU" else "a ") + f"{self.ship} for sale")
         if self.vehicle:
-            bits.append(f"the {self.vehicle} for your vehicle bay")
+            if VEHICLES[self.vehicle][2].get("store"):
+                bits.append(f"a hangar for the {self.vehicle}")
+            else:
+                bits.append(f"the {self.vehicle} for your vehicle bay")
         if self.trader:
             bits.append(("an " if self.trader[0] in "AEIOU" else "a ") + f"{self.trader.lower()} material trader")
         if self.broker:
@@ -420,7 +439,8 @@ def _catalogue() -> list:
         for key, syns in SHIPS.items():
             cat.append((key, "ship for sale", [key.lower()] + list(syns)))
         for key, (syns, kind, _rule) in VEHICLES.items():
-            cat.append((key, "fighter for your hangar" if kind == "fighter" else "SRV for your vehicle bay",
+            cat.append((key, {"fighter": "fighter for your hangar", "vessel": "ship-launched vessel"}.get(
+                kind, "SRV for your vehicle bay"),
                         [key.lower()] + list(syns)))
         for key, syns in SERVICES.items():
             cat.append((key, "service", [key.lower()] + list(syns)))
@@ -635,6 +655,8 @@ def parse(text: str) -> Query:
     q = Query()
     text = elite_fix(_norm(text))
     t = _words_to_numbers(text)
+    # "Mk II vessel hangar" / "Mk 2 large vehicle hangar": the Mk II isn't a size (both marks are searched anyway)
+    t = re.sub(r"\b(?:mk|mark)\s*(?:ii|2|two)\s+(?=(?:vessel|large|planetary))", "", t)
     t = TRIGGER.sub("", t).strip()
     t = WEAK_TRIGGER.sub("", t).strip()
     selling = bool(re.search(r"^sell\b|\b(where can (i|we) (sell|offload|unload|dump|cash in)|i want to sell|i need to sell|"
@@ -814,8 +836,8 @@ def build_request(q: Query, ref_system: str | None = None, ref_coords=None, size
         f["ships"] = {"value": [q.ship]} if shape == 0 else [{"name": [q.ship]}]
     if q.vehicle:
         _syn, kind, rule = VEHICLES[q.vehicle]
-        hangar = "Fighter Hangar" if kind == "fighter" else "Planetary Vehicle Hangar"
-        f["modules"] = [{"name": [hangar]}] if shape == 0 else [{"name": {"value": [hangar]}}]
+        hangars = list(rule.get("hangar") or ["Fighter Hangar" if kind == "fighter" else "Planetary Vehicle Hangar"])
+        f["modules"] = [{"name": hangars}] if shape == 0 else [{"name": {"value": hangars}}]
         if rule.get("allegiance"):
             f["allegiance"] = {"value": list(rule["allegiance"])}
         if rule.get("economy"):
@@ -909,9 +931,10 @@ def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | Non
         st.updated = str(row.get("outfitting_updated_at") or st.updated)
     if q.vehicle:
         _syn, kind, rule = VEHICLES[q.vehicle]
-        hangar = "fighter hangar" if kind == "fighter" else "planetary vehicle hangar"
+        hangars = {h.lower() for h in (rule.get("hangar") or
+                                        ["Fighter Hangar" if kind == "fighter" else "Planetary Vehicle Hangar"])}
         mods = row.get("modules")
-        if mods is not None and not any(str(m.get("name", "")).lower() == hangar for m in mods):
+        if mods is not None and not any(str(m.get("name", "")).lower() in hangars for m in mods):
             return None
         alleg = str(row.get("allegiance") or "")
         if rule.get("allegiance") and alleg and alleg not in rule["allegiance"]:
@@ -924,6 +947,9 @@ def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | Non
                 str(row["technology_broker"]).lower() != rule["broker"].lower():
             return None
         st.matched = [q.vehicle]
+        if rule.get("store"):                    # what's actually sold there is the hangar
+            st.matched = sorted({str(m.get("name")) for m in (mods or []) if str(m.get("name", "")).lower() in hangars}) \
+                or [q.vehicle]
         st.updated = str(row.get("outfitting_updated_at") or st.updated)
     if q.ship:
         ships = row.get("ships")
