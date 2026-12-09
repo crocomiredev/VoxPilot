@@ -2268,3 +2268,42 @@ def test_hud_theme_saved_again_after_elite_closes(monkeypatch):
     fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply)
     controller.Controller._hud_after_exit(fake)
     assert done.wait(5) and applied == [(ship, True)]
+
+
+def test_law_and_disorder_finder_and_new_ships():
+    """Dec 2026 (Law & Disorder): new ships, contacts and modules in the station finder; newer ships named."""
+    from voxpilot import finder as f, journal as j
+    q = f.parse("where can I buy a copperhead")
+    assert q.ship == "Copperhead" and "ARX" in " ".join(q.notes)
+    assert f.parse("nearest anaconda mark two for sale").ship == "Anaconda Mk II"
+    assert f.parse("anaconda for sale").ship == "Anaconda" and not f.parse("anaconda for sale").notes
+    assert f.parse("type 11 prospector shipyard").ship == "Type-11 Prospector"
+    assert f.parse("5a prospector limpets").module == "Prospector Limpet Controller"
+    assert f.parse("lynx highliner for sale").ship == "Lynx Highliner"
+    assert f.parse("kestrel for sale").ship == "Kestrel Mk II"
+    for text, svc in (("find a record cleaner", "Record Cleaner"), ("clear my notoriety", "Record Cleaner"),
+                      ("syndicate administrator near me", "Syndicate Administrator")):
+        q = f.parse(text)
+        assert q.services == [svc] and q.notes, text
+    assert f.parse("pay off my bounty").services == ["Interstellar Factors Contact"]
+    assert f.parse("buy an fsd destabiliser").module == "FSD Destabiliser"
+    assert f.parse("scanner scrambler").module == "Scanner Scrambler"
+    # every spelling of a new contact is searched for and accepted in results
+    q = f.parse("find a record cleaner")
+    body = f.build_request(q)
+    assert set(f.SERVICE_VARIANTS["Record Cleaner"]) <= set(body["filters"]["services"]["name"]["value"])
+    row = {"name": "Hideout", "system_name": "S", "distance": 3, "type": "Outpost", "has_large_pad": False,
+           "services": [{"name": "Record Cleaners"}]}
+    assert f.match_row(q, row) is not None
+    assert f.match_row(q, dict(row, services=[{"name": "Black Market"}])) is None
+    body = f.build_request(f.parse("buy a scanner scrambler"))
+    assert "Scanner Scrambler" in str(body["filters"]["modules"])
+    assert (f.pad_for_ship("anacondamkii"), f.pad_for_ship("copperhead"), f.pad_for_ship("smallcombat01_nx"),
+            f.pad_for_ship("lakonminer"), f.pad_for_ship("mediumtransport01")) == ("L", "M", "S", "M", "M")
+    assert j.Ship(1, "lakonminer").type_name == "Type-11 Prospector"
+    assert j.Ship(2, "mediumtransport01").type_name == "Lynx Highliner"
+    assert j.Ship(3, "anacondamkii").type_name == "Anaconda Mk II"
+    # a ship newer than VoxPilot: the name Elite writes in the journal is used
+    s = j.ship_from_event({"event": "Loadout", "Ship": "futureship_01", "Ship_Localised": "Future Ship",
+                           "ShipID": 99})
+    assert s.type_name == "Future Ship" and j.Ship(100, "futureship_01").type_name == "Future Ship"

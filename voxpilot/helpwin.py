@@ -291,6 +291,9 @@ HELP["finder"] = {
                     "PLOT COURSE plots it in Elite (or opens the navigation panel if it's in your system)."),
         ("BY VOICE", "\"Navigator, find the nearest station with a 5A frame shift drive\", then \"plot a course to the "
                      "nearest one\"."),
+        ("LAW & DISORDER", "Search for a record cleaner (\"clear my notoriety\") or a syndicate administrator to "
+                           "clear your record, and the new modules: scanner scrambler and FSD destabiliser. The "
+                           "Copperhead and Anaconda Mk II are ARX early access, so shipyards may not sell them yet."),
     ],
     "start_title": "FINDING THINGS IN ELITE",
     "start": [
@@ -330,6 +333,8 @@ HELP["hud"] = {
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. STOP THE CHECK when "
                          "done (it slows loading)."),
         ("KEYS", "The mod switches themes with F13 to F24, keys no keyboard has. Don't bind those in Elite."),
+        ("DOCKED MENU", "Elite draws the starport services menu once and only redraws it when something changes, so "
+                        "after a live theme switch it may keep the old colours until you move around the menu."),
     ],
     "start_title": "ABOUT ELITE'S HUD COLOURS",
     "start": [

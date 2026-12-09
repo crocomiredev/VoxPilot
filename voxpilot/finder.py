@@ -104,6 +104,29 @@ MODULES = {
     "Manifest Scanner": (["Manifest Scanner"], ["manifest scanner", "cargo scanner"], "utility", (0, 0)),
     "Pulse Wave Analyser": (["Pulse Wave Analyser"], ["pulse wave", "pulse wave analyser", "pulse wave analyzer"],
                             "utility", (0, 0)),
+    # Law & Disorder (Dec 2026). Several spellings each: Spansh's names for these aren't published yet.
+    "Scanner Scrambler": (["Scanner Scrambler", "Scan Scrambler"],
+                          ["scanner scrambler", "scan scrambler", "scrambler", "scanner jammer"], "utility", (0, 0)),
+    "FSD Destabiliser": (["Frame Shift Drive Destabiliser", "FSD Destabiliser", "Frame Shift Drive Destabilizer",
+                          "FSD Destabilizer"],
+                         ["fsd destabiliser", "fsd destabilizer", "frame shift drive destabiliser",
+                          "frame shift drive destabilizer", "destabiliser", "destabilizer", "fsd disruptor",
+                          "mass lock device"], "utility", (0, 0)),
+    # the Copperhead's own modules (they only fit the Copperhead)
+    "Manifest Scan Neutraliser": (["Manifest Scan Neutraliser", "Manifest Scan Neutralizer"],
+                                  ["manifest scan neutraliser", "manifest scan neutralizer", "manifest neutraliser",
+                                   "scan neutraliser", "cargo scan blocker"], "utility", (0, 0)),
+    "Emissions Sink Stabiliser": (["Emissions Sink Stabiliser", "Emissions Sink Stabilizer"],
+                                  ["emissions sink stabiliser", "emissions sink stabilizer", "emission sink",
+                                   "sink stabiliser"], "utility", (0, 0)),
+}
+MODULE_NOTES = {
+    "Scanner Scrambler": "The scanner scrambler is new with Law & Disorder: if nothing comes up, Spansh may not "
+                         "list it yet.",
+    "FSD Destabiliser": "The FSD destabiliser is new with Law & Disorder: if nothing comes up, Spansh may not "
+                        "list it yet.",
+    "Manifest Scan Neutraliser": "This module only fits the Copperhead (ARX early access for now).",
+    "Emissions Sink Stabiliser": "This module only fits the Copperhead (ARX early access for now).",
 }
 
 SHIPS = {
@@ -126,7 +149,21 @@ SHIPS = {
     "Anaconda": ["anaconda", "conda"], "Alliance Chieftain": ["chieftain"], "Alliance Crusader": ["crusader"],
     "Alliance Challenger": ["challenger"], "Mandalay": ["mandalay"], "Corsair": ["corsair"],
     "Panther Clipper Mk II": ["panther clipper", "panther"], "Caspian Explorer": ["caspian"],
+    "Type-11 Prospector": ["type 11", "type eleven", "prospector ship", "type 11 prospector"],
+    "Kestrel Mk II": ["kestrel", "kestrel mark two", "kestrel mark 2"],
+    "Lynx Highliner": ["lynx highliner", "lynx", "highliner"],
+    "Anaconda Mk II": ["anaconda mark two", "anaconda mark 2", "anaconda mk 2", "anaconda mk two",
+                       "conda mark two", "conda mark 2"],
+    "Copperhead": ["copperhead", "copper head"],
 }
+# ships only in the Elite store (ARX early access) for now. The finder still searches shipyards (so it works
+# the day they go on sale for credits) but says why nothing may come up.
+STORE_SHIPS = {"Anaconda Mk II", "Copperhead"}
+
+
+def ship_note(name: str) -> str:
+    return (f"The {name} is ARX early access for now (Elite store), so shipyards may not sell it for credits yet. "
+            "I searched anyway.")
 
 # Fighters and SRVs aren't listed in station data: Elite sells them by rule, so VoxPilot searches for stations
 # that match the rule (with outfitting). name -> (spoken synonyms, kind, rule)
@@ -192,6 +229,21 @@ SERVICES = {
     "Fleet Carrier Administration": ["carrier administration"],
     "Vista Genomics": ["vista genomics", "genomics", "sell exobiology", "exobiology"],
     "Pioneer Supplies": ["pioneer supplies"], "Bartender": ["bartender"],
+    # Law & Disorder (Dec 2026): ways to clear your record and notoriety
+    "Record Cleaner": ["record cleaner", "record cleaners", "clean my record", "clear my record", "wipe my record",
+                       "clear my notoriety", "remove my notoriety", "lower my notoriety", "clean record"],
+    "Syndicate Administrator": ["syndicate administrator", "syndicate administrators", "syndicate admin"],
+}
+# Spansh may list a service under another spelling: all of these are searched for and accepted
+SERVICE_VARIANTS = {
+    "Record Cleaner": ["Record Cleaner", "Record Cleaners", "Records Cleaner", "Record Cleaner Contact"],
+    "Syndicate Administrator": ["Syndicate Administrator", "Syndicate Administrators", "Syndicate Administration",
+                                "Syndicate Administrator Contact"],
+}
+SERVICE_NOTES = {
+    "Record Cleaner": "Record cleaners are new with Law & Disorder and are found in Criminal systems. They clear "
+                      "a whole crime tier and everything below it, and can remove ship notoriety.",
+    "Syndicate Administrator": "Syndicate administrators are new with Law & Disorder: they can clear your record.",
 }
 TRADER_KINDS = {"raw": "Raw", "encoded": "Encoded", "manufactured": "Manufactured", "data": "Encoded"}
 BROKER_KINDS = {"guardian": "Guardian", "human": "Human"}
@@ -221,9 +273,10 @@ COMMODITY_SYN = {"ltd": "Low Temperature Diamonds", "ltds": "Low Temperature Dia
 
 # ships -> landing pad they need
 LARGE_SHIPS = {"anaconda", "cutter", "federation_corvette", "type9", "type9_military", "belugaliner", "panthermkii",
-               "orca", "type7", "empire_trader", "explorer_nx"}
+               "orca", "type7", "empire_trader", "explorer_nx", "anacondamkii"}
 SMALL_SHIPS = {"sidewinder", "eagle", "hauler", "adder", "viper", "viper_mkiv", "cobramkiii", "cobramkiv",
-               "cobramkv", "empire_courier", "empire_eagle", "dolphin", "diamondback", "diamondbackxl", "vulture"}
+               "cobramkv", "empire_courier", "empire_eagle", "dolphin", "diamondback", "diamondbackxl", "vulture",
+               "smallcombat01_nx"}
 
 
 def pad_for_ship(kind: str | None) -> str | None:
@@ -648,6 +701,12 @@ def _find_phrase(t: str, table: dict) -> tuple[str | None, str]:
     return best, " ".join(t.split())
 
 
+def _phrase_len(t: str, table: dict) -> int:
+    """Length of the longest synonym from `table` found in t (0 if none)."""
+    return max((len(s) for syns in table.values() for s in syns
+                if re.search(rf"\b{re.escape(s)}(?:s|es)?\b", t)), default=0)
+
+
 def parse(text: str) -> Query:
     """Understand a spoken or typed search. Unknown words are ignored."""
     import difflib
@@ -693,6 +752,8 @@ def parse(text: str) -> Query:
             break
         if svc not in q.services:
             q.services.append(svc)
+            if svc in SERVICE_NOTES:
+                q.notes.append(SERVICE_NOTES[svc])
         t = t2
     # fighter or SRV for your vehicle bay
     veh, t2 = _find_phrase(t, {k: v[0] for k, v in VEHICLES.items()})
@@ -703,15 +764,24 @@ def parse(text: str) -> Query:
         _check_sizes(q)
         return q
     # module
-    mod, t = _find_phrase(t, {k: v[1] for k, v in MODULES.items()})
+    mod_table = {k: v[1] for k, v in MODULES.items()}
+    # "type 11 prospector" is a ship, not the prospector limpet controller: the longer match wins
+    if _phrase_len(t, SHIPS) > _phrase_len(t, mod_table):
+        mod = None
+    else:
+        mod, t = _find_phrase(t, mod_table)
     if mod:
         q.module = mod
+        if mod in MODULE_NOTES:
+            q.notes.append(MODULE_NOTES[mod])
     # ship for sale (only when no module: "python" could also be noise)
     if not mod:
         ship, t2 = _find_phrase(t, SHIPS)
         if ship and (re.search(r"\b(buy|sale|sells?|shipyard|selling)\b", _norm(text)) or not q.services):
             q.ship = ship
             t = t2
+            if ship in STORE_SHIPS:
+                q.notes.append(ship_note(ship))
             if "Shipyard" in q.services:
                 q.services.remove("Shipyard")
     # commodity
@@ -846,7 +916,7 @@ def build_request(q: Query, ref_system: str | None = None, ref_coords=None, size
             f["technology_broker"] = {"value": [rule["broker"]]}
     svcs = [s for s in q.services]
     if svcs:
-        groups = [{"name": {"value": [s]}} for s in svcs]
+        groups = [{"name": {"value": list(SERVICE_VARIANTS.get(s, [s]))}} for s in svcs]
         f["services"] = groups[0] if len(groups) == 1 else groups
     if q.trader:
         f["material_trader"] = {"value": [q.trader]}
@@ -982,7 +1052,8 @@ def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | Non
         if have is not None:
             names = {str(s.get("name", s) if isinstance(s, dict) else s).lower() for s in have}
             for s in q.services:
-                if s.lower() not in names and not any(s.lower() in n for n in names):
+                variants = [v.lower() for v in SERVICE_VARIANTS.get(s, [s])]
+                if not any(v in names or any(v in n for n in names) for v in variants):
                     return None
     if q.trader and row.get("material_trader") and str(row["material_trader"]).lower() != q.trader.lower():
         return None

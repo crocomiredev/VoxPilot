@@ -59,7 +59,10 @@ ELITE_TERMS = [
     # ships (often mis-heard, and not in your command phrases)
     "Anaconda", "Python", "Krait", "Federal Corvette", "Imperial Cutter", "Fer-de-Lance", "Mamba", "Chieftain",
     "Asp Explorer", "Cobra", "Viper", "Sidewinder", "Type-9", "Type-10", "Beluga", "Orca", "Dolphin",
-    "Diamondback", "Keelback", "Vulture", "Mandalay", "Corsair",
+    "Diamondback", "Keelback", "Vulture", "Mandalay", "Corsair", "Panther Clipper", "Caspian", "Type-11",
+    "Prospector", "Kestrel", "Lynx Highliner", "Copperhead",
+    # Law & Disorder
+    "record cleaner", "syndicate administrator", "scanner scrambler", "destabiliser", "notoriety",
     # fighters and SRVs
     "Taipan", "Condor", "GU-97", "Trident", "Javelin", "Lance", "Scarab", "Scorpion", "Rhino", "Nomad", "SRV",
     # station finder

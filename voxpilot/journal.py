@@ -31,7 +31,11 @@ SHIP_NAMES = {
     "belugaliner": "Beluga Liner", "cutter": "Imperial Cutter", "typex": "Alliance Chieftain",
     "typex_2": "Alliance Crusader", "typex_3": "Alliance Challenger", "mandalay": "Mandalay",
     "corsair": "Corsair", "panthermkii": "Panther Clipper Mk II", "explorer_nx": "Caspian Explorer",
+    "lakonminer": "Type-11 Prospector", "smallcombat01_nx": "Kestrel Mk II", "mediumtransport01": "Lynx Highliner",
+    "anacondamkii": "Anaconda Mk II", "copperhead": "Copperhead",
 }
+# names Elite gives in the journal (Ship_Localised), for ships newer than the list above
+LEARNED_NAMES: dict = {}
 
 
 @dataclass
@@ -47,7 +51,8 @@ class Ship:
 
     @property
     def type_name(self) -> str:
-        return SHIP_NAMES.get(self.kind.lower(), self.kind.replace("_", " ").title())
+        k = self.kind.lower()
+        return SHIP_NAMES.get(k) or LEARNED_NAMES.get(k) or self.kind.replace("_", " ").title()
 
     @property
     def label(self) -> str:
@@ -72,6 +77,9 @@ def journals(d: Path | None = None) -> list[Path]:
 
 def ship_from_event(ev: dict) -> Ship | None:
     e = ev.get("event")
+    for k in ("Ship", "ShipType"):           # Elite names new ships itself: remember it
+        if ev.get(k) and ev.get(k + "_Localised"):
+            LEARNED_NAMES[str(ev[k]).lower()] = str(ev[k + "_Localised"])
     if e in ("LoadGame", "Loadout") and ev.get("Ship"):
         return Ship(ev.get("ShipID"), str(ev["Ship"]).lower(), ev.get("ShipName", "") or "", ev.get("ShipIdent", "") or "")
     if e == "ShipyardSwap" and ev.get("ShipType"):

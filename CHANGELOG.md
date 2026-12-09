@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.0
+For Elite's **Law & Disorder** update (9 December 2026):
+- **Station finder:** new contacts **Record Cleaner** ("clear my notoriety", "clean my record") and **Syndicate Administrator**; new modules **Scanner Scrambler** and **FSD Destabiliser**, plus the Copperhead's **Manifest Scan Neutraliser** and **Emissions Sink Stabiliser**. Spansh's names for these aren't published yet, so VoxPilot searches several spellings.
+- **New ships:** the **Copperhead** and **Anaconda Mk II** (both ARX early access: the finder says so, and still searches in case they're on sale for credits), plus the **Type-11 Prospector**, **Kestrel Mk II** and **Lynx Highliner**, which VoxPilot didn't know yet. They're named correctly, need the right landing pad, and can be searched for.
+- **Future ships name themselves:** VoxPilot now uses the ship name Elite writes in the journal for any ship newer than its own list.
+- "Type 11 Prospector" no longer finds the Prospector Limpet Controller.
+- HUD mod help: after a game update, run a Shader check; the docked menu may keep old colours until it redraws.
+
 ## 1.12.0
 - **The HUD mod now recolours panels and menus**: starport services, ship panels and other 2D menus take your theme too. **Portraits and other pictures keep their own colours**: Elite's UI shaders already know whether a pixel comes from a flat fill, text or a picture, so the mod recolours fills, text and lines, and only recolours a picture when Elite tints it with a HUD colour (like a white icon shown in orange). An untinted portrait is never touched.
 - **Recolour panels and menus too** on the mod tab switches this on or off live.

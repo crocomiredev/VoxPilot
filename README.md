@@ -148,6 +148,12 @@ Ask your crew, or type into the **Station finder** tile:
 - **Rhino** (the 2026 mining SRV) and **Nomad** (the ship-launched vessel) aren't sold at stations yet: they come from the Elite store. Searching for them finds the nearest stations selling the hangar they launch from: a **Large Planetary Vehicle Hangar** (or Mk II) for the Rhino, a **Vessel Hangar** (or Mk II) for the Nomad. You can also search for those hangars by name.
 The navigator says which rule it used. Saying "fighter hangar" or "vehicle hangar" still finds the module itself.
 
+**Law & Disorder (December 2026):**
+- "Navigator, **find** a record cleaner" (or "…**clear my notoriety**", "…**clean my record**") and "…a **syndicate administrator**": the new ways to clear your record. Record cleaners are in Criminal systems.
+- "Navigator, **where can I buy** a scanner scrambler / an FSD destabiliser", plus the Copperhead's Manifest Scan Neutraliser and Emissions Sink Stabiliser (they only fit the Copperhead).
+- "Navigator, **where can I buy** a Copperhead / an Anaconda Mk II": both are ARX early access for now, so the navigator says shipyards may not sell them yet (and searches anyway). The Type-11 Prospector, Kestrel Mk II and Lynx Highliner are sold for credits.
+- Spansh's names for the new contacts and modules weren't published when this was written, so VoxPilot searches several spellings.
+
 Pausing mid-sentence is fine. If you stop after "find the nearest station with…", the navigator waits for the rest, and you don't need to repeat the activation word. It only asks what to look for once you've gone quiet.
 
 It understands sizes ("size 4", "class 5", "huge", "five slot"), ratings ("4A", "rated A"), mounts (fixed, gimballed, turreted), everyday names ("gatling guns" → multi-cannons, "FSD", "AFMU") and landing pads. If you ask for a size that doesn't exist (weapons stop at size 4), it searches the nearest size and says so.
