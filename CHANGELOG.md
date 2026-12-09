@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.3
+- **Earnings: sessions end when you close the game.** Before, THIS SESSION carried on counting time after you quit, so credits per hour kept dropping. Now it stops at the moment the game closed and says so; the next session starts when you load in. If Elite crashes or is killed without saying it's closing, VoxPilot notices the game is gone (after 5 quiet minutes) and ends the session at the last thing that happened.
+- The session log never joins a closed session onto the next one, even when the next journal starts without a game load.
+
 ## 1.17.2
 - **Ship hologram recoloured again after the December game update.** The update gave the hologram shaders new fingerprints; the mod now knows the new ones (found with a shader check).
 - **The shader check now finds hologram shaders itself.** It recognises them by their structure, not only by fingerprint. Any it finds are remembered on your PC and switched on in the mod straight away, so the next game update that changes them only needs a shader check, not a VoxPilot update.

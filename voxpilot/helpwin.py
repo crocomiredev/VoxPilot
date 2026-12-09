@@ -221,7 +221,8 @@ HELP["earnings"] = {
     "tool": [
         ("WHAT IT COUNTS", "Every credit in and out since you loaded the game, from Elite's journal: sales, missions, "
                            "vouchers, exploration and exobiology data; purchases, fuel, repairs, ammo, rebuys and "
-                           "fines. RESET SESSION starts counting from now."),
+                           "fines. RESET SESSION starts counting from now. The session ends when you close the game "
+                           "(its time and credits per hour stop there) and a new one starts when you load in."),
         ("NUMBERS", "Earned, spent, net and credits per hour; earnings by activity; unredeemed bounties and combat "
                     "bonds; and a log of every entry."),
         ("SESSION LOG", "Every game session's earnings, from all your journals (each time the game loads is a "

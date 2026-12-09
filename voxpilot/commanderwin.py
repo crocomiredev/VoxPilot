@@ -712,12 +712,37 @@ class SessionPanel(EDPage):
         for i, (t, c, a, w) in enumerate(reversed(s.entries[-300:])):
             rows.append((f"e{i}", (time.strftime("%H:%M", time.localtime(t)), c, w, cr(a)), ("short",) if a < 0 else ()))
         self.fill(self.log_tv, rows, keep=False)
-        mins = int((time.time() - s.started) // 60)
-        self.sub.configure(text=f"Since {time.strftime('%H:%M', time.localtime(s.started))} ({mins // 60}h {mins % 60:02d}m)"
-                           + (f"  ·  balance at load {cr(s.credits)}" if s.credits is not None else ""))
+        self._check_game_closed(s)
+        mins = int(s.duration() // 60)
+        span = f"({mins // 60}h {mins % 60:02d}m)"
+        if s.ended:
+            head = (f"Session ended {time.strftime('%H:%M', time.localtime(s.ended))} when you closed the game  ·  "
+                    f"{time.strftime('%H:%M', time.localtime(s.started))}–"
+                    f"{time.strftime('%H:%M', time.localtime(s.ended))} {span}  ·  a new one starts when you load in")
+        else:
+            head = f"Since {time.strftime('%H:%M', time.localtime(s.started))} {span}"
+        self.sub.configure(text=head + (f"  ·  balance at load {cr(s.credits)}" if s.credits is not None else ""))
         # keep the log current while you play (only the journal being written is read again)
         if getattr(self, "section", "") == "log" and time.time() - self._log_loaded > 60:
             self.load_log()
+
+    def _check_game_closed(self, s):
+        """If Elite closed without writing Shutdown (a crash, or killed), end the session at its last event.
+        Checked at most once a minute, and only when nothing has been logged for 5 minutes."""
+        now = time.time()
+        if s.ended or now - s.last < 300 or now - getattr(self, "_closed_check", 0) < 60:
+            return
+        self._closed_check = now
+
+        def check():
+            from . import binds_import
+            return binds_import.elite_running()
+
+        def done(running):
+            if running is False and not s.ended:
+                s.end(s.last)
+                self.cmdr.version += 1
+        self.run_bg(check, done)
 
     def reset(self):
         self.cmdr.session.reset()

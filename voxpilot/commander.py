@@ -237,6 +237,8 @@ class Session:
 
     def reset(self, at: float | None = None):
         self.started = at or time.time()
+        self.last = self.started                # time of the latest journal event in this session
+        self.ended: float | None = None         # when the game was closed (the session is over)
         self.entries: list[tuple] = []          # (time, category, amount, what)
         self.trade_profit = 0
         self.pending: dict[str, int] = {"Bounties": 0, "Combat bonds": 0}
@@ -249,6 +251,10 @@ class Session:
             self.reset(t)
             self.credits = ev.get("Credits")
             return True
+        if e == "Shutdown":
+            self.end(t)
+            return True
+        self.last = max(self.last, t)
         if e == "Bounty":
             self.pending["Bounties"] += int(ev.get("TotalReward", ev.get("Reward", 0)) or 0)
             return True
@@ -312,8 +318,17 @@ class Session:
             out[c] = out.get(c, 0) + a
         return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
+    def end(self, at: float | None = None):
+        """The game was closed: the session stops here (its time and per-hour rate stop counting)."""
+        if self.ended is None:
+            self.ended = max(at or self.last, self.started)
+
+    def duration(self, now: float | None = None) -> float:
+        """Seconds the session has run (up to when the game closed, if it has)."""
+        return max(0.0, (self.ended or now or time.time()) - self.started)
+
     def per_hour(self, now: float | None = None) -> float:
-        hours = max(((now or time.time()) - self.started) / 3600, 1 / 60)
+        hours = max(self.duration(now) / 3600, 1 / 60)
         return (self.income - self.spent) / hours
 
 
@@ -352,6 +367,8 @@ class EarningsLog:
                 else:
                     cur = {"load": None, "first": t, "last": t, "entries": [], "trade_profit": 0}
                 sess = Session()
+            if ev.get("event") == "Shutdown":
+                cur["shutdown"] = True
             sess.feed(ev)
             if ev.get("event") == "LoadGame":
                 sess.credits = ev.get("Credits")
@@ -376,11 +393,13 @@ class EarningsLog:
 
     def sessions(self) -> list[dict]:
         """Sessions with any earnings or spending, newest first: {"start", "end", "hours", "cmdr", "credits",
-        "ship", "mode", "income", "spent", "net", "per_hour", "trade_profit", "by_category", "entries"}."""
+        "ship", "mode", "income", "spent", "net", "per_hour", "trade_profit", "by_category", "entries", "ended"}
+        ("ended": the game was closed at the end of it)."""
         out, cur = [], None
         for name in sorted(self.files):                 # journal names sort by date (and part)
             for seg in self.files[name]["segments"]:
-                if seg["load"] or cur is None:
+                # a new session at each game load, and after the game was closed (never joined across a restart)
+                if seg["load"] or cur is None or cur.get("ended"):
                     if cur is not None:
                         out.append(cur)
                     load = seg["load"] or {}
@@ -390,6 +409,8 @@ class EarningsLog:
                 cur["end"] = max(cur["end"], seg["last"])
                 cur["entries"] += [tuple(e) for e in seg["entries"]]
                 cur["trade_profit"] += seg.get("trade_profit", 0)
+                if seg.get("shutdown"):
+                    cur["ended"] = True
         if cur is not None:
             out.append(cur)
         result = []

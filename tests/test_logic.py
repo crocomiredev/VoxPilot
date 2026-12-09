@@ -2518,3 +2518,40 @@ def test_nebula_detail_levels(tmp_path):
     assert hc.read_nebula(p) == -1                          # someone's own values: recognised as custom
     hc.write_nebula(0, path=p, backup_dir=bk)
     assert "<StarInstanceCount>12000</StarInstanceCount>" in p.read_text()   # other settings stay
+
+
+def test_session_ends_when_the_game_closes(tmp_path):
+    import json as _json
+    from voxpilot import commander as C
+    def parse_ts(t):
+        return C._ts({"timestamp": t})
+    s = C.Session()
+    s.feed({"timestamp": "2026-12-09T18:00:00Z", "event": "LoadGame", "Credits": 5})
+    s.feed({"timestamp": "2026-12-09T18:30:00Z", "event": "MissionCompleted", "Name": "M", "Reward": 100000})
+    s.feed({"timestamp": "2026-12-09T19:00:00Z", "event": "Shutdown"})
+    later = parse_ts("2026-12-09T23:00:00Z")
+    assert s.ended == parse_ts("2026-12-09T19:00:00Z")
+    assert s.duration(later) == 3600 and s.per_hour(later) == 100000      # stops counting at shutdown
+    s.feed({"timestamp": "2026-12-10T09:00:00Z", "event": "LoadGame", "Credits": 100005})
+    assert s.ended is None and s.entries == []                              # next load: a fresh session
+    # a crash (no Shutdown): ended at the last thing that happened
+    s.feed({"timestamp": "2026-12-10T09:20:00Z", "event": "RefuelAll", "Cost": 50})
+    s.end()
+    assert s.ended == parse_ts("2026-12-10T09:20:00Z")
+
+    def jl(name, evs):
+        p = tmp_path / name
+        p.write_text("\n".join(_json.dumps(e, separators=(",", ":")) for e in evs) + "\n", encoding="utf-8")
+        return p
+    # after a shutdown, a journal without its own load never continues the closed session
+    a = jl("Journal.2026-12-09T180000.01.log", [
+        {"timestamp": "2026-12-09T18:00:00Z", "event": "LoadGame", "Commander": "J", "Credits": 1},
+        {"timestamp": "2026-12-09T18:10:00Z", "event": "RefuelAll", "Cost": 500},
+        {"timestamp": "2026-12-09T19:00:00Z", "event": "Shutdown"}])
+    b = jl("Journal.2026-12-09T200000.01.log", [
+        {"timestamp": "2026-12-09T20:30:00Z", "event": "SellExplorationData", "TotalEarnings": 40000}])
+    log = C.EarningsLog()
+    log.update([a, b])
+    new, old = log.sessions()
+    assert old["ended"] and old["spent"] == 500 and abs(old["hours"] - 1.0) < 1e-6
+    assert new["income"] == 40000 and not new.get("ended")
