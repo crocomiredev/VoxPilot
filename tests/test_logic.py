@@ -2167,3 +2167,52 @@ def test_neutron_route_against_a_local_stand_in(monkeypatch):
     back = routes.from_dict(routes.to_dict(r))
     assert back.total_jumps == 128 and back.waypoints[1].done
     assert routes.plan_neutron("", "Colonia", 50).error
+
+
+def test_popups_open_over_their_window_on_its_monitor():
+    """Popups are centred over the window that opened them, including on a monitor left of or above the main one
+    (negative coordinates), instead of wherever Windows puts new windows (the main monitor)."""
+    pytest.importorskip("tkinter.filedialog")
+    from voxpilot.popups import centre_over
+
+    class W:
+        def __init__(self, x=0, y=0, w=100, h=100, viewable=True):
+            self.x, self.y, self.w, self.h, self.v, self.geo = x, y, w, h, viewable, None
+
+        def update_idletasks(self):
+            pass
+
+        def winfo_rootx(self):
+            return self.x
+
+        def winfo_rooty(self):
+            return self.y
+
+        def winfo_width(self):
+            return self.w
+
+        def winfo_height(self):
+            return self.h
+
+        winfo_reqwidth, winfo_reqheight = winfo_width, winfo_height
+
+        def winfo_viewable(self):
+            return self.v
+
+        def winfo_screenwidth(self):
+            return 1920
+
+        def winfo_screenheight(self):
+            return 1080
+
+        def geometry(self, g):
+            self.geo = g
+    main_left = W(-2560, 100, 1240, 800)                 # VoxPilot on a monitor left of the main one
+    pop = W(w=1, h=1)
+    assert centre_over(pop, main_left, 780, 660) == "780x660+-2330+170"
+    main_right = W(1920, 0, 1240, 800)
+    sized = W(w=400, h=300)
+    assert centre_over(sized, main_right, upper=True) == "+2340+166"
+    tall = W(w=400, h=1000)
+    assert centre_over(tall, main_right).endswith("+0")   # never above the owner's top edge
+    assert centre_over(W(w=200, h=100), None) == "+860+490"

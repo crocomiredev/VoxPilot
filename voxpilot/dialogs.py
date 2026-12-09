@@ -28,11 +28,8 @@ class Modal(tk.Toplevel):
         ttk.Button(bar, text=ok_text, style="Accent.TButton", command=self._ok).pack(side="right", padx=(0, 8))
 
     def show(self):
-        self.update_idletasks()
-        p = self.master.winfo_toplevel()
-        x = p.winfo_rootx() + (p.winfo_width() - self.winfo_width()) // 2
-        y = p.winfo_rooty() + (p.winfo_height() - self.winfo_height()) // 3
-        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        from .popups import popup
+        popup(self, self.master, upper=True)     # over VoxPilot, on its monitor (even one left of the main screen)
         self.grab_set()
         self.wait_window()
         return self.result

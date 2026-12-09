@@ -352,7 +352,8 @@ class FinderPanel(tk.Frame):
         win = tk.Toplevel(self)
         win.title("Plot course steps")
         win.configure(bg=ED["bg"])
-        win.geometry("580x640")
+        from .popups import popup
+        popup(win, self, 580, 640)
         tk.Label(win, text="How VoxPilot plots a course in the galaxy map. It uses your Elite keys. "
                            "Lengthen the waits if your PC loads the map slowly.",
                  bg=ED["bg"], fg=ED["mid"], font=self.f(10), wraplength=520, justify="left").pack(anchor="w", padx=12,

@@ -392,7 +392,6 @@ def show_help(parent, key: str, tab: int = 0, font=UF):
     top = tk.Toplevel(parent)
     top.title(f"Help: {h['name']}")
     top.configure(bg=ED["bg"])
-    top.geometry("780x660")
     tk.Label(top, text=f"HELP: {h['name'].upper()}", bg=ED["bg"], fg=ED["orange"], font=font(16, True),
              anchor="w").pack(fill="x", padx=18, pady=(14, 4))
     bar = tk.Frame(top, bg=ED["bg"])
@@ -437,6 +436,8 @@ def show_help(parent, key: str, tab: int = 0, font=UF):
     close.bind("<Leave>", lambda e: close.configure(bg=ED["orange"]))
     close.pack(pady=(0, 14))
     pick(tab)
+    from .popups import popup
+    popup(top, parent, 780, 660)
     return top
 
 

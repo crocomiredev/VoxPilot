@@ -894,9 +894,14 @@ class MiniListener(tk.Toplevel):
             self.attributes("-alpha", 0.92)
         except tk.TclError:
             pass
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         pos = hub.ctl.settings.get("hub_mini_pos")
-        x, y = pos if pos else (sw - self.W - 18, sh - self.H - 60)
+        if pos:
+            x, y = pos
+        else:                                         # first time: inside VoxPilot's window, bottom right
+            r = hub.root
+            r.update_idletasks()
+            x = r.winfo_rootx() + r.winfo_width() - self.W - 18
+            y = r.winfo_rooty() + r.winfo_height() - self.H - 18
         self.geometry(f"{self.W}x{self.H}+{int(x)}+{int(y)}")
         self.cv = tk.Canvas(self, width=self.W, height=self.H, bg=ED["bg"], highlightthickness=0)
         self.cv.pack()
@@ -991,6 +996,8 @@ class AppDialog(tk.Toplevel):
             b.bind("<Button-1>", lambda e, c=cmd: c())
         self.bind("<Return>", lambda e: self.ok())
         self.bind("<Escape>", lambda e: self.destroy())
+        from .popups import popup
+        popup(self, master, upper=True)
         self.grab_set()
 
     def browse(self):

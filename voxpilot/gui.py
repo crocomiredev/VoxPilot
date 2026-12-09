@@ -2117,7 +2117,8 @@ class App:
         win = tk.Toplevel(self.root)
         win.title("VoxPilot · Ship HUD colour")
         win.configure(bg=C["bg"])
-        win.geometry("1120x680")
+        from .popups import popup
+        popup(win, self.root, 1120, 680)
         HudPanel(win, log=self.ctl.log, current_ship=self.ctl.current_ship).pack(fill="both", expand=True)
 
     def do_app_action(self, name: str):

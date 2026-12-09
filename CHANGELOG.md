@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+- **Popups open on VoxPilot's monitor:** help windows, the command editors, the plot-steps editor and the add-app dialog now open centred over VoxPilot's window, in front, instead of wherever Windows put new windows (usually the main monitor). This works for monitors to the left of or above the main one too: one dialog used to be pushed off those.
+- **Pop-out windows:** the first time you pop out the crew board or the mini listener, it opens over VoxPilot's window rather than on the main monitor. After that they remember where you left them, as before.
+
 ## 1.10.0
 - **Help on every tool:** a **? HELP** button next to each tool's title opens two tabs.
   - **How to use the tool.**

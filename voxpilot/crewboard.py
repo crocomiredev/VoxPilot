@@ -542,7 +542,11 @@ class CrewBoard(_Board, tk.Toplevel):
         s = controller.settings
         self.title("VoxPilot · Crew board")
         self.configure(bg=ED["bg"])
-        self.geometry(s.get("crew_geom") or "760x500")
+        if s.get("crew_geom"):
+            self.geometry(s["crew_geom"])
+        else:                                         # first time: over VoxPilot's window, on its monitor
+            from .popups import centre_over
+            centre_over(self, master.winfo_toplevel() if master is not None else None, 760, 500)
         self.minsize(360, 260)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self._init_board(controller)
