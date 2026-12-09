@@ -273,7 +273,7 @@ The **Colonisation** tile tracks construction sites you've docked at: progress, 
 
 ## Ship HUD colour
 
-The **Ship HUD colour** tile has two tabs, sharing your themes and per-ship choices.
+The **Ship HUD colour** tile has two tabs, sharing your themes and per-ship choices. A third tab, **Skybox detail**, sharpens the background (see below).
 
 **VOXPILOT MOD · LIVE** (the main way) is VoxPilot's own HUD mod, written from scratch. Colours change in game straight away, and switching ships fades the HUD to that ship's theme.
 
@@ -293,6 +293,10 @@ Both tabs have:
 - **Themes:** 16 premade themes (ice blue, blue with red enemies and green friends, purple, gold, military green, night amber and more), **Pick a colour…**, **Save as theme…** for your own, and **Reset to default** for standard orange.
 - **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours. You can also **Choose screenshot…** with one saved from the web, such as a Sidewinder cockpit. Set **taken with** to the colours that screenshot shows. VoxPilot picks "Standard orange" for pictures from outside Elite's screenshot folder.
 - **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships.
+
+### Skybox detail
+
+Elite draws the Milky Way, background nebulae and dust clouds into one texture, 2048 pixels on its High preset, so they look blurry or blocky on big screens. The **Skybox detail** tab raises that to **4096** or **8192** (8192 needs about 8 GB of video memory or more). It changes only that one setting in Elite's `GraphicsConfigurationOverride.xml`, backs the file up first, and **Elite's default** removes it again. It applies to the High galaxy background quality, which the High and Ultra presets use. Restart Elite to see it.
 
 ## Voices & replies
 

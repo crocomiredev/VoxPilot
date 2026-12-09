@@ -198,22 +198,7 @@ def _fmt(row) -> str:
 def write_matrix(matrix, path: Path | None = None, backup_dir: Path | None = None) -> dict:
     """Save the HUD colour. Backs up the existing file and keeps everything else in it."""
     path = path or override_path()
-    backup = None
-    if path.exists():
-        backup_dir = backup_dir or (DATA_DIR / "backups" / "elite_graphics")
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        backup = backup_dir / f"{path.stem}.{time.strftime('%Y%m%d-%H%M%S')}{path.suffix}"
-        shutil.copy2(path, backup)
-        try:
-            tree = ET.parse(path)
-            root = tree.getroot()
-        except ET.ParseError:
-            root = ET.Element("GraphicsConfig")
-            tree = ET.ElementTree(root)
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        root = ET.Element("GraphicsConfig")
-        tree = ET.ElementTree(root)
+    tree, root, backup = _open_override(path, backup_dir)
     gui = root.find("GUIColour")
     if gui is None:
         gui = ET.SubElement(root, "GUIColour")
@@ -229,6 +214,74 @@ def write_matrix(matrix, path: Path | None = None, backup_dir: Path | None = Non
         if el is None:
             el = ET.SubElement(d, tag)
         el.text = _fmt(row)
+    ET.indent(tree, space="  ")
+    tree.write(path, encoding="UTF-8", xml_declaration=True)
+    return {"path": str(path), "backup": str(backup) if backup else None}
+
+
+# ---- skybox detail (the same settings file) --------------------------------------------------------------
+# Elite builds the skybox (the Milky Way, background nebulae and dust) into a texture whose size comes from the
+# "Galaxy background" quality preset: 2048 on High. Overriding High's size makes it sharper (more video memory).
+SKYBOX_SIZES = {0: "Elite's default (2048)", 4096: "Sharp (4096)", 8192: "Very sharp (8192, needs 8 GB+ video memory)"}
+
+
+def _open_override(path: Path, backup_dir: Path | None):
+    """(tree, root, backup path) for the override file, backed up first; a new tree if it's missing or broken."""
+    backup = None
+    if path.exists():
+        backup_dir = backup_dir or (DATA_DIR / "backups" / "elite_graphics")
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup = backup_dir / f"{path.stem}.{time.strftime('%Y%m%d-%H%M%S')}{path.suffix}"
+        shutil.copy2(path, backup)
+        try:
+            tree = ET.parse(path)
+            return tree, tree.getroot(), backup
+        except ET.ParseError:
+            pass
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    root = ET.Element("GraphicsConfig")
+    return ET.ElementTree(root), root, backup
+
+
+def read_skybox(path: Path | None = None) -> int:
+    """The skybox texture size set in the override file for the High preset, or 0 for Elite's default."""
+    path = path or override_path()
+    try:
+        el = ET.parse(path).getroot().find("GalaxyBackground/High/TextureSize")
+        return int(el.text) if el is not None and el.text else 0
+    except (OSError, ET.ParseError, ValueError):
+        return 0
+
+
+def write_skybox(size: int, path: Path | None = None, backup_dir: Path | None = None) -> dict:
+    """Set the skybox texture size for the High "Galaxy background" preset (0 = remove it: Elite's default).
+    Backs up the file and keeps everything else in it."""
+    path = path or override_path()
+    if not size and not path.exists():
+        return {"path": str(path), "backup": None}
+    tree, root, backup = _open_override(path, backup_dir)
+    bg = root.find("GalaxyBackground")
+    if size:
+        if bg is None:
+            bg = ET.SubElement(root, "GalaxyBackground")
+        high = bg.find("High")
+        if high is None:
+            high = ET.SubElement(bg, "High")
+        el = high.find("TextureSize")
+        if el is None:
+            el = ET.SubElement(high, "TextureSize")
+        el.text = str(int(size))
+    elif bg is not None:
+        high = bg.find("High")
+        if high is not None:
+            el = high.find("TextureSize")
+            if el is not None:
+                high.remove(el)
+            if not list(high):
+                bg.remove(high)
+        if not list(bg):
+            root.remove(bg)
     ET.indent(tree, space="  ")
     tree.write(path, encoding="UTF-8", xml_declaration=True)
     return {"path": str(path), "backup": str(backup) if backup else None}

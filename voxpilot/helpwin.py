@@ -322,6 +322,9 @@ HELP["hud"] = {
         ("TWO TABS", "VOXPILOT MOD · LIVE is VoxPilot's own HUD mod: colours change in game straight away. CLASSIC "
                      "· AFTER A RESTART is the fallback: Elite's own colour setting, which shows the next time Elite "
                      "starts. Both share your themes and ships."),
+        ("SKYBOX DETAIL", "The third tab sharpens the Milky Way, background nebulae and dust clouds (blurry or blocky "
+                          "on big screens) by giving Elite a bigger skybox texture: 4096 or 8192 instead of 2048. "
+                          "It only changes that one line in Elite's graphics settings file. Restart Elite to see it."),
         ("INSTALL THE MOD", "On the VoxPilot mod tab, FIND IT locates your game folder (or CHOOSE FOLDER and pick the "
                             "one with EliteDangerous64.exe in it). Close Elite, then INSTALL THE MOD. It downloads "
                             "the free, open-source 3DMigoto engine once (about 5 MB) and adds three files to the game "

@@ -2478,3 +2478,23 @@ def test_read_navroute(tmp_path):
         {"StarSystem": "Sol"}, {"StarSystem": "Wolf 359"}]}))
     assert [r["StarSystem"] for r in jr.read_navroute(tmp_path)] == ["Sol", "Wolf 359"]
     assert jr.read_navroute(tmp_path, since=time.time() + 60) is None
+
+
+def test_skybox_detail_only_touches_its_setting(tmp_path):
+    from voxpilot import hudcolor as hc
+    p = tmp_path / "GraphicsConfigurationOverride.xml"
+    bk = tmp_path / "bk"
+    assert hc.read_skybox(p) == 0
+    hc.write_skybox(0, path=p, backup_dir=bk)
+    assert not p.exists()                                   # nothing to undo, nothing written
+    p.write_text("<GraphicsConfig><Other>keep</Other><GalaxyBackground><Low><TextureSize>512</TextureSize>"
+                 "</Low></GalaxyBackground></GraphicsConfig>")
+    hc.write_matrix(hc.PRESETS["Ice blue"], path=p, backup_dir=bk)
+    hc.write_skybox(8192, path=p, backup_dir=bk)
+    assert hc.read_skybox(p) == 8192 and hc.read_matrix(p) == hc.PRESETS["Ice blue"]
+    txt = p.read_text()
+    assert "<Other>keep</Other>" in txt and "<TextureSize>512</TextureSize>" in txt
+    hc.write_skybox(0, path=p, backup_dir=bk)              # back to Elite's default: only our line goes
+    txt = p.read_text()
+    assert hc.read_skybox(p) == 0 and "<High>" not in txt and "<TextureSize>512</TextureSize>" in txt
+    assert hc.read_matrix(p) == hc.PRESETS["Ice blue"] and list(bk.iterdir())

@@ -167,6 +167,8 @@ class HudPage(ttk.Frame):
         self.live.page, self.classic.page = self, self
         self.nb.add(self.live, text="  VOXPILOT MOD · LIVE  ")
         self.nb.add(self.classic, text="  CLASSIC · AFTER A RESTART  ")
+        self.skybox = SkyboxPanel(self.nb, log=log)
+        self.nb.add(self.skybox, text="  SKYBOX DETAIL  ")
         if self.store.data.get("method", "mod") == "classic":
             self.nb.select(self.classic)
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.current_panel().on_show())
@@ -175,7 +177,7 @@ class HudPage(ttk.Frame):
     def status(self):               # the hub shows "restart Elite to see it" here (classic method only)
         return self.classic.status
 
-    def current_panel(self) -> "HudPanel":
+    def current_panel(self):
         return self.nametowidget(self.nb.select())
 
     def fill_ships(self):
@@ -189,6 +191,48 @@ class HudPage(ttk.Frame):
         for p in (self.live, self.classic):
             p.fill_themes()
             p.fill_ships()
+
+
+class SkyboxPanel(ttk.Frame):
+    """Sharper skybox: the size of the texture Elite draws the Milky Way and background nebulae into, set in the
+    same settings file the Classic tab uses (nothing in the game folder). Shows after Elite restarts."""
+
+    def __init__(self, master, log=None):
+        super().__init__(master, padding=16)
+        self.log = log or (lambda *a: None)
+        ttk.Label(self, text="Skybox detail", style="H3.TLabel").pack(anchor="w")
+        ttk.Label(self, text="Elite draws the Milky Way, background nebulae and dust clouds into one texture. On "
+                             "the High preset it's 2048 pixels, which looks blurry or blocky on big screens. A bigger "
+                             "texture makes them sharp. It uses more video memory and takes a moment longer when "
+                             "you arrive in a system.", style="Dim.TLabel", wraplength=560,
+                  justify="left").pack(anchor="w", pady=(2, 10))
+        self.size = tk.IntVar(value=hc.read_skybox())
+        for size, label in hc.SKYBOX_SIZES.items():
+            ttk.Radiobutton(self, text=label, value=size, variable=self.size).pack(anchor="w", pady=1)
+        row = ttk.Frame(self)
+        row.pack(fill="x", pady=(10, 0))
+        ttk.Button(row, text="Apply", style="Accent.TButton", command=self.apply).pack(side="left")
+        self.msg = ttk.Label(self, text="", style="Dim.TLabel", wraplength=560, justify="left")
+        self.msg.pack(anchor="w", pady=(8, 0))
+        ttk.Label(self, text="Restart Elite to see it. It applies to Elite's High quality for the galaxy "
+                             "background, which the High and Ultra graphics presets use.", style="Dim.TLabel",
+                  wraplength=560, justify="left").pack(anchor="w", pady=(12, 0))
+        self.on_show()
+
+    def on_show(self):
+        cur = hc.read_skybox()
+        self.size.set(cur if cur in hc.SKYBOX_SIZES else self.size.get())
+        self.msg.configure(text="Now: " + (hc.SKYBOX_SIZES.get(cur) or f"{cur} pixels"))
+
+    def apply(self):
+        size = int(self.size.get())
+        try:
+            hc.write_skybox(size)
+        except OSError as e:
+            messagebox.showerror("Skybox detail", f"Couldn't save Elite's graphics settings: {e}", parent=self)
+            return
+        self.msg.configure(text="Saved: " + hc.SKYBOX_SIZES[size] + ". Restart Elite to see it.")
+        self.log(f"Skybox detail set to {hc.SKYBOX_SIZES[size].lower()}. Restart Elite to see it.", "good")
 
 
 class HudPanel(ttk.Frame):

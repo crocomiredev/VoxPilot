@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.0
+- **Sharper skybox.** A new **Skybox detail** tab in Ship HUD colour fixes the low-resolution background (blurry or blocky Milky Way, nebulae and dust clouds). It raises the texture Elite draws them into from 2048 to 4096 or 8192 pixels. It only changes that one setting in Elite's graphics settings file (backed up first), and **Elite's default** puts it back. Restart Elite to see it.
+
 ## 1.16.4
 - **Shader check finds possible hologram shaders.** When a check finishes, VoxPilot lists the shaders that could draw holograms (marking the ones it already knows) and keeps copies of them in `data\hudmod\check-shaders`. This makes it possible to add new hologram shaders after a game update changes them.
 
