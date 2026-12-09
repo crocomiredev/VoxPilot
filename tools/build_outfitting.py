@@ -69,7 +69,8 @@ JOURNAL = {
 }
 
 KEEP = ("cost", "power", "pgen", "mass", "mount", "symbol", "name", "cargo", "fuel", "bays", "passengers",
-        "missile")
+        "optmass", "maxfuel", "fuelmul", "fuelpower", "minmass", "maxmass", "minmul", "optmul", "maxmul",
+        "shieldboost", "hullreinforcement", "shieldaddition", "jumpboost", "shieldreinforcement", "protection")
 
 
 def _num(v):
@@ -90,6 +91,8 @@ def module_rows(src: Path):
                     for k in KEEP:
                         if m.get(k) not in (None, ""):
                             row[k] = _num(m[k])
+                    if m.get("preEngineered"):
+                        row["pre"] = True             # pre-engineered: can't take another blueprint
                     if kind == "hardpoints":
                         row["slot"] = "utility" if row["class"] == 0 else "hardpoint"
                     else:
@@ -133,13 +136,16 @@ def build(src: Path) -> dict:
                 "name": p["name"], "maker": p.get("manufacturer", ""), "pad": "SML"[p["class"] - 1],
                 "hull_cost": p["hullCost"], "retail_cost": s.get("retailCost", p["hullCost"]),
                 "hull_mass": p["hullMass"], "journal": JOURNAL.get(key, key),
+                "shields": p.get("baseShieldStrength", 0), "armour": p.get("baseArmour", 0),
+                "reserve_fuel": p.get("reserveFuelCapacity", 0),
                 "fighters": bool(p.get("fighterHangars")), "luxury": bool(p.get("luxuryCabins")),
                 "core": slots["standard"],
                 "hardpoints": [x["class"] if isinstance(x, dict) else x for x in slots["hardpoints"]],
                 "hardpoint_only": {str(i): sorted(x.get("eligible", {})) for i, x in enumerate(slots["hardpoints"])
                                    if isinstance(x, dict)},
                 "internal": internal,
-                "bulkheads": [{"name": b["name"], "cost": b["cost"], "mass": b["mass"]} for b in s["bulkheads"]],
+                "bulkheads": [{"name": b["name"], "cost": b["cost"], "mass": b["mass"], "hullboost": b.get("hullboost", 0)}
+                              for b in s["bulkheads"]],
                 "defaults": {"core": core_defaults, "hardpoints": ids_of(d.get("hardpoints", []), "h"),
                              "internal": ids_of(d.get("internal", []), "i")},
             }
@@ -148,7 +154,26 @@ def build(src: Path) -> dict:
                              text=True).stdout.strip()
     except OSError:
         rev = ""
+    # engineering: blueprints (effects per grade, materials) and which module types take them
+    mods_dir = src / "modifications"
+    bps = json.loads((mods_dir / "blueprints.json").read_text(encoding="utf-8"))
+    per_grp = json.loads((mods_dir / "modules.json").read_text(encoding="utf-8"))
+    methods = json.loads((mods_dir / "modifications.json").read_text(encoding="utf-8"))
+    blueprints = {}
+    for key, bp in bps.items():
+        blueprints[key] = {"name": bp.get("name", key), "grades": {
+            g: {"features": v.get("features", {}), "components": v.get("components", {})}
+            for g, v in bp.get("grades", {}).items()}}
+    by_grp, engineers = {}, {}
+    for grp, info in per_grp.items():
+        names = [b for b in info.get("blueprints", {}) if b in blueprints]
+        if names:
+            by_grp[grp] = names
+            engineers[grp] = {b: {g: v.get("engineers", []) for g, v in info["blueprints"][b].get("grades", {}).items()}
+                              for b in names}
     return {"source": f"EDCD/coriolis-data {rev}".strip(),
+            "blueprints": blueprints, "blueprints_for": by_grp, "engineers": engineers,
+            "methods": {k: v.get("method", "multiplicative") for k, v in methods.items()},
             "groups": {g: GROUP_NAMES.get(g, g.upper()) for g in sorted({m["grp"] for m in modules})},
             "modules": modules, "ships": ships}
 

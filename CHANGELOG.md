@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.0
+- **Navigation bar** now has tabs only for what you need quickly: **HOME · CREW BOARD · STATIONS** (Ctrl+1 to Ctrl+3). Everything else opens from a Home tile, under **VoxPilot** or the new **Commander tools** section.
+- **Ship loadout:**
+  - **Engineering:** blueprint, grade and roll for each module and the armour, with the engineers who offer it and the materials per roll. Effects on power, mass, power plant, FSD, shields, boosters, armour and hull reinforcement are counted.
+  - **Jump range** (empty hold, full hold, longest jump), **shield strength**, armour, cargo and fuel in the tally.
+  - **Where to buy:** ranks the nearest outfitters by how much of the build they stock, and shows what's missing.
+  - **Import from game** reads each module's engineering too.
+- **Engineering materials** (new): your materials from the journal, a wish list of blueprints (or straight from your loadout), and a shopping list of what you're short.
+- **Trade routes** (new): multi-hop routes from Spansh's trade router, starting from where you're docked. Hops tick off as you dock, with plot-course buttons.
+- **Mining** (new): tonnes refined and per hour, prospected asteroids with motherlodes, limpets used, what's in the hold, and a best-price search for what you mined.
+- **Earnings** (new): credits in and out this session by activity, per hour, unredeemed bounties and bonds, and a full log.
+- **Fleet carrier** (new): location, tritium, jump countdown, finances, capacity and market orders, from the journal.
+- **Colonisation** (new): construction site progress, what's still needed, what's in your hold, trips left, and where to buy each commodity.
+- None of the new tools is voice-controlled. They only read Elite's journal; nothing in the game's files is changed.
+
 ## 1.7.0
 - **Ship loadout builder** (new **LOADOUT** tab and Home tile, Ctrl+7):
   - **Fitting:** all 47 ships, stock or empty. Fit armour, core internals, hardpoints, utility mounts and optional internals, following Elite's fitting rules (sizes, military and planetary-approach slots, fighter bays, luxury cabins, Type-11 mining hardpoints, only-one-per-ship modules).

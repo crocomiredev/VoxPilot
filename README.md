@@ -113,10 +113,11 @@ Click **▣ Crew board** for a separate window, styled like Elite's cockpit menu
 
 Everything lives in one window, styled like Elite's panels (HUD orange on black, Bahnschrift lettering).
 
-- **Navigation bar:** **HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR · LOADOUT**. Click a tab, or press **Ctrl+1** to **Ctrl+7**. VoxPilot reopens on the page you last used. On **Home**, the tabs are hidden (the tiles open every page) and the bar shows only the listener. In a narrow window, the tabs use short names.
+- **Navigation bar:** tabs only for what you need quickly: **HOME · CREW BOARD · STATIONS** (Ctrl+1 to Ctrl+3). Everything else opens from a Home tile: Voice commands, the commander tools and HUD colour. VoxPilot reopens on the page you last used. On **Home** itself the tabs are hidden and the bar shows only the listener.
 - **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
 - **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
-  - VoxPilot's own pages, plus **Import Elite controls**.
+  - **VoxPilot:** Voice commands, Crew board, Station finder and **Elite controls** (import your keybinds).
+  - **Commander tools:** Ship loadout, Engineering, Trade routes, Mining, Road to Riches, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
   - Inara, Spansh, EDSM and Coriolis.
@@ -168,17 +169,58 @@ The **ROAD TO RICHES** tab plans an exploration money route: a loop of nearby sy
 
 ## Ship loadout
 
-Plan a ship's outfitting before you fly to buy it (**LOADOUT** tab or the **Ship loadout** tile). It isn't linked to any voice commands.
+Plan a ship's outfitting before you fly to buy it (the **Ship loadout** tile on Home). It isn't linked to any voice commands.
 
 - **Pick a ship:** **STOCK** starts from the ship as sold, **EMPTY** strips it down to the cheapest core modules. All 47 ships are there, including the Mandalay, Corsair, Cobra Mk V, Python Mk II, Panther Clipper, Type-11 and Caspian.
 - **Fit modules:** click a slot to see everything that fits it, with power draw, mass and price, then double-click (or **FIT MODULE**). Slots are grouped as **core internals** (armour, power plant, thrusters, FSD, life support, power distributor, sensors, fuel tank and the cargo hatch), **hardpoints**, **utility mounts** and **optional internals**. The game's fitting rules apply: smaller modules in bigger slots, military slots only take reinforcements and shield cell banks, fighter hangars only on ships with a bay, luxury cabins only on liners, and the Type-11's mining hardpoints only take mining tools. It warns if you fit two of something Elite only allows once, like a fuel scoop. Use **FILTER** to narrow the list.
 - **Average cost:** a running tally of hull, armour, modules, total and rebuy (5%), at standard list prices. Some stations sell for less. A stock build adds up to the ship's shop price.
 - **Power:** power plant output against what's drawn with hardpoints **retracted** and **deployed** (weapons only draw power when deployed), as bars split by **priority group**, like Elite's modules panel. Set each module's priority with **◀ ▶** and switch it on or off with **POWER**, as in the game. If you're over capacity, the modules Elite would switch off (whole groups, from priority 5 down) turn red.
-- **Mass** of hull plus modules.
-- **Import from game:** pick any of your ships seen in Elite's journal. VoxPilot reads its modules, priorities and on/off settings. For engineered modules it uses the engineered power draw, power plant output and mass from the journal, marked ✦. Other engineering effects aren't modelled. Your controls and journal are only read, never changed.
+- **Engineering:** pick a slot, then a blueprint, grade and roll (0–100% of the grade's range) and click **APPLY**. It shows which engineers offer that grade and the materials per roll. Effects on power, mass, power plant output, FSD range, shields, boosters, armour and hull reinforcement are counted; experimental effects aren't. Pre-engineered modules can't take another blueprint.
+- **Performance:** jump range with an empty hold, a full hold and the longest single jump (Guardian FSD boosters included), shield strength (generator, boosters and Guardian shield reinforcements), armour, cargo, fuel and mass.
+- **Where to buy:** **WHERE TO BUY** searches the nearest outfitters and ranks them by how many of the build's modules they stock (a station with everything comes first; otherwise it shows what's missing). Results open on the Stations page, ready to plot a course.
+- **Import from game:** pick any of your ships seen in Elite's journal. VoxPilot reads its modules, priorities, on/off settings and engineering (blueprint, grade, and the exact engineered values from the journal, marked ✦). Your controls and journal are only read, never changed.
 - **Builds:** type a name and click **SAVE**, pick one to load, or **DELETE** it. Builds are kept in `data\loadouts.json`.
 
 Ship and module data comes from the community dataset behind [Coriolis](https://coriolis.io) (EDCD; game data © Frontier Developments). `tools\build_outfitting.py` rebuilds it from a newer copy.
+
+## Engineering materials
+
+The **Engineering** tile: what your planned engineering needs, against what you have.
+
+- **Your materials** come from Elite's journal: the full list Elite writes when you load the game, then every pickup, trade, discard and craft as it happens. Filter by raw, manufactured or encoded.
+- **Blueprints you want:** pick a module type, blueprint and grade (each grade from 1 up to the one you pick counts), and how many rolls per grade. **ADD FROM MY LOADOUT** adds the engineering planned on the Ship loadout page.
+- **What you need:** every material, how many the list needs, how many you have, and how many you're short, short ones first. The list is kept in `data\engineering.json`.
+
+## Trade routes
+
+The **Trade routes** tile plans a multi-hop trade route with [Spansh](https://spansh.co.uk/trade)'s free trade router.
+
+- **Start** from where you're docked (filled in from the journal, along with your cargo space and credits), or type a system and station.
+- **Options:** hops, light years per hop, cargo, starting capital, distance from the star, how old prices may be, and whether to use large pads only, planetary ports, fleet carriers, prohibited goods, permit systems or repeat stations.
+- **The route:** each hop shows where to buy, what (tonnes and prices), where to sell, the distance and the profit, with a running total. When you dock at a hop's destination it's ticked off and the next one is highlighted.
+- **Plot course** to the next stop or the selected one, or **copy the system name**.
+- Spansh's trade router is slow: a route can take a minute or two. The route is kept between sessions (`data\trade_route.json`). Only the planner settings are sent to Spansh.
+
+## Mining
+
+The **Mining** tile counts your mining session from the journal (since you loaded the game, or since **RESET SESSION**).
+
+- **Totals:** tonnes refined, tonnes per hour, asteroids prospected, prospector and collector limpets launched, and what's in your hold.
+- **Refined:** per commodity, with the average share of it in the asteroids you prospected.
+- **Prospected asteroids:** newest first, with material content, the top materials and any motherlode (core) material.
+- **FIND BEST PRICE** searches nearby markets that buy the selected commodity and lists the best price first, on the Stations page.
+
+## Earnings
+
+The **Earnings** tile adds up credits in and out since you loaded the game (or since **RESET SESSION**): sales, missions, redeemed bounties and bonds, exploration and exobiology data on one side; purchases, fuel, repairs, ammo, rebuys and fines on the other. It shows net credits, credits per hour, earnings by activity, unredeemed bounties and combat bonds, and a log of every entry.
+
+## Fleet carrier
+
+The **Fleet carrier** tile shows your carrier from the journal: location, tritium in the fuel store (out of 1,000 t), the scheduled jump with a countdown, balance, reserve and available funds, tax rates, capacity and free space, and your market buy and sell orders. Open the carrier's management screen in Elite once so VoxPilot can read its details; jumps, fuel, orders and transfers then update as they happen. **PLOT COURSE TO CARRIER** and **COPY SYSTEM NAME** are there too.
+
+## Colonisation
+
+The **Colonisation** tile tracks construction sites you've docked at: progress, and for each commodity how much is required, delivered and still needed, plus what's in your hold and how many trips are left at your cargo size. Deliveries update as you make them. **WHERE TO BUY** finds the nearest market selling the selected commodity, and **PLOT COURSE TO SITE** takes you back.
 
 ## Ship HUD colour
 
@@ -288,7 +330,9 @@ Choosing "No" in the update prompt skips that version.
 VoxPilot.pyw          app entry point
 voxpilot\             source (matcher.py = activation words, keys.py = SendInput, updater.py)
 voxpilot\hub.py       command hub; finder.py / finderwin.py = station finder; hudcolor.py / hudeditor.py = HUD colour;
-                      loadout.py / loadoutwin.py / outfitting.json = ship loadout builder
+                      loadout.py / loadoutwin.py / outfitting.json = ship loadout builder;
+                      commander.py / commanderwin.py = engineering, mining, earnings, carrier, colonisation;
+                      trade.py / tradewin.py = trade routes
 voxpilot\engines\     speech engines: vosk_engine.py, windows_engine.py, whisper_engine.py
 data\profiles\        your profiles (JSON)
 models\               speech model(s)

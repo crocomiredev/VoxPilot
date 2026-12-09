@@ -26,6 +26,7 @@ class LoadoutPanel(tk.Frame):
     def __init__(self, master, ctl):
         super().__init__(master, bg=ED["bg"])
         self.ctl = ctl
+        self.shell = None              # the main window sets this (to open the Stations page)
         self.f = UF
         self._style()
         saved = ctl.store.load_data(STORE_NAME) or {}
@@ -64,6 +65,7 @@ class LoadoutPanel(tk.Frame):
         self._button(bar, "SAVE", self.save_build, primary=True).pack(side="left")
         self._button(bar, "DELETE", self.delete_build).pack(side="left", padx=4)
         self._button(bar, "IMPORT FROM GAME", self.import_menu).pack(side="right")
+        self._button(bar, "WHERE TO BUY", self.where_to_buy).pack(side="right", padx=6)
 
         # body: slots (and the module picker) on the left, the tally on the right
         body = tk.Frame(self, bg=ED["bg"])
@@ -138,6 +140,24 @@ class LoadoutPanel(tk.Frame):
                                  width=11)
         self.prio_lbl.pack(side="right")
         self._button(acts, "◀", lambda: self.change_priority(-1)).pack(side="right")
+        eng = tk.Frame(pick, bg=ED["bg"])
+        eng.pack(fill="x", pady=(8, 0))
+        tk.Label(eng, text="ENGINEERING", bg=ED["bg"], fg=ED["mid"], font=self.f(10, True)).pack(side="left")
+        self.bp_var, self.grade_var, self.roll_var = tk.StringVar(), tk.StringVar(), tk.StringVar(value="100%")
+        self.bp_box = ttk.Combobox(eng, textvariable=self.bp_var, state="readonly", width=26)
+        self.bp_box.pack(side="left", padx=(6, 4))
+        self.bp_box.bind("<<ComboboxSelected>>", lambda e: self._bp_changed())
+        self.grade_box = ttk.Combobox(eng, textvariable=self.grade_var, state="readonly", width=4)
+        self.grade_box.pack(side="left", padx=4)
+        self.grade_box.bind("<<ComboboxSelected>>", lambda e: self._show_engineers())
+        self.roll_box = ttk.Combobox(eng, textvariable=self.roll_var, state="readonly", width=6,
+                                     values=["0%", "25%", "50%", "75%", "100%"])
+        self.roll_box.pack(side="left", padx=4)
+        self._button(eng, "APPLY", self.apply_engineering, primary=True).pack(side="left", padx=(6, 4))
+        self._button(eng, "REMOVE", self.remove_engineering).pack(side="left")
+        self.eng_lbl = tk.Label(pick, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left",
+                                wraplength=760)
+        self.eng_lbl.pack(fill="x", pady=(2, 0))
 
         # tally
         self.sum_cv = tk.Canvas(right, bg=ED["panel"], highlightthickness=0)
@@ -190,8 +210,10 @@ class LoadoutPanel(tk.Frame):
             for sl in sec:
                 if sl.kind == "armour":
                     bh = lo.info["bulkheads"][lo.armour]
+                    e = lo.armour_eng
+                    extra = f"  ✦ G{e.grade} {L.blueprint_name(e.blueprint)}" if e.blueprint else (" ✦" if e.stats else "")
                     self.tree.insert(parent, "end", iid=sl.key, text="  " + sl.label,
-                                     values=(bh["name"], "–", "", L.credits(bh["cost"])))
+                                     values=(bh["name"] + extra, "–", "", L.credits(bh["cost"])))
                     continue
                 f = lo.fitted.get(sl.key)
                 label = "  " + sl.label
@@ -202,7 +224,8 @@ class LoadoutPanel(tk.Frame):
                 m = L.module(f.id)
                 pw = lo.power_of(f) if m["grp"] != "pp" else 0
                 mw = (f"+{m.get('pgen', 0) if f.pgen is None else f.pgen:.1f}" if m["grp"] == "pp" else _mw(pw))
-                name = L.module_name(m) + (" ✦" if f.engineered else "")
+                name = L.module_name(m) + (f"  ✦ G{f.grade} {L.blueprint_name(f.blueprint)}" if f.blueprint
+                                           else (" ✦" if f.engineered else ""))
                 tags = ("off",) if not f.on else (("shed",) if sl.key in shed else ())
                 self.tree.insert(parent, "end", iid=sl.key, text=label,
                                  values=(name, mw if f.on else f"({mw})", "" if m["grp"] == "pp" else f.priority,
@@ -234,6 +257,7 @@ class LoadoutPanel(tk.Frame):
         self._update_controls()
 
     def _update_controls(self):
+        self._fill_engineering()
         f = self._fitted_sel()
         if f:
             self.prio_lbl.configure(text=f"PRIORITY {f.priority}")
@@ -324,6 +348,88 @@ class LoadoutPanel(tk.Frame):
         f.on = not f.on
         self.refresh(keep=self.sel_key)
         self._update_controls()
+
+    # ---- engineering
+    def _eng_target(self):
+        """(module group, current blueprint, grade, roll) for the selected slot, or None."""
+        key = self.sel_key
+        if key == "armour":
+            e = self.lo.armour_eng
+            return "bh", e.blueprint, e.grade, e.roll
+        if key and key.startswith(("core", "hp", "int")):
+            f = self.lo.fitted.get(key)
+            m = L.module(f.id) if f else None
+            if m:
+                return m["grp"], f.blueprint, f.grade, f.roll
+        return None
+
+    def _fill_engineering(self):
+        t = self._eng_target()
+        self._bps = L.blueprints_for(t[0]) if t else []
+        m = L.module(self.lo.fitted[self.sel_key].id) if t and self.sel_key != "armour" else None
+        if m and m.get("pre"):
+            self._bps = []
+        self.bp_box.configure(values=[n for _k, n in self._bps])
+        if t and t[1]:
+            self.bp_var.set(L.blueprint_name(t[1]))
+            self._bp_changed(keep_grade=t[2])
+            self.roll_var.set(f"{round(t[3] * 100 / 25) * 25:.0f}%")
+        else:
+            self.bp_var.set(self._bps[0][1] if self._bps else "")
+            self._bp_changed()
+        if not t:
+            self.eng_lbl.configure(text="")
+        elif m and m.get("pre"):
+            self.eng_lbl.configure(text="Pre-engineered module: it can't take another blueprint.")
+        elif not self._bps:
+            self.eng_lbl.configure(text="This module can't be engineered.")
+
+    def _bp_key(self):
+        name = self.bp_var.get()
+        return next((k for k, n in self._bps if n == name), None)
+
+    def _bp_changed(self, keep_grade=None):
+        bp = self._bp_key()
+        grades = sorted(int(g) for g in L.data()["blueprints"].get(bp, {}).get("grades", {})) if bp else []
+        self.grade_box.configure(values=[f"G{g}" for g in grades])
+        self.grade_var.set(f"G{keep_grade or (grades[-1] if grades else '')}" if grades else "")
+        self._show_engineers()
+
+    def _show_engineers(self):
+        t = self._eng_target()
+        bp = self._bp_key()
+        if not (t and bp and self.grade_var.get()):
+            return
+        g = int(self.grade_var.get()[1:])
+        names = L.engineers_for(t[0], bp, g)
+        mats = L.blueprint_components(bp, g)
+        self.eng_lbl.configure(text=(f"G{g} engineers: {', '.join(names)}" if names else "") +
+                               ("   ·   per roll: " + ", ".join(f"{n} ×{c}" for n, c in mats.items()) if mats else ""))
+
+    def apply_engineering(self):
+        bp = self._bp_key()
+        if not (self.sel_key and bp and self.grade_var.get()):
+            return
+        try:
+            self.lo.engineer(self.sel_key, bp, int(self.grade_var.get()[1:]),
+                             int(self.roll_var.get().rstrip("%") or 100) / 100)
+        except ValueError as e:
+            messagebox.showinfo("Engineering", str(e), parent=self)
+            return
+        self.refresh(keep=self.sel_key)
+        self._update_controls()
+
+    def remove_engineering(self):
+        if not self._eng_target():
+            return
+        self.lo.engineer(self.sel_key, None)
+        self.refresh(keep=self.sel_key)
+        self._update_controls()
+
+    def where_to_buy(self):
+        if self.shell is not None:
+            self.shell.show("finder")         # results arrive on the Stations page, ready to plot a course
+        self.ctl.find_build(self.lo)
 
     # ---- ships and builds
     def new_ship(self, stock=True):
@@ -496,8 +602,14 @@ class LoadoutPanel(tk.Frame):
             cv.create_text(x1, y, text=txt, anchor="e", fill=ED["orange"], font=f(10))
             y += 19
         y += 10
-        head("MASS")
-        line("Hull + modules", f"{t.mass:,.1f} t")
+        head("PERFORMANCE")
+        line("Jump range, empty hold", f"{t.jump_empty:.2f} ly", bold=True)
+        line("Jump range, full hold", f"{t.jump_laden:.2f} ly")
+        line("Max single jump", f"{t.jump_max:.2f} ly")
+        line("Shields", f"{t.shields:,.0f} MJ" if t.shields else "none")
+        line("Armour", f"{t.armour:,.0f}")
+        line("Cargo  ·  fuel", f"{t.cargo:,.0f} t  ·  {t.fuel:,.0f} t")
+        line("Mass (hull + modules)", f"{t.mass:,.1f} t")
         y += 6
         msgs = list(t.warnings)
         if t.shut_down and not any("deployed" in m for m in msgs):

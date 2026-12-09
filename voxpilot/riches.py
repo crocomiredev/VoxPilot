@@ -136,20 +136,38 @@ class SpanshClient:
                     self.cookies[name.strip()] = rest.split(";", 1)[0]
             return r.status, json.loads(r.read().decode("utf-8") or "{}")
 
-    def submit(self, body: dict) -> str:
-        """Ask Spansh to plan the route. Returns the job id."""
-        req = urllib.request.Request(ROUTE_URL, data=json.dumps(body).encode(), method="POST",
-                                     headers={"Content-Type": "application/json"})
+    def _post_form(self, url: str, body: dict):
+        form = urllib.parse.urlencode({k: v for k, v in body.items()}).encode()
+        req = urllib.request.Request(url, data=form, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
         try:
-            _code, data = self._open(req)
+            return self._open(req)
         except urllib.error.HTTPError as e:
-            if e.code not in (400, 415, 422):
-                raise
-            # some Spansh versions take form fields (as its web page sends) instead of JSON
-            form = urllib.parse.urlencode({k: v for k, v in body.items()}).encode()
-            req = urllib.request.Request(ROUTE_URL, data=form, method="POST",
-                                         headers={"Content-Type": "application/x-www-form-urlencoded"})
-            _code, data = self._open(req)
+            if e.code == 400:                     # Spansh explains: {"error": "Could not find station"}
+                try:
+                    msg = json.loads(e.read().decode("utf-8") or "{}").get("error")
+                except (ValueError, OSError):
+                    msg = None
+                if msg:
+                    raise RouteError(str(msg)) from None
+            raise
+
+    def submit(self, body: dict, url: str | None = None, form: bool = False) -> str:
+        """Ask Spansh to plan the route. Returns the job id. form=True sends form fields (as Spansh's own
+        pages do) straight away."""
+        url = url or ROUTE_URL
+        if form:
+            _code, data = self._post_form(url, body)
+        else:
+            req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                _code, data = self._open(req)
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 415, 422):
+                    raise
+                # some Spansh versions take form fields (as its web page sends) instead of JSON
+                _code, data = self._post_form(url, body)
         if data.get("error"):
             raise RouteError(str(data["error"]))
         job = data.get("job")
@@ -163,7 +181,8 @@ class SpanshClient:
         code, data = self._open(req)
         if data.get("error"):
             raise RouteError(str(data["error"]))
-        if code == 202 or str(data.get("status", "")).lower() in ("queued", "running", "pending"):
+        if code == 202 or str(data.get("status", "")).lower() in ("queued", "running", "pending") or \
+                str(data.get("state", "")).lower() in ("unstarted", "started"):
             return None
         return data
 

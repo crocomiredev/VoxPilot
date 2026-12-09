@@ -312,12 +312,16 @@ class Query:
     pad: str | None = None             # S/M/L you asked for (else from your ship)
     carriers: bool = False             # include fleet carriers
     notes: list = field(default_factory=list)
+    label: str = ""                    # how to describe a search VoxPilot built (e.g. a whole loadout)
+    best_price: bool = False           # sort by price (best first) instead of distance
 
     def empty(self) -> bool:
         return not (self.module or self.ship or self.vehicle or self.services or self.trader or self.broker
                     or self.commodity)
 
     def describe(self) -> str:
+        if self.label:
+            return self.label
         bits = []
         if self.module:
             size = f"size {self.size}" if self.size is not None and MODULES[self.module][2] != "utility" else ""
@@ -1001,8 +1005,54 @@ def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: s
         stations = [s for s in (match_row(q, r, need_pad) for r in rows) if s]
         if not stations and rows and shape == 0 and (q.module or q.ship or q.vehicle):
             continue   # filter layout probably ignored: results didn't contain the item. Try the other layout.
+        if q.best_price and q.commodity:
+            stations.sort(key=lambda st: (-(st.price or 0) if q.selling else (st.price or 1 << 60), st.distance))
         return SearchResult(q, stations[:limit], ref, "", int(data.get("count") or len(rows)))
     return SearchResult(q, [], ref, last_err or "No stations found.")
+
+
+def search_build(items: list, label: str, ref_system: str | None = None, ref_coords=None,
+                 need_pad: str | None = None, post=_post, scan: int = 80, limit: int = 30) -> SearchResult:
+    """Where to buy a whole loadout: the nearest outfitters, ranked by how many of the modules they stock.
+    items: [(game symbol, name)]. One request; Spansh's results list every module a station sells."""
+    ref = ref_system or "Sol"
+    q = Query(services=["Outfitting"], label=label)
+    want = {}
+    for sym, name in items:
+        want.setdefault(str(sym).lower(), name)
+    if not want:
+        return SearchResult(q, [], ref, "Nothing in this build to buy (stock modules only?).")
+    body = build_request(q, ref_system, ref_coords, size=scan, need_pad=need_pad)
+    try:
+        data = post(body)
+    except urllib.error.HTTPError as e:
+        return SearchResult(q, [], ref, f"Spansh said: HTTP {e.code}")
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return SearchResult(q, [], ref, f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection.")
+    except ValueError:
+        return SearchResult(q, [], ref, "Spansh sent back something unexpected.")
+    if data.get("error"):
+        return SearchResult(q, [], ref, str(data["error"]))
+    found = []
+    for row in data.get("results") or []:
+        st = match_row(Query(carriers=False), row, need_pad)
+        if not st:
+            continue
+        stocked = {str(m.get("ed_symbol", "")).lower() for m in (row.get("modules") or [])}
+        have = [n for sym, n in want.items() if sym in stocked]
+        if not have:
+            continue
+        missing = [n for sym, n in want.items() if sym not in stocked]
+        st.matched = [f"{len(have)} of {len(want)} modules"] + (["missing: " + ", ".join(missing[:4]) +
+                                                                  ("…" if len(missing) > 4 else "")] if missing else [])
+        st.stock = len(have)
+        st.updated = str(row.get("outfitting_updated_at") or st.updated)
+        found.append(st)
+    found.sort(key=lambda st: (-(st.stock or 0), st.distance))
+    full = sum(1 for st in found if st.stock == len(want))
+    q.notes.append(f"{full} station{'s' if full != 1 else ''} nearby stock{'s' if full == 1 else ''} the whole build."
+                   if full else "No nearby station stocks the whole build; these have the most of it.")
+    return SearchResult(q, found[:limit], ref, "", int(data.get("count") or 0))
 
 
 def result_to_dict(res: SearchResult) -> dict:

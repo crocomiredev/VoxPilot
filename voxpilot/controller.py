@@ -54,6 +54,8 @@ class Controller:
         self.said_partial = ""
         self.said_at = 0.0
         self.journal = None              # journal.JournalWatcher, made on first poll
+        from .commander import Commander
+        self.commander = Commander()     # materials, mining, earnings, carrier, colonisation (from the journal)
         self._journal_next = 0.0
         self.riches = None               # road to riches route (restored from data/riches_route.json)
         self.riches_busy = False
@@ -540,6 +542,7 @@ class Controller:
             if self.journal is None:
                 from .journal import JournalWatcher
                 self.journal = JournalWatcher()
+                self._start_commander()
                 if self.journal.current:
                     self.ui_events.append(("ship", self.journal.current))
                     from .binds_import import elite_running
@@ -559,6 +562,25 @@ class Controller:
                         self.ui_events.append(("riches_progress", None))
         except Exception as e:     # the journal is a nice-to-have; never break listening
             self.log(f"Couldn't read Elite's journal: {e}", "dim")
+
+    def _start_commander(self):
+        """Materials, mining, earnings, carrier and colonisation, rebuilt from your recent journals in the
+        background, then kept up to date as new journal lines arrive."""
+        from .commander import Commander
+        self.commander = Commander()
+        self.journal.on_event = lambda ev: self.commander.feed(ev)
+
+        def work():
+            from .journal import journals
+            try:
+                c = Commander()
+                c.prime(journals(self.journal.dir)[-12:])
+                self.commander = c
+                self.journal.on_event = lambda ev: self.commander.feed(ev)
+                self.ui_events.append(("commander", None))
+            except Exception as e:
+                self.log(f"Couldn't read your journals for the commander pages: {e}", "dim")
+        threading.Thread(target=work, daemon=True, name="commander").start()
 
     def current_ship(self):
         return self.journal.current if self.journal else None
@@ -712,11 +734,13 @@ class Controller:
             self.ui_events.append(("crew", ("idle",)))
             self.log("Station search cancelled (nothing said).", "dim")
 
-    def find(self, text, word=None, spoken=False, on_done=None, plot=False):
-        """Run a station search in the background. Results arrive as a ("finder", SearchResult) UI event."""
+    def find(self, text, word=None, spoken=False, on_done=None, plot=False, query=None, searcher=None):
+        """Run a station search in the background. Results arrive as a ("finder", SearchResult) UI event.
+        query: a ready-made finder.Query (e.g. from the mining or colonisation pages). searcher(ref, coords,
+        need_pad) -> SearchResult replaces the normal search (where to buy a loadout)."""
         from . import finder
-        q = finder.parse(text)
-        if q.empty():
+        q = query or finder.parse(text)
+        if q.empty() and not searcher:
             msg = "I didn't catch what to look for. Try a module, ship, commodity or service."
             self.log(f'Station finder: {msg} (heard "{text}")', "warn")
             if spoken and self.settings.get("finder_speak", True):
@@ -737,7 +761,8 @@ class Controller:
 
         def work():
             try:
-                res = finder.search(q, ref_system=ref, ref_coords=where.coords, need_pad=need)
+                res = searcher(ref, where.coords, need) if searcher else \
+                    finder.search(q, ref_system=ref, ref_coords=where.coords, need_pad=need)
             except Exception as e:
                 res = finder.SearchResult(q, [], ref, f"Search failed: {e}")
             res.word = word
@@ -770,6 +795,22 @@ class Controller:
                 on_done(res)
         threading.Thread(target=work, daemon=True, name="finder").start()
         return q
+
+    def find_build(self, lo):
+        """Where to buy a loadout: nearest outfitters ranked by how much of it they stock."""
+        from . import finder, loadout as L
+        items, seen = [], set()
+        for key, f in lo.fitted.items():
+            m = L.module(f.id) if f else None
+            if not m or not m.get("cost") or not m.get("symbol") or m["symbol"] in seen:
+                continue
+            seen.add(m["symbol"])
+            items.append((m["symbol"], L.module_name(m)))
+        label = f"the modules for {lo.name}" if lo.name != lo.info["name"] else f"the modules for this {lo.info['name']}"
+        need = lo.info.get("pad")
+        q = finder.Query(services=["Outfitting"], label=label)
+        return self.find(label, query=q, searcher=lambda ref, coords, _need: finder.search_build(
+            items, label, ref_system=ref, ref_coords=coords, need_pad=need))
 
     def _load_last_search(self):
         from . import finder

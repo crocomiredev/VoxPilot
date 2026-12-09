@@ -7,6 +7,7 @@ Developments), bundled as outfitting.json. tools/build_outfitting.py rebuilds it
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -90,26 +91,97 @@ class Fitted:
     id: str
     priority: int = 1
     on: bool = True
-    power: float | None = None      # engineered value from the journal, when known
-    pgen: float | None = None
-    mass: float | None = None
     paid: int | None = None
-    engineered: bool = False
+    blueprint: str | None = None    # engineering blueprint (e.g. "FSD_LongRange")
+    grade: int = 0
+    roll: float = 1.0               # 0..1: how far through the grade's range (1 = a full roll)
+    stats: dict = field(default_factory=dict)   # exact values from the journal (engineered modules)
+
+    @property
+    def engineered(self) -> bool:
+        return bool(self.blueprint or self.stats)
+
+    # older saves kept these three as fields
+    @property
+    def power(self):
+        return self.stats.get("power")
+
+    @property
+    def pgen(self):
+        return self.stats.get("pgen")
+
+    @property
+    def mass(self):
+        return self.stats.get("mass")
 
     def to_dict(self) -> dict:
         d = {"id": self.id, "priority": self.priority, "on": self.on}
-        for k in ("power", "pgen", "mass", "paid"):
-            if getattr(self, k) is not None:
-                d[k] = getattr(self, k)
-        if self.engineered:
-            d["engineered"] = True
+        if self.paid is not None:
+            d["paid"] = self.paid
+        if self.blueprint:
+            d.update(blueprint=self.blueprint, grade=self.grade, roll=self.roll)
+        if self.stats:
+            d["stats"] = dict(self.stats)
         return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Fitted":
+        stats = dict(d.get("stats") or {})
+        for k in ("power", "pgen", "mass"):          # 1.7.0 saves
+            if d.get(k) is not None:
+                stats.setdefault(k, d[k])
         return cls(id=d["id"], priority=int(d.get("priority", 1)), on=bool(d.get("on", True)),
-                   power=d.get("power"), pgen=d.get("pgen"), mass=d.get("mass"), paid=d.get("paid"),
-                   engineered=bool(d.get("engineered")))
+                   paid=d.get("paid"), blueprint=d.get("blueprint"), grade=int(d.get("grade", 0) or 0),
+                   roll=float(d.get("roll", 1.0)), stats=stats)
+
+
+@dataclass
+class Eng:
+    """Engineering on the armour (bulkheads)."""
+    blueprint: str | None = None
+    grade: int = 0
+    roll: float = 1.0
+    stats: dict = field(default_factory=dict)
+
+
+def blueprints_for(grp: str) -> list[tuple[str, str]]:
+    """(key, name) of the blueprints this module type can take."""
+    d = data()
+    return [(k, d["blueprints"][k]["name"]) for k in d.get("blueprints_for", {}).get(grp, [])]
+
+
+def blueprint_name(key: str | None) -> str:
+    return data()["blueprints"].get(key, {}).get("name", key or "") if key else ""
+
+
+def eng_mod(bp: str | None, grade: int, roll: float, stat: str) -> float:
+    """The blueprint's change to one stat, as a fraction (0.5 = +50%)."""
+    if not bp or not grade:
+        return 0.0
+    g = data()["blueprints"].get(bp, {}).get("grades", {}).get(str(grade), {})
+    rng = g.get("features", {}).get(stat)
+    if not rng:
+        return 0.0
+    lo, hi = rng
+    return lo + (hi - lo) * max(0.0, min(1.0, roll))
+
+
+def apply_mod(base: float, mod: float, stat: str) -> float:
+    if not mod:
+        return base
+    if stat == "shieldboost":                    # boosts compound with the booster's own boost
+        return (1 + base) * (1 + mod) - 1
+    if data().get("methods", {}).get(stat, "multiplicative") == "multiplicative":
+        return base * (1 + mod)
+    return base + mod
+
+
+def blueprint_components(bp: str, grade: int) -> dict:
+    return dict(data()["blueprints"].get(bp, {}).get("grades", {}).get(str(grade), {}).get("components", {}))
+
+
+def engineers_for(grp: str, bp: str, grade: int) -> list[str]:
+    return list(data().get("engineers", {}).get(grp, {}).get(bp, {}).get(str(grade), []))
 
 
 @dataclass
@@ -128,6 +200,13 @@ class Totals:
     shut_down: list = field(default_factory=list)     # slot keys that lose power with hardpoints deployed
     shut_down_retracted: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    fuel: float = 0.0               # t
+    cargo: float = 0.0              # t
+    jump_empty: float = 0.0         # ly, full fuel, empty hold
+    jump_laden: float = 0.0         # ly, full fuel, full hold
+    jump_max: float = 0.0           # ly, just enough fuel for one jump, empty hold
+    shields: float = 0.0            # MJ
+    armour: float = 0.0             # hull strength
 
     @property
     def retracted_pct(self) -> float:
@@ -148,6 +227,7 @@ class Loadout:
         self.fitted: dict[str, Fitted | None] = {}
         self.paid_total: int | None = None         # hull + modules value from the journal
         self.hatch = Fitted("hatch", priority=1, on=True)
+        self.armour_eng = Eng()
 
     # ---- ship
     @property
@@ -255,9 +335,45 @@ class Loadout:
                                   on=old.on if old else True)
 
     # ---- numbers
-    def power_of(self, f: Fitted) -> float:
+    def stat(self, f: Fitted, name: str) -> float:
+        """A module's stat with its engineering applied."""
+        if name in f.stats:
+            return float(f.stats[name])
         m = module(f.id) or {}
-        return float(f.power if f.power is not None else m.get("power", 0) or 0)
+        return float(apply_mod(float(m.get(name, 0) or 0), eng_mod(f.blueprint, f.grade, f.roll, name), name))
+
+    def power_of(self, f: Fitted) -> float:
+        if f.id == "hatch":
+            return HATCH_MW
+        return self.stat(f, "power")
+
+    def bulkhead_stat(self, name: str) -> float:
+        e = self.armour_eng
+        if name in e.stats:
+            return float(e.stats[name])
+        base = float(self.info["bulkheads"][self.armour].get(name, 0) or 0)
+        return float(apply_mod(base, eng_mod(e.blueprint, e.grade, e.roll, name), name))
+
+    def engineer(self, key: str, blueprint: str | None, grade: int = 5, roll: float = 1.0):
+        """Apply (or with blueprint=None remove) engineering on a slot ("armour" for the bulkheads)."""
+        if key == "armour":
+            if blueprint and blueprint not in dict(blueprints_for("bh")):
+                raise ValueError("That blueprint can't be applied to armour.")
+            self.armour_eng = Eng(blueprint, grade if blueprint else 0, roll)
+            return
+        f = self.fitted.get(key)
+        if not f:
+            raise ValueError("There's no module in that slot.")
+        m = module(f.id)
+        if blueprint:
+            if m.get("pre"):
+                raise ValueError("Pre-engineered modules can't take another blueprint.")
+            if blueprint not in dict(blueprints_for(m["grp"])):
+                raise ValueError(f"{blueprint_name(blueprint)} can't be applied to {module_name(m)}.")
+            if not 1 <= grade <= len(data()["blueprints"][blueprint]["grades"]):
+                raise ValueError("No such grade for that blueprint.")
+        f.blueprint, f.grade, f.roll = (blueprint, grade, roll) if blueprint else (None, 0, 1.0)
+        f.stats = {}                              # your choice replaces the journal's exact values
 
     def is_weapon(self, key: str) -> bool:
         """Hardpoint modules only draw power while hardpoints are deployed."""
@@ -269,7 +385,7 @@ class Loadout:
         t.hull_cost = s["hull_cost"]
         bh = s["bulkheads"][self.armour]
         t.armour_cost = bh["cost"]
-        t.mass = s["hull_mass"] + bh["mass"]
+        t.mass = s["hull_mass"] + self.bulkhead_stat("mass")
         draws = []                          # (priority, MW, weapon?, key)
         groups_seen: dict[str, str] = {}
         for key, f in self.fitted.items():
@@ -280,9 +396,9 @@ class Loadout:
                 t.warnings.append(f"Unknown module in {key}.")
                 continue
             t.module_cost += m["cost"]
-            t.mass += float(f.mass if f.mass is not None else m.get("mass", 0) or 0)
+            t.mass += self.stat(f, "mass")
             if m["grp"] == "pp":
-                t.capacity = float(f.pgen if f.pgen is not None else m.get("pgen", 0))
+                t.capacity = self.stat(f, "pgen")
                 continue
             if f.on:
                 mw = self.power_of(f)
@@ -295,6 +411,7 @@ class Loadout:
                 groups_seen[key] = u
         if self.hatch.on:
             draws.append((self.hatch.priority, HATCH_MW, False, "hatch"))
+        self._performance(t)
         t.total = t.hull_cost + t.armour_cost + t.module_cost
         t.rebuy = round(t.total * REBUY)
         if self.paid_total is not None:
@@ -316,6 +433,70 @@ class Loadout:
                               "groups (see the red modules).")
         return t
 
+    def _performance(self, t: Totals):
+        """Fuel, cargo, jump range, shields and armour."""
+        s = self.info
+        fsd = boost = None
+        boosts, add_shield, hull_add = 0.0, 0.0, 0.0
+        gen = None
+        for key, f in self.fitted.items():
+            if not f or not module(f.id):
+                continue
+            grp = module(f.id)["grp"]
+            if grp == "ft":
+                t.fuel += self.stat(f, "fuel")
+            elif grp in ("cr", "crl"):
+                t.cargo += self.stat(f, "cargo")
+            elif grp == "fsd":
+                fsd = f
+            elif grp == "gfsb" and f.on:
+                boost = (boost or 0) + self.stat(f, "jumpboost")
+            elif grp in ("sg", "psg", "bsg"):
+                gen = f
+            elif grp == "sb" and f.on:
+                boosts += self.stat(f, "shieldboost")
+            elif grp == "gsrp" and f.on:
+                add_shield += self.stat(f, "shieldaddition")
+            elif grp in ("hr", "mahr", "ghrp"):
+                hull_add += self.stat(f, "hullreinforcement")
+        empty = t.mass + t.fuel + float(s.get("reserve_fuel", 0) or 0)
+        if fsd:
+            opt, maxf = self.stat(fsd, "optmass"), self.stat(fsd, "maxfuel")
+            mul, pw = self.stat(fsd, "fuelmul"), self.stat(fsd, "fuelpower")
+
+            def rng(mass, fuel):
+                if not (opt and mul and pw and mass):
+                    return 0.0
+                return opt / mass * (min(maxf, fuel) / mul) ** (1 / pw) + (boost or 0)
+            t.jump_empty = rng(empty, t.fuel)
+            t.jump_laden = rng(empty + t.cargo, t.fuel)
+            t.jump_max = rng(t.mass + min(maxf, t.fuel) + float(s.get("reserve_fuel", 0) or 0), t.fuel)
+        if gen and gen.on:
+            t.shields = self.shield_strength(gen) * (1 + boosts) + add_shield
+            if t.shields <= 0 and s["hull_mass"] > self.stat(gen, "maxmass"):
+                t.warnings.append("This shield generator is too small for the hull: it won't work.")
+        t.armour = float(s.get("armour", 0)) * (1 + self.bulkhead_stat("hullboost")) + hull_add
+
+    def shield_strength(self, gen: Fitted) -> float:
+        """Coriolis's shield curve: the generator's multiplier at this hull mass, times the ship's base shield."""
+        m = module(gen.id)
+        base_opt = float(m.get("optmul", 0) or 0)
+        opt_mul = self.stat(gen, "optmul")
+        k = opt_mul / base_opt if base_opt else 1.0       # engineering scales the whole curve
+        min_mul, max_mul = float(m.get("minmul", 0)) * k, float(m.get("maxmul", 0)) * k
+        base_om = float(m.get("optmass", 0) or 0)
+        km = self.stat(gen, "optmass") / base_om if base_om else 1.0
+        min_mass, opt_mass, max_mass = (float(m.get("minmass", 0)) * km, float(m.get("optmass", 0)) * km,
+                                        float(m.get("maxmass", 0)) * km)
+        mass = float(self.info["hull_mass"])
+        if mass > max_mass or max_mass <= min_mass:
+            return 0.0
+        xnorm = min(1.0, (max_mass - mass) / (max_mass - min_mass))
+        exponent = math.log((opt_mul - min_mul) / (max_mul - min_mul)) / \
+            math.log(min(1.0, (max_mass - opt_mass) / (max_mass - min_mass)))
+        mul = min_mul + xnorm ** exponent * (max_mul - min_mul)
+        return float(self.info.get("shields", 0)) * mul
+
     @staticmethod
     def _shed(draws, capacity, deployed) -> list[str]:
         if not capacity:
@@ -331,7 +512,11 @@ class Loadout:
 
     # ---- saving
     def to_dict(self) -> dict:
+        e = self.armour_eng
+        eng = {k: v for k, v in (("blueprint", e.blueprint), ("grade", e.grade), ("roll", e.roll),
+                                 ("stats", e.stats)) if v} if (e.blueprint or e.stats) else None
         return {"ship": self.ship, "name": self.name, "armour": self.armour, "hatch": self.hatch.to_dict(),
+                **({"armour_eng": eng} if eng else {}),
                 "fitted": {k: f.to_dict() for k, f in self.fitted.items() if f},
                 **({"paid_total": self.paid_total} if self.paid_total is not None else {})}
 
@@ -341,6 +526,10 @@ class Loadout:
         lo.armour = int(d.get("armour", 0))
         if d.get("hatch"):
             lo.hatch = Fitted.from_dict(d["hatch"])
+        if d.get("armour_eng"):
+            e = d["armour_eng"]
+            lo.armour_eng = Eng(e.get("blueprint"), int(e.get("grade", 0) or 0), float(e.get("roll", 1.0)),
+                                dict(e.get("stats") or {}))
         keys = {s.key for s in lo.slots()}
         lo.fitted = {k: None for k in keys}
         for k, f in d.get("fitted", {}).items():
@@ -385,6 +574,10 @@ def from_journal(ev: dict) -> tuple[Loadout, list[str]]:
         if slot_name == "Armour":
             m = re.search(r"_armour_(\w+)$", item)
             lo.armour = _ARMOUR.get(m.group(1), 0) if m else 0
+            eng = mod.get("Engineering") or {}
+            if eng:
+                bp, grade, roll, stats = _journal_engineering(eng)
+                lo.armour_eng = Eng(bp, grade, roll, stats)
             continue
         if slot_name in _CORE_JOURNAL:
             target = f"core{_CORE_JOURNAL[slot_name]}"
@@ -427,6 +620,28 @@ def from_journal(ev: dict) -> tuple[Loadout, list[str]]:
     return lo, notes
 
 
+# journal modifier labels -> (stat, divide by)
+_LABELS = {"PowerDraw": ("power", 1), "PowerCapacity": ("pgen", 1), "Mass": ("mass", 1),
+           "FSDOptimalMass": ("optmass", 1), "MaxFuelPerJump": ("maxfuel", 1),
+           "ShieldGenStrength": ("optmul", 100), "ShieldGenOptimalMass": ("optmass", 1),
+           "DefenceModifierShieldMultiplier": ("shieldboost", 100), "DefenceModifierHealthMultiplier": ("hullboost", 100),
+           "DefenceModifierHealthAddition": ("hullreinforcement", 1), "CargoCapacity": ("cargo", 1),
+           "FuelCapacity": ("fuel", 1), "ShieldGenStrengthAddition": ("shieldaddition", 1)}
+
+
+def _journal_engineering(eng: dict):
+    """(blueprint, grade, roll, exact stats) from a journal Engineering block."""
+    want = str(eng.get("BlueprintName", "")).lower()
+    bp = next((k for k in data()["blueprints"] if k.lower() == want), None)
+    stats = {}
+    for mf in eng.get("Modifiers", []):
+        label, val = mf.get("Label"), mf.get("Value")
+        if label in _LABELS and isinstance(val, (int, float)):
+            stat, div = _LABELS[label]
+            stats[stat] = float(val) / div
+    return bp, int(eng.get("Level", 0) or 0), float(eng.get("Quality", 1.0) or 0.0), stats
+
+
 def _place(lo: Loadout, target, mod: dict, item: str, notes: list, used: set):
     m = data()["by_symbol"].get(item)
     if not target:
@@ -438,17 +653,10 @@ def _place(lo: Loadout, target, mod: dict, item: str, notes: list, used: set):
     f = Fitted(m["id"], priority=int(mod.get("Priority", 0)) + 1, on=bool(mod.get("On", True)),
                paid=mod.get("Value"))
     eng = mod.get("Engineering") or {}
-    for mf in eng.get("Modifiers", []):
-        label, val = mf.get("Label"), mf.get("Value")
-        if not isinstance(val, (int, float)):
-            continue
-        if label == "PowerDraw":
-            f.power = float(val)
-        elif label == "PowerCapacity":
-            f.pgen = float(val)
-        elif label == "Mass":
-            f.mass = float(val)
-    f.engineered = bool(eng)
+    if eng:
+        f.blueprint, f.grade, f.roll, f.stats = _journal_engineering(eng)
+        if f.blueprint and f.blueprint not in dict(blueprints_for(m["grp"])):
+            f.blueprint = None
     f.priority = max(1, min(5, f.priority))
     lo.fitted[target] = f
     used.add(target)

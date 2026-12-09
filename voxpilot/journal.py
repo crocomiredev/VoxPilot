@@ -134,6 +134,7 @@ class JournalWatcher:
         self.path: Path | None = None
         self.pos = 0
         self.current: Ship | None = None
+        self.on_event = None          # called with every new journal event (commander pages)
         from .finder import Whereabouts
         self.where = Whereabouts()
         self._prime()
@@ -199,6 +200,11 @@ class JournalWatcher:
         from .finder import location_from_events
         before = self.where.system
         for ev in parse_lines(chunk[:cut + 1].decode("utf-8", errors="ignore").splitlines()):
+            if self.on_event is not None:
+                try:
+                    self.on_event(ev)
+                except Exception:
+                    pass
             self.where = location_from_events([ev], self.where)
             if self.where.system != before:
                 before = self.where.system

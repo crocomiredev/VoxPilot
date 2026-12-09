@@ -182,6 +182,30 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         for dy in (-.12, .12):
             cv.create_rectangle(cx - s * .1, cy + s * dy - s * .07, cx + s * .1, cy + s * dy + s * .07,
                                 outline=col, width=2)
+    elif kind == "materials":                    # three stacked crystals
+        for dx, dy in ((-.3, .2), (.3, .2), (0, -.25)):
+            x, y = cx + s * dx, cy + s * dy
+            cv.create_polygon(x, y - s * .25, x + s * .2, y, x, y + s * .25, x - s * .2, y, outline=col, fill="", width=2)
+    elif kind == "trade":                        # two arrows, out and back
+        cv.create_line(cx - s * .5, cy - s * .18, cx + s * .45, cy - s * .18, fill=col, width=3, arrow="last")
+        cv.create_line(cx + s * .5, cy + s * .22, cx - s * .45, cy + s * .22, fill=col, width=3, arrow="last")
+    elif kind == "mining":                       # an asteroid and a laser
+        cv.create_polygon(cx - s * .1, cy - s * .2, cx + s * .35, cy - s * .3, cx + s * .5, cy + s * .1, cx + s * .2,
+                          cy + s * .45, cx - s * .2, cy + s * .3, outline=col, fill="", width=2)
+        cv.create_line(cx - s * .55, cy - s * .5, cx - s * .05, cy - s * .02, fill=col, width=2)
+    elif kind == "earnings":                     # a rising bar chart
+        for i, hgt in enumerate((.3, .55, .8)):
+            x = cx - s * .45 + i * s * .33
+            cv.create_rectangle(x, cy + s * .45 - s * hgt, x + s * .22, cy + s * .45, outline=col, width=2)
+    elif kind == "carrier":                      # a fleet carrier from the side
+        cv.create_polygon(cx - s * .6, cy + s * .1, cx + s * .6, cy + s * .1, cx + s * .45, cy + s * .35, cx - s * .45,
+                          cy + s * .35, outline=col, fill="", width=2)
+        cv.create_rectangle(cx - s * .15, cy - s * .35, cx + s * .15, cy + s * .1, outline=col, width=2)
+    elif kind == "colony":                       # a flag on a planet
+        cv.create_arc(cx - s * .6, cy + s * .1, cx + s * .6, cy + s * .9, start=0, extent=180, style="arc",
+                      outline=col, width=2)
+        cv.create_line(cx, cy + s * .12, cx, cy - s * .5, fill=col, width=2)
+        cv.create_polygon(cx, cy - s * .5, cx + s * .35, cy - s * .38, cx, cy - s * .26, outline=col, fill="", width=2)
     elif kind == "web":
         cv.create_oval(cx - s * .48, cy - s * .48, cx + s * .48, cy + s * .48, outline=col, width=2)
         cv.create_oval(cx - s * .2, cy - s * .48, cx + s * .2, cy + s * .48, outline=col, width=1)
@@ -285,8 +309,12 @@ def _inside(r, x, y) -> bool:
 
 # ---- navigation bar (pure drawing, also used for previews) ----------------------------
 TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
-PAGES = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
-         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT")]
+# every page VoxPilot can show (opened from Home's tiles); only the quick-access ones get a tab
+PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
+         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
+         ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
+         ("colony", "COLONISATION")]
+NAV_TABS = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS")]
 NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
 
@@ -311,7 +339,7 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
             return (f if hasattr(f, "measure") else tkfont.Font(font=f)).measure(text)
         except Exception:
             return len(text) * size * 0.75
-    pages = PAGES if tabs else []
+    pages = NAV_TABS if tabs else []
     # narrow window: short tab names, so the listener keeps its room
     if pages and 142 + sum(measure(lb, 10) + 26 for _n, lb in pages) > w - 420:
         pages = [(n, SHORT_TABS.get(n, lb)) for n, lb in pages]
@@ -451,14 +479,26 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("board")),
             dict(title="Station finder", sub='"Navigator, find …"', icon="finder", section="VoxPilot",
                  action=lambda: sh.show("finder")),
-            dict(title="Road to Riches", sub="Exploration money route", icon="riches", section="VoxPilot",
-                 action=lambda: sh.show("riches")),
-            dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="VoxPilot",
-                 action=lambda: sh.show("hud")),
-            dict(title="Ship loadout", sub="Outfit a ship: cost & power", icon="loadout", section="VoxPilot",
-                 action=lambda: sh.show("loadout")),
-            dict(title="Import Elite controls", sub="Use your own keybinds", icon="import", section="VoxPilot",
+            dict(title="Elite controls", sub="Import your own keybinds", icon="import", section="VoxPilot",
                  action=lambda: sh.app.import_binds()),
+            dict(title="Ship loadout", sub="Outfit, engineer, cost & power", icon="loadout", section="Commander tools",
+                 action=lambda: sh.show("loadout")),
+            dict(title="Engineering", sub="Materials your blueprints need", icon="materials",
+                 section="Commander tools", action=lambda: sh.show("materials")),
+            dict(title="Trade routes", sub="Multi-hop profit routes", icon="trade", section="Commander tools",
+                 action=lambda: sh.show("trade")),
+            dict(title="Mining", sub="Prospects, tonnes, best prices", icon="mining", section="Commander tools",
+                 action=lambda: sh.show("mining")),
+            dict(title="Road to Riches", sub="Exploration money route", icon="riches", section="Commander tools",
+                 action=lambda: sh.show("riches")),
+            dict(title="Earnings", sub="Credits this session", icon="earnings", section="Commander tools",
+                 action=lambda: sh.show("earnings")),
+            dict(title="Fleet carrier", sub="Fuel, jumps, orders", icon="carrier", section="Commander tools",
+                 action=lambda: sh.show("carrier")),
+            dict(title="Colonisation", sub="Construction deliveries", icon="colony", section="Commander tools",
+                 action=lambda: sh.show("colony")),
+            dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="Commander tools",
+                 action=lambda: sh.show("hud")),
             dict(title="Elite Dangerous", sub="Launch the game", icon="elite", section="Game & tools",
                  action=self.launch_elite),
         ]
@@ -475,7 +515,7 @@ class HomeView(tk.Frame):
                       action=self.add_app))
         for title, sub, url in WEBSITES:
             t.append(dict(title=title, sub=sub, icon="web", section="Websites", action=lambda u=url: self._open(u)))
-        order = ["VoxPilot", "Game & tools", "Your apps", "Websites"]
+        order = ["VoxPilot", "Commander tools", "Game & tools", "Your apps", "Websites"]
         self.tiles = sorted(t, key=lambda d: order.index(d["section"]))
         self.redraw()
 
@@ -592,7 +632,7 @@ class Shell:
         self.app = App(voice, ctl, shell=self)   # its event pump keeps running on every page
         self.pages["home"] = HomeView(self.body, self)
         root.protocol("WM_DELETE_WINDOW", self.quit)
-        for i, (name, _label) in enumerate(PAGES, 1):
+        for i, (name, _label) in enumerate(NAV_TABS, 1):
             root.bind_all(f"<Control-Key-{i}>", lambda e, n=name: self.show(n))
         self.show(ctl.settings.get("last_page") if ctl.settings.get("last_page") in dict(PAGES) else "home")
         if ctl.settings.get("hub_mini"):
@@ -616,11 +656,19 @@ class Shell:
             elif name == "loadout":
                 from .loadoutwin import LoadoutPanel
                 v = LoadoutPanel(self.body, self.ctl)
+            elif name in ("materials", "mining", "earnings", "carrier", "colony"):
+                from . import commanderwin as cw
+                v = {"materials": cw.MaterialsPanel, "mining": cw.MiningPanel, "earnings": cw.SessionPanel,
+                     "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel}[name](self.body, self.ctl)
+            elif name == "trade":
+                from .tradewin import TradePanel
+                v = TradePanel(self.body, self.ctl)
             elif name == "hud":
                 from .hudeditor import HudPanel
                 v = HudPanel(self.body, log=self.ctl.log, current_ship=self.ctl.current_ship)
             else:
                 raise KeyError(name)
+            v.shell = self
             self.pages[name] = v
         return self.pages[name]
 
@@ -753,7 +801,7 @@ class Shell:
         elif k == "test":
             self.ctl.set_test_mode(not self.ctl.test_mode)
             self.draw_nav()
-        elif k in dict(PAGES):
+        elif k in dict(NAV_TABS):
             self.show(k)
 
     def _loop(self):

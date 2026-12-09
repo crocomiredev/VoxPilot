@@ -176,7 +176,8 @@ def test_privacy_no_audio_or_transcript_writing():
     """No module may record audio, write audio/log files, or use the network, except:
     profiles.py writes config JSON; voicegen.py sends *reply text* to ElevenLabs and caches clips;
     updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh; riches.py sends
-    *route requests* (start system, jump range, preferences) to Spansh.
+    *route requests* (start system, jump range, preferences) to Spansh; trade.py sends *trade route requests*
+    (start station, cargo, capital, preferences) to Spansh.
     None of those may touch the microphone or recognisers. Reading files is allowed only where it's
     needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
     Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, binds backups)."""
@@ -194,7 +195,7 @@ def test_privacy_no_audio_or_transcript_writing():
                     imported.add("." + (node.module or ""))
                 else:
                     imported.add((node.module or "").split(".")[0])
-        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py")
+        net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
@@ -1723,4 +1724,221 @@ def test_nav_tabs_hidden_on_home():
     assert not any(name in home for name, _ in hub.PAGES)
     assert {"toggle", "pop", "test", "listener"} <= set(home)
     full = hub.draw_nav(Cv(), 1240, "finder", st={})
-    assert all(name in full for name, _ in hub.PAGES) and "loadout" in full
+    # only quick-access pages get a tab: Home, Crew board and Stations; the rest open from Home's tiles
+    assert [n for n, _ in hub.NAV_TABS] == ["home", "board", "finder"]
+    assert all(name in full for name, _ in hub.NAV_TABS) and "loadout" not in full and "voice" not in full
+
+
+def test_trade_route_against_a_local_stand_in(monkeypatch):
+    """Spansh's trade router: form fields (prices age in seconds), 202 'unstarted/started' polling, hops parsed;
+    a 400 with Spansh's own error message is shown as that message."""
+    import http.server
+    import json as _json
+    import threading
+    import urllib.parse as up
+    from voxpilot import riches, trade
+    seen = {"form": None, "gets": 0}
+    hop = {"source": {"system": "Lave", "station": "Lave Station", "distance_to_arrival": 278},
+           "destination": {"system": "LP 547-159", "station": "Martin Gateway", "distance_to_arrival": 310},
+           "distance": 27.09, "total_profit": 98900, "cumulative_profit": 98900,
+           "commodities": [{"name": "Tea", "amount": 100, "profit": 989, "total_profit": 98900,
+                            "source_commodity": {"buy_price": 1188}, "destination_commodity": {"sell_price": 2177}}]}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            form = up.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            seen["form"] = (self.headers["Content-Type"], form)
+            if form["station"] == ["Nowhere"]:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error": "Could not find station"}')
+                return
+            self.send_response(202)
+            self.end_headers()
+            self.wfile.write(b'{"job": "T1", "status": "queued"}')
+
+        def do_GET(self):
+            seen["gets"] += 1
+            if seen["gets"] < 3:
+                self.send_response(202)
+                self.end_headers()
+                self.wfile.write(_json.dumps({"state": ["unstarted", "started"][seen["gets"] - 1],
+                                              "status": "queued"}).encode())
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(_json.dumps({"state": "completed", "status": "ok", "result": [hop]}).encode())
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    monkeypatch.setattr(trade, "TRADE_URL", base + "/api/trade/route")
+    monkeypatch.setattr(riches, "RESULTS_URL", base + "/api/results/{job}")
+    try:
+        st = trade.Settings(system="Lave", station="Lave Station", max_cargo=100, max_price_age_days=30, large_pad=True)
+        route = trade.plan(st, sleep=lambda s: None)
+        bad = trade.plan(trade.Settings(system="Lave", station="Nowhere"), sleep=lambda s: None)
+    finally:
+        srv.shutdown()
+    ctype, form = seen["form"][0], None
+    assert ctype == "application/x-www-form-urlencoded"
+    assert not route.error, route.error
+    assert route.total == 98900 and route.hops[0].goods[0].name == "Tea" and route.hops[0].goods[0].buy == 1188
+    assert route.next_hop.to_station == "Martin Gateway"
+    assert route.arrived("Martin Gateway", "LP 547-159") and route.next_hop is None
+    assert bad.error == "Spansh: Could not find station"
+    body = trade.Settings(system="A", station="B", max_price_age_days=30, large_pad=True).body()
+    assert body["max_price_age"] == 30 * 86400 and body["requires_large_pad"] == 1
+    assert trade.from_dict(trade.to_dict(route)).total == route.total
+    assert trade.plan(trade.Settings()).error                   # no start station: says so, sends nothing
+
+
+def test_commander_tracker():
+    from voxpilot.commander import Commander, shopping_list
+    c = Commander()
+    for ev in [
+        {"timestamp": "2026-12-08T10:00:00Z", "event": "LoadGame", "Credits": 1000},
+        {"timestamp": "2026-12-08T10:00:01Z", "event": "Materials", "Raw": [{"Name": "arsenic", "Count": 3}],
+         "Manufactured": [{"Name": "chemicalmanipulators", "Name_Localised": "Chemical Manipulators", "Count": 2}],
+         "Encoded": [{"Name": "dataminedwake", "Name_Localised": "Datamined Wake Exceptions", "Count": 1}]},
+        {"timestamp": "2026-12-08T10:01:00Z", "event": "MaterialCollected", "Category": "Raw", "Name": "arsenic", "Count": 2},
+        {"timestamp": "2026-12-08T10:02:00Z", "event": "EngineerCraft", "Ingredients": [{"Name": "arsenic", "Count": 1}]},
+        {"timestamp": "2026-12-08T10:02:30Z", "event": "MaterialTrade", "Paid": {"Material": "arsenic", "Quantity": 1},
+         "Received": {"Material": "dataminedwake", "Material_Localised": "Datamined Wake Exceptions", "Quantity": 2}},
+        {"timestamp": "2026-12-08T10:03:00Z", "event": "ProspectedAsteroid", "Materials": [
+            {"Name": "Platinum", "Proportion": 30.0}], "Content_Localised": "Material Content: High", "Remaining": 100},
+        {"timestamp": "2026-12-08T10:04:00Z", "event": "MiningRefined", "Type_Localised": "Platinum"},
+        {"timestamp": "2026-12-08T10:34:00Z", "event": "MiningRefined", "Type_Localised": "Platinum"},
+        {"timestamp": "2026-12-08T10:35:00Z", "event": "LaunchDrone", "Type": "Prospector"},
+        {"timestamp": "2026-12-08T10:40:00Z", "event": "MarketSell", "Type_Localised": "Platinum", "Count": 2,
+         "TotalSale": 500000, "AvgPricePaid": 0},
+        {"timestamp": "2026-12-08T10:41:00Z", "event": "RefuelAll", "Cost": 800},
+        {"timestamp": "2026-12-08T10:42:00Z", "event": "Bounty", "TotalReward": 50000},
+        {"timestamp": "2026-12-08T10:42:30Z", "event": "FactionKillBond", "Reward": 20000},
+        {"timestamp": "2026-12-08T10:43:00Z", "event": "RedeemVoucher", "Type": "bounty", "Amount": 50000},
+        {"timestamp": "2026-12-08T10:44:00Z", "event": "MissionCompleted", "Reward": 120000, "Donated": 1000},
+        {"timestamp": "2026-12-08T10:45:00Z", "event": "CarrierStats", "CarrierID": 7, "Callsign": "X9Z-12A",
+         "Name": "WANDERER", "FuelLevel": 640, "Finance": {"CarrierBalance": 9}},
+        {"timestamp": "2026-12-08T10:46:00Z", "event": "CarrierJumpRequest", "CarrierID": 7, "SystemName": "Colonia",
+         "DepartureTime": "2026-12-08T11:01:00Z"},
+        {"timestamp": "2026-12-08T10:46:10Z", "event": "CarrierJumpRequest", "CarrierID": 99, "SystemName": "Not mine"},
+        {"timestamp": "2026-12-08T10:46:20Z", "event": "CarrierDepositFuel", "CarrierID": 7, "Amount": 100, "Total": 740},
+        {"timestamp": "2026-12-08T10:47:00Z", "event": "CarrierTradeOrder", "CarrierID": 7, "Commodity": "tritium",
+         "Commodity_Localised": "Tritium", "PurchaseOrder": 500, "Price": 50000},
+        {"timestamp": "2026-12-08T10:48:00Z", "event": "Docked", "StationName": "Depot", "StarSystem": "HIP 1",
+         "MarketID": 42},
+        {"timestamp": "2026-12-08T10:49:00Z", "event": "ColonisationConstructionDepot", "MarketID": 42,
+         "ConstructionProgress": 0.2, "ResourcesRequired": [
+             {"Name": "$steel_name;", "Name_Localised": "Steel", "RequiredAmount": 1000, "ProvidedAmount": 200},
+             {"Name": "$cmmcomposite_name;", "RequiredAmount": 200, "ProvidedAmount": 0}]},
+        {"timestamp": "2026-12-08T10:50:00Z", "event": "ColonisationContribution", "MarketID": 42,
+         "Contributions": [{"Name": "$steel_name;", "Name_Localised": "Steel", "Amount": 100}]},
+        {"timestamp": "2026-12-08T10:51:00Z", "event": "Cargo", "Vessel": "Ship",
+         "Inventory": [{"Name": "steel", "Name_Localised": "Steel", "Count": 200}]},
+        {"timestamp": "2026-12-08T10:52:00Z", "event": "Loadout", "Ship": "python", "CargoCapacity": 256},
+    ]:
+        c.feed(ev)
+    m = c.materials
+    assert m.count("Arsenic") == 3 and m.count("Chemical Manipulators") == 2 and m.count("Datamined Wake Exceptions") == 3
+    need = {r["name"]: r for r in shopping_list([{"blueprint": "FSD_LongRange", "grade": 1, "rolls": 3}], m)}
+    assert need["Atypical Disrupted Wake Echoes"]["need"] == 3 and need["Atypical Disrupted Wake Echoes"]["short"] == 3
+    assert c.mining.tonnes == 2 and c.mining.limpets["Prospector"] == 1
+    assert abs(c.mining.per_hour() - 4.0) < 1e-6 and c.mining.target_share("Platinum") == (30.0, 1)
+    s = c.session
+    assert s.income == 500000 + 50000 + 120000 and s.spent == 800 + 1000
+    assert s.pending == {"Bounties": 0, "Combat bonds": 20000} and s.trade_profit == 500000
+    assert s.by_category()["Combat"] == 50000
+    car = c.carrier
+    assert car.callsign == "X9Z-12A" and car.fuel == 740 and car.jump["system"] == "Colonia"
+    assert car.orders["Tritium"] == {"kind": "buying", "amount": 500, "price": 50000}
+    d = c.colony.depots[42]
+    assert d["name"] == "Depot" and d["system"] == "HIP 1"
+    steel = next(r for r in d["resources"] if r["name"] == "Steel")
+    assert steel["provided"] == 300 and {r["name"] for r in d["resources"]} == {"Steel", "Cmmcomposite"}
+    assert c.cargo == {"Steel": 200} and c.cargo_capacity == 256 and c.docked == ("Depot", "HIP 1")
+    v = c.version
+    c.feed({"timestamp": "2026-12-08T11:00:00Z", "event": "LoadGame", "Credits": 5})
+    assert c.version > v and c.mining.tonnes == 0 and c.session.income == 0     # a new game session
+
+
+def test_loadout_engineering_and_performance():
+    from voxpilot import loadout as L
+    lo = L.Loadout.new("asp")
+    fsd = "core2"
+    lo.fit(fsd, next(m["id"] for m in lo.options(lo.slot(fsd)) if m["class"] == 5 and m["rating"] == "A"
+                     and not m.get("name")))
+    base = lo.totals()
+    assert 25 < base.jump_empty < 35 and base.jump_laden < base.jump_empty < base.jump_max
+    lo.engineer(fsd, "FSD_LongRange", 5, 1.0)
+    f = lo.fitted[fsd]
+    m = L.module(f.id)
+    assert abs(lo.stat(f, "optmass") - m["optmass"] * 1.55) < 1e-6 and abs(lo.stat(f, "mass") - m["mass"] * 1.3) < 1e-6
+    eng = lo.totals()
+    assert eng.jump_empty > base.jump_empty * 1.4
+    lo.engineer(fsd, "FSD_LongRange", 5, 0.0)                   # a minimum roll gives the grade's low end
+    assert abs(lo.stat(lo.fitted[fsd], "optmass") - m["optmass"] * 1.45) < 1e-6
+    import pytest
+    with pytest.raises(ValueError):
+        lo.engineer(fsd, "ShieldBooster_HeavyDuty", 5)          # wrong blueprint for an FSD
+    lo.engineer(fsd, None)
+    assert not lo.fitted[fsd].engineered and abs(lo.totals().jump_empty - base.jump_empty) < 1e-9
+    # shields: a booster's boost compounds; armour blueprints raise hull strength
+    sh0 = base.shields
+    assert sh0 > 0
+    ut = next(s for s in lo.slots() if s.kind == "utility")
+    lo.fit(ut.key, next(m["id"] for m in lo.options(ut) if m["grp"] == "sb" and m["rating"] == "A"))
+    t1 = lo.totals()
+    boost = L.module(lo.fitted[ut.key].id)["shieldboost"]
+    assert abs(t1.shields - sh0 * (1 + boost)) < 1e-6
+    lo.engineer(ut.key, "ShieldBooster_HeavyDuty", 5, 1.0)
+    assert abs(lo.stat(lo.fitted[ut.key], "shieldboost") - ((1 + boost) * 1.38 - 1)) < 1e-9
+    arm0 = lo.totals().armour
+    lo.engineer("armour", "Armour_HeavyDuty", 5, 1.0)
+    assert abs(lo.totals().armour - lo.info["armour"] * (1 + lo.info["bulkheads"][0]["hullboost"] * 1.32)) < 1e-6
+    assert lo.totals().armour >= arm0
+    # engineering is saved with the build
+    import json
+    back = L.Loadout.from_dict(json.loads(json.dumps(lo.to_dict())))
+    assert back.fitted[ut.key].blueprint == "ShieldBooster_HeavyDuty" and back.armour_eng.grade == 5
+    assert abs(back.totals().shields - lo.totals().shields) < 1e-9
+    # from the journal: exact engineered values win
+    ev = {"Ship": "asp", "Modules": [
+        {"Slot": "FrameShiftDrive", "Item": "int_hyperdrive_size5_class5", "On": True, "Priority": 0,
+         "Engineering": {"BlueprintName": "FSD_LongRange", "Level": 5, "Quality": 0.8,
+                         "Modifiers": [{"Label": "FSDOptimalMass", "Value": 1693.2}, {"Label": "Mass", "Value": 26.0}]}},
+        {"Slot": "Armour", "Item": "asp_armour_grade1", "Engineering": {"BlueprintName": "Armour_HeavyDuty", "Level": 3,
+         "Modifiers": [{"Label": "DefenceModifierHealthMultiplier", "Value": 105.0}]}}]}
+    lj, _notes = L.from_journal(ev)
+    fj = lj.fitted["core2"]
+    assert fj.blueprint == "FSD_LongRange" and fj.grade == 5 and abs(fj.roll - 0.8) < 1e-9
+    assert lj.stat(fj, "optmass") == 1693.2 and lj.bulkhead_stat("hullboost") == 1.05
+    # an older (1.7.0) save still loads
+    old = L.Fitted.from_dict({"id": fj.id, "power": 0.5, "mass": 3.0})
+    assert old.power == 0.5 and old.mass == 3.0 and old.engineered
+
+
+def test_where_to_buy_a_build():
+    from voxpilot import finder, loadout as L
+    lo = L.Loadout.new("krait_mkii")
+    items = [(L.module(f.id)["symbol"], L.module_name(L.module(f.id))) for f in lo.fitted.values()
+             if f and L.module(f.id).get("cost")]
+    sent = {}
+    rows = [{"name": "A", "system_name": "S", "distance": 4, "type": "Coriolis Starport", "has_large_pad": True,
+             "modules": [{"ed_symbol": items[0][0]}]},
+            {"name": "B", "system_name": "T", "distance": 9, "type": "Orbis Starport", "has_large_pad": True,
+             "modules": [{"ed_symbol": s} for s, _ in items]},
+            {"name": "C", "system_name": "U", "distance": 1, "type": "Outpost", "large_pads": 0, "medium_pads": 0,
+             "small_pads": 2, "modules": [{"ed_symbol": s} for s, _ in items]}]
+
+    def post(body):
+        sent.update(body)
+        return {"results": rows, "count": 3}
+    res = finder.search_build(items, "my Krait", need_pad="M", post=post)
+    assert [s.name for s in res.stations] == ["B", "A"]               # the outpost's pads are too small
+    assert res.stations[0].matched[0] == f"{len(set(s for s, _ in items))} of {len(set(s for s, _ in items))} modules"
+    assert res.stations[1].matched[1].startswith("missing:")
+    assert sent["filters"]["services"] and res.query.describe() == "my Krait"
+    assert "whole build" in res.query.notes[0]
