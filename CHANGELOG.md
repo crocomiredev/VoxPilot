@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28.0
+- **Community data: VoxPilot sends your exploration and station data to EDDN while it's running**, like ED Market Connector, so Spansh, EDSM, Inara and the rest get your discoveries. Jumps, FSS and probe scans, body signals, Codex entries, settlements and dockings go from the journal lines Elite writes from then on, following EDDN's rules: what it forbids is taken out (fines, fuel, your position on a planet, anything "_Localised"), a line about a different system than the one you're in is dropped, nothing goes from the legacy galaxy, refused messages are never resent and unreachable ones wait at least a minute. Your commander name goes as the uploader ID (EDDN hides it). Never your voice or anything you say. **Settings > Community data** switches it off and shows how many messages have gone. If you also run ED Market Connector or EDDiscovery with EDDN on, turn one of them off so nothing is sent twice.
+
 ## 1.27.0
 - **Exobiology: the first footfall search is rebuilt.** One checkbox, **Only planets without a first footfall that suit this species**, and no more options under it (the database cross-check, the Odyssey method and its include box are gone). It runs a Spansh bodies search built on a Stratum Tectonicas search: planets nobody has sent in data on since before Odyssey, up to 0.45 g, within 2000 ly (or your radius), nearest first, with no biological-signal filter. Only the planet types and atmospheres change, to the ones the species you picked grows on. Each planet is then checked against the species' full environment, so ones that suit it come first, then ones that miss on one thing. Planets your journals say someone has set foot on are still left out.
 

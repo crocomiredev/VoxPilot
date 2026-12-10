@@ -64,6 +64,7 @@ DEFAULT_SETTINGS = {
     "ack_text": "Yes?",
     "ptt_key": "Mouse4",
     "exobio_radius": None,         # exobiology search radius in ly (None = any distance)
+    "eddn": True,                  # send exploration/station data from the journal to EDDN (community sites)
     "min_confidence": 0.55,
     "device": None,                # microphone index, None = system default
     "model_path": "",              # empty = first model found in ./models

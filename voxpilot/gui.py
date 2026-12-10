@@ -59,6 +59,8 @@ class App:
             self.nb.add(self.tab_voices, text="  Voices & replies  ")
             self.tab_keys = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_keys, text="  Hotkeys  ")
+            self.tab_eddn = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_eddn, text="  Community data  ")
             from .navedit import NavEditor
             self.tab_nav = NavEditor(self.nb, shell)
             self.nb.add(self.tab_nav, text="  Navigation bar  ")
@@ -75,6 +77,8 @@ class App:
             self.nb.add(self.tab_setup, text="  Settings  ")
             self.tab_keys = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_keys, text="  Hotkeys  ")
+            self.tab_eddn = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_eddn, text="  Community data  ")
         self.el_voices: list[dict] = []
         self.board = None
         self._commands_tab()
@@ -88,6 +92,7 @@ class App:
             self.settings_page.on_show = self._on_settings_tab   # the shell calls it when Settings opens
         self._setup_tab()
         self._hotkeys_tab()
+        self._eddn_tab()
         self._log_panel()
 
         self.load_profile_into_ui()
@@ -1994,6 +1999,58 @@ class App:
                 ttk.Label(r, text=k, style="Panel.TLabel", width=18).pack(side="left")
                 ttk.Label(r, text=what, style="PanelDim.TLabel").pack(side="left")
 
+    # =====================================================================
+    # Community data tab (EDDN)
+    # =====================================================================
+    def _eddn_tab(self):
+        f = ttk.Frame(self.tab_eddn, style="Panel.TFrame", padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Community data (EDDN)", style="PanelH3.TLabel").pack(anchor="w")
+        self.eddn_var = tk.BooleanVar(value=bool(self.ctl.settings.get("eddn", True)))
+        ttk.Checkbutton(f, text="Send exploration and station data to EDDN while VoxPilot is running",
+                        variable=self.eddn_var, style="Panel.TCheckbutton",
+                        command=self._eddn_changed).pack(anchor="w", pady=(6, 4))
+        ttk.Label(f, text="EDDN is the relay Spansh, EDSM, Inara and the other community sites get their data from "
+                          "(ED Market Connector sends to it too). VoxPilot sends what Elite writes in its journal "
+                          "while you play: jumps, FSS and probe scans, body signals, Codex entries, settlements and "
+                          "dockings, with what EDDN's rules forbid taken out (fines, fuel, where you are on a planet). "
+                          "Your commander name goes as the uploader (EDDN hides it before passing anything on). Your "
+                          "voice and what you say are never sent. Only new lines are sent, nothing from before "
+                          "VoxPilot started. If you also run ED Market Connector or EDDiscovery with EDDN on, turn one "
+                          "of them off so nothing is sent twice.",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w")
+        self.eddn_status = ttk.Label(f, text="", style="Panel.TLabel")
+        self.eddn_status.pack(anchor="w", pady=(10, 0))
+
+    def _eddn_changed(self):
+        self.ctl.settings["eddn"] = bool(self.eddn_var.get())
+        self.ctl.save_settings()
+        self.ctl.log("Community data: " + ("sending to EDDN." if self.eddn_var.get() else "not sending to EDDN."),
+                     "dim")
+
+    def _eddn_refresh(self):
+        lbl = getattr(self, "eddn_status", None)
+        snd = getattr(self.ctl, "eddn", None)
+        if lbl is None:
+            return
+        if not self.ctl.settings.get("eddn", True):
+            txt = "Off."
+        elif snd is None:
+            txt = "Waiting for Elite's journal."
+        else:
+            st = snd.state
+            if not st.cmdr or not st.gameversion:
+                txt = "Waiting for Elite to start a game."
+            elif not st.live:
+                txt = f"Not sending: game version {st.gameversion} is the legacy galaxy."
+            else:
+                txt = f"Sent this session: {snd.sent} message{'s' if snd.sent != 1 else ''}."
+                if snd.dropped:
+                    txt += f" Not accepted: {snd.dropped}."
+                if snd.last_error:
+                    txt += f" Last problem: {snd.last_error}."
+        lbl.configure(text=txt)
+
     def _set_hotkey(self, name, key, mods, refresh=False):
         from . import hotkeys
         hotkeys.set_combo(self.ctl.settings, name, key, mods)
@@ -2107,6 +2164,9 @@ class App:
 
     def tick(self):
         missing_before = list(self.ctl.missing_words)
+        self._tick_n = getattr(self, "_tick_n", 0) + 1
+        if self._tick_n % 20 == 0:
+            self._eddn_refresh()
         for kind, data in self.ctl.poll():
             if self.shell is not None:
                 try:

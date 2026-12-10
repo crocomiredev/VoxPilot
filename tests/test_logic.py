@@ -178,7 +178,8 @@ def test_privacy_no_audio_or_transcript_writing():
     updater.py downloads new versions from GitHub; finder.py sends *station searches* to Spansh; riches.py sends
     *route requests* (start system, jump range, preferences) to Spansh; trade.py sends *trade route requests*
     (start station, cargo, capital, preferences) to Spansh; routes.py sends *neutron route requests* (from, to,
-    jump range) to Spansh; hudmod.py downloads the 3DMigoto engine from GitHub when you click Install.
+    jump range) to Spansh; hudmod.py downloads the 3DMigoto engine from GitHub when you click Install; eddn.py
+    sends *journal game data* (scans, jumps, dockings; no audio, no transcripts) to EDDN.
     None of those may touch the microphone or recognisers. Reading files is allowed only where it's
     needed: Elite's journal (journal.py) and a screenshot you pick for the HUD preview (hudeditor.py).
     Writing is allowed for settings (profiles, hudcolor themes + Elite's colour file, VoxPilot's HUD mod files
@@ -198,7 +199,7 @@ def test_privacy_no_audio_or_transcript_writing():
                 else:
                     imported.add((node.module or "").split(".")[0])
         net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py", "routes.py",
-                              "hudmod.py")
+                              "hudmod.py", "eddn.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:

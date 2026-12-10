@@ -555,6 +555,7 @@ class Controller:
             if self.journal is None:
                 from .journal import JournalWatcher
                 self.journal = JournalWatcher()
+                self._start_eddn()
                 self._start_commander()
                 if self.journal.current:
                     self.ui_events.append(("ship", self.journal.current))
@@ -595,13 +596,15 @@ class Controller:
         st = read_status(self.journal.dir)
         if st:
             self.commander.status(st)
+            if getattr(self, "eddn", None) is not None:
+                self.eddn.status(st)
 
     def _start_commander(self):
         """Materials, mining, earnings, carrier and colonisation, rebuilt from your recent journals in the
         background, then kept up to date as new journal lines arrive."""
         from .commander import Commander
         self.commander = Commander()
-        self.journal.on_event = lambda ev: self.commander.feed(ev)
+        self.journal.on_event = self._journal_event
 
         def work():
             from .journal import journals
@@ -609,11 +612,26 @@ class Controller:
                 c = Commander()
                 c.prime(journals(self.journal.dir)[-12:])
                 self.commander = c
-                self.journal.on_event = lambda ev: self.commander.feed(ev)
                 self.ui_events.append(("commander", None))
             except Exception as e:
                 self.log(f"Couldn't read your journals for the commander pages: {e}", "dim")
         threading.Thread(target=work, daemon=True, name="commander").start()
+
+    def _journal_event(self, ev):
+        """Every new journal line: the commander pages, and EDDN (community data) when it's switched on."""
+        try:
+            self.commander.feed(ev)
+        finally:
+            if getattr(self, "eddn", None) is not None:
+                self.eddn.feed(ev)
+
+    def _start_eddn(self):
+        """Community data: send exploration and station data from the journal to EDDN, like ED Market Connector.
+        Only lines Elite writes from now on; the session so far just tells it where you are."""
+        from . import __version__, eddn
+        self.eddn = eddn.Sender(__version__, enabled=lambda: bool(self.settings.get("eddn", True)),
+                                log=self.log)
+        self.eddn.prime(self.journal.session)
 
     def current_ship(self):
         return self.journal.current if self.journal else None

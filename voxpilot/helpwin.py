@@ -451,6 +451,14 @@ HELP["settings"] = {
                         "make it silent, preview it or reset it. ALSO SPEAK FOR ACTIONS THAT AREN'T VOICE COMMANDS "
                         "switches off the lines for clicks (Plot course buttons) and game events (arriving at a "
                         "Road to Riches stop), so only what you ask for by voice is answered."),
+        ("COMMUNITY DATA", "SEND EXPLORATION AND STATION DATA TO EDDN sends what Elite writes in its journal while "
+                           "VoxPilot is running (jumps, FSS and probe scans, body signals, Codex entries, settlements, "
+                           "dockings) to EDDN, the relay Spansh, EDSM and Inara get their data from, like ED Market "
+                           "Connector. What EDDN's rules forbid is taken out (fines, fuel, where you are on a planet); "
+                           "your commander name goes as the uploader and EDDN hides it. Your voice and what you say are "
+                           "never sent, and nothing from before VoxPilot started. Untick it to stop. If ED Market "
+                           "Connector or EDDiscovery also sends to EDDN, turn one off. The tab shows how many messages "
+                           "have gone and any problem."),
         ("HOTKEYS", "Keys that work anywhere, Elite included. TOGGLE LISTENING (Ctrl+F12 to start with) starts or "
                     "stops listening: click the box and press the combination you want, TURN OFF switches it off, "
                     "DEFAULT puts back Ctrl+F12. Either Ctrl, Shift or Alt counts. The key still reaches the game, so "

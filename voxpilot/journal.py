@@ -179,6 +179,7 @@ class JournalWatcher:
         self.pos = 0
         self.current: Ship | None = None
         self.on_event = None          # called with every new journal event (commander pages)
+        self.session: list = []       # the newest journal's events when VoxPilot started
         from .finder import Whereabouts
         self.where = Whereabouts()
         self._prime()
@@ -200,8 +201,9 @@ class JournalWatcher:
                                                                          errors="ignore").splitlines()), self.where)
             except OSError:
                 pass
-        self.where = location_from_events(parse_lines(text.splitlines()), self.where)
-        for ev in parse_lines(text.splitlines()):
+        self.session = parse_lines(text.splitlines())   # this game session so far (for what needs its state)
+        self.where = location_from_events(self.session, self.where)
+        for ev in self.session:
             s = ship_from_event(ev)
             if s:
                 self.current = self._merge(s)
