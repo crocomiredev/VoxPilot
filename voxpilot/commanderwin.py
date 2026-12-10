@@ -1129,9 +1129,9 @@ class ExobioPanel(EDPage):
         self.sys_head = tk.Label(left, text="BIOLOGICAL SIGNALS", bg=ED["bg"], fg=ED["bright"], font=self.f(11, True),
                                  anchor="w")
         self.sys_head.pack(fill="x", pady=(10, 2))
-        self.bio_tv = self.table(left, [("body", "BODY", 170, "w"), ("n", "SIGNALS", 70, "e"),
-                                        ("genus", "GENUSES (FROM MAPPING)", 280, "w"), ("done", "ANALYSED", 80, "e"),
-                                        ("value", "WORTH, PER SPECIES", 170, "e")], height=12)
+        self.bio_tv = self.table(left, [("body", "BODY", 150, "w"), ("n", "SIGNAL", 60, "e"),
+                                        ("genus", "LIFE (FROM MAPPING AND YOUR SCANS)", 320, "w"),
+                                        ("done", "SAMPLES", 80, "e"), ("value", "WORTH", 150, "e")], height=14)
         self.heading(right, "UNSOLD DATA")
         self.unsold_tv = self.table(right, [("sp", "SPECIES", 210, "w"), ("body", "BODY", 120, "w"),
                                             ("v", "VALUE", 110, "e")], height=12)
@@ -1239,14 +1239,25 @@ class ExobioPanel(EDPage):
         for bid, b in sorted(x.bodies.items(), key=lambda kv: str(kv[1]["name"])):
             if not b["count"]:
                 continue
-            gen = b["genuses"]
-            vals = [C.genus_values(g) for g in gen]
-            worth = (f"{min(v[0] for v in vals) / 1e6:.1f}M – {max(v[1] for v in vals) / 1e6:.1f}M" if vals and
-                     any(v[1] for v in vals) else "map it to see")
-            done = sum(1 for n in b["done"].values() if n >= 3)
             name = b["name"].replace(x.system, "").strip() or b["name"]
-            rows.append((str(bid), (name, b["count"], ", ".join(gen) if gen else "map with probes to see",
-                                    f"{done} of {b['count']}", worth), ("good",) if done >= b["count"] else ()))
+            sigs = x.signals(b)
+            for i, sg in enumerate(sigs):
+                if sg["species"]:
+                    life = sg["species"]
+                elif sg["genus"] and sg["likely"]:
+                    life = f"{sg['genus']}: likely {', '.join(n.split(' ', 1)[-1] for n in sg['likely'][:3])}"
+                elif sg["genus"]:
+                    life = sg["genus"]
+                else:
+                    life = "unknown: map with probes to see"
+                lo, hi = sg["value"]
+                worth = ("" if not hi else cr(hi) if lo == hi else f"{lo / 1e6:.1f}M – {hi / 1e6:.1f}M")
+                if not sg["genus"] and not sg["species"]:
+                    worth = "map it to see"
+                done = sg["samples"]
+                rows.append((f"{bid}:{i}", (name if i == 0 else "", f"{i + 1} of {len(sigs)}", life,
+                                            "✓ analysed" if done >= 3 else f"{done}/3" if done else "–", worth),
+                             ("good",) if done >= 3 else ("dim",) if not sg["genus"] and not sg["species"] else ()))
         self.fill(self.bio_tv, rows)
         self.fill(self.unsold_tv, [(f"u{i}", (u["species"], u["body"].replace(u.get("system", ""), "").strip() or u["body"],
                                               cr(u["value"])), ()) for i, u in enumerate(reversed(x.unsold))], keep=False)

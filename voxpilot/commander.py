@@ -628,6 +628,7 @@ class Exobio:
         self.sold_total = 0
         self.lost: list[dict] = []
         self.position: dict | None = None  # from Status.json: lat, lon, radius, body
+        self._env: dict = {}              # body id -> planet environment from its Scan (this system)
 
     def status(self, st: dict) -> bool:
         if st.get("Latitude") is not None and st.get("PlanetRadius"):
@@ -639,7 +640,9 @@ class Exobio:
 
     def _body(self, ev) -> dict:
         bid = ev.get("BodyID", ev.get("Body"))
-        b = self.bodies.setdefault(bid, {"name": "", "count": 0, "genuses": [], "done": {}})
+        if bid not in self.bodies:
+            self.bodies[bid] = dict({"name": "", "count": 0, "genuses": [], "done": {}}, **self._env.get(bid, {}))
+        b = self.bodies[bid]
         if ev.get("BodyName"):
             b["name"] = ev["BodyName"]
         return b
@@ -651,7 +654,7 @@ class Exobio:
             return True
         if e in ("Location", "FSDJump", "CarrierJump"):
             if ev.get("SystemAddress") != self.system_address:
-                self.bodies = {}
+                self.bodies, self._env = {}, {}
             self.system, self.system_address = ev.get("StarSystem", ""), ev.get("SystemAddress")
             return True
         if e in ("FSSBodySignals", "SAASignalsFound"):
@@ -666,14 +669,23 @@ class Exobio:
             if ev.get("Genuses"):
                 b["genuses"] = [_loc(g, "Genus") for g in ev["Genuses"]]
             return True
-        if e == "Scan" and ev.get("BodyID") in self.bodies:
-            b = self._body(ev)
-            b["atmosphere"] = ev.get("Atmosphere") or ev.get("AtmosphereType") or ""
+        if e == "Scan" and ev.get("PlanetClass") and ev.get("SystemAddress") in (None, self.system_address):
+            # the planet's environment (for which species could grow there), whichever comes first: this scan
+            # or its biological signals
+            env = {"atmosphere": ev.get("Atmosphere") or ev.get("AtmosphereType") or "",
+                   "planet_class": ev.get("PlanetClass") or "", "volcanism": ev.get("Volcanism") or ""}
+            if ev.get("SurfacePressure") is not None:
+                env["pressure"] = float(ev["SurfacePressure"]) / 101325.0       # Pa -> atm
             if ev.get("SurfaceGravity") is not None:
-                b["gravity"] = float(ev["SurfaceGravity"]) / 9.80665
+                env["gravity"] = float(ev["SurfaceGravity"]) / 9.80665
             if ev.get("SurfaceTemperature") is not None:
-                b["temp"] = float(ev["SurfaceTemperature"])
-            return True
+                env["temp"] = float(ev["SurfaceTemperature"])
+            bid = ev.get("BodyID", ev.get("Body"))
+            self._env[bid] = env
+            if bid in self.bodies:
+                self._body(ev).update(env)
+                return True
+            return False
         if e == "ScanOrganic":
             kind = str(ev.get("ScanType", ""))
             info = species_info(ev.get("Species", ""), ev.get("Species_Localised", "")) or {}
@@ -715,6 +727,55 @@ class Exobio:
     @property
     def unsold_value(self) -> int:
         return sum(u["value"] for u in self.unsold)
+
+    def signals(self, body: dict) -> list[dict]:
+        """Every biological signal on a body, one each: {"genus", "species" (once you've scanned it, else ""),
+        "samples" (0-3), "likely" (species of that genus that suit this planet, best first), "value": (low, high)}.
+        Genuses come from mapping the body; signals not mapped yet are listed as unknown (genus "")."""
+        from . import exoenv
+        env_row = {"atmosphere": body.get("atmosphere"), "subtype": body.get("planet_class"),
+                   "gravity": body.get("gravity"), "surface_temperature": body.get("temp"),
+                   "surface_pressure": body.get("pressure"),
+                   "volcanism_type": body.get("volcanism") if "volcanism" in body else None}
+        species = exo_data()["species"].values()
+
+        def genus_of(name):
+            info = species_info(name=name) or {}
+            return info.get("genus") or str(name).split(" ")[0]
+
+        def same(g1, g2):
+            a, b = str(g1).lower().rstrip("s"), str(g2).lower().rstrip("s")
+            return bool(a) and (a == b or a.startswith(b) or b.startswith(a))
+        out, used = [], set()
+        for g in body.get("genuses") or []:
+            scanned = next((sp for sp in body.get("done", {}) if sp not in used and same(genus_of(sp), g)), "")
+            if scanned:
+                used.add(scanned)
+            cands = [v["name"] for v in species if same(v["genus"], g)]
+            likely = []
+            if not scanned:
+                fits = []
+                for nm in cands:
+                    m = exoenv.best_match(env_row, nm)
+                    if m is not None:
+                        fits.append((m[0], -(species_info(name=nm) or {}).get("value", 0), nm))
+                best = min((f[0] for f in fits), default=None)
+                likely = [nm for n, _v, nm in sorted(fits) if n == best and n == 0]
+            info = species_info(name=scanned) or {}
+            vals = (info.get("value", 0),) * 2 if scanned else genus_values(g)
+            if likely and not scanned:
+                lv = [(species_info(name=n) or {}).get("value", 0) for n in likely]
+                vals = (min(lv), max(lv))
+            out.append({"genus": g, "species": scanned, "samples": body.get("done", {}).get(scanned, 0) if scanned
+                        else 0, "likely": likely, "value": vals})
+        for sp, n in body.get("done", {}).items():      # scanned, but the body wasn't mapped
+            if sp not in used:
+                info = species_info(name=sp) or {}
+                out.append({"genus": genus_of(sp), "species": sp, "samples": n, "likely": [],
+                            "value": (info.get("value", 0),) * 2})
+        for _ in range(max(0, int(body.get("count", 0)) - len(out))):
+            out.append({"genus": "", "species": "", "samples": 0, "likely": [], "value": (0, 0)})
+        return out
 
     def distances(self) -> list[float]:
         """Metres from where you are now to each previous sample of the species you're sampling."""

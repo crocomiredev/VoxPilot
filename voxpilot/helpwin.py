@@ -174,8 +174,10 @@ HELP["exploration"] = {
 HELP["exobio"] = {
     "name": "Exobiology",
     "tool": [
-        ("SAMPLING", "Planets with biological signals in your system (from your FSS scans), with their genuses once "
-                     "you map them, what those species pay, and how many you've finished. While you sample, the "
+        ("SAMPLING", "Every biological signal on each planet in your system (from your FSS scans), one row each: its "
+                     "genus once you map the planet (with the species of that genus that suit the planet), the "
+                     "species once you scan it, your samples of it and what it pays. Signals you haven't mapped yet "
+                     "show as unknown. While you sample, the "
                      "big numbers show the species, how many samples you have, and your live distance from the "
                      "previous ones. It turns green once you're far enough away for the next sample."),
         ("UNSOLD DATA", "Species you've finished but not sold, and their value. They're lost if you die."),

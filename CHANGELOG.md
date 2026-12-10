@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.25.0
+- **Exobiology: every signal gets its own row.** The Sampling list now shows each biological signal on a planet separately instead of one line per planet: its genus once you've mapped the planet, the species of that genus that suit the planet (from its atmosphere, gravity, temperature and so on), the species once you've scanned it, your samples (0–3, ✓ when analysed) and what it pays. Signals you haven't mapped yet show as unknown.
+
 ## 1.24.1
 - **Exobiology: fewer planets that already have a first footfall.** The footfall search now only lists planets nobody has reported since Odyssey (or that your own scan said were untouched). Planets reported since may well have been landed on, so they're left out unless you tick **Include planets reported since Odyssey (less sure)**. Any Codex site on a planet, geology included, now counts as someone having been down there. It reads deeper into Spansh's results to make up the numbers. Planets you find already footfalled drop out on their own: your scan of them goes into your journal, and the next search leaves them out.
 

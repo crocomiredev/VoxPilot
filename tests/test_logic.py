@@ -2777,3 +2777,26 @@ def test_first_footfall_search():
     rows[2]["landmarks"] = [{"subtype": "Lava Spout", "type": "Geology"}]
     places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"})
     assert "Old 1" not in [p.name for p in places]
+
+
+def test_sampling_lists_every_signal():
+    from voxpilot import commander as C
+    x = C.Exobio()
+    x.feed({"event": "FSDJump", "StarSystem": "Foo", "SystemAddress": 9})
+    # the scan before the signals: its environment is kept for when the signals arrive
+    x.feed({"event": "Scan", "SystemAddress": 9, "BodyID": 3, "BodyName": "Foo 3", "PlanetClass": "Rocky body",
+            "Atmosphere": "thin carbon dioxide atmosphere", "SurfaceGravity": 0.1 * 9.80665,
+            "SurfaceTemperature": 178.0, "SurfacePressure": 0.03 * 101325, "Volcanism": ""})
+    x.feed({"event": "FSSBodySignals", "SystemAddress": 9, "BodyID": 3, "BodyName": "Foo 3",
+            "Signals": [{"Type": "$SAA_SignalType_Biological;", "Count": 4}]})
+    x.feed({"event": "SAASignalsFound", "SystemAddress": 9, "BodyID": 3, "BodyName": "Foo 3",
+            "Signals": [{"Type": "$SAA_SignalType_Biological;", "Count": 4}],
+            "Genuses": [{"Genus": "$Codex_Ent_Aleoids_Genus_Name;", "Genus_Localised": "Aleoida"},
+                        {"Genus": "$Codex_Ent_Bacterial_Genus_Name;", "Genus_Localised": "Bacterium"}]})
+    b = x.bodies[3]
+    b["done"]["Bacterium Aurasus"] = 2
+    sigs = x.signals(b)
+    assert len(sigs) == 4                                              # every signal, not one row per body
+    assert sigs[0]["genus"] == "Aleoida" and "Aleoida Arcus" in sigs[0]["likely"] and not sigs[0]["species"]
+    assert sigs[1]["species"] == "Bacterium Aurasus" and sigs[1]["samples"] == 2
+    assert sigs[2]["genus"] == "" and sigs[3]["genus"] == ""          # not mapped yet
