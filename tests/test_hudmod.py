@@ -681,3 +681,28 @@ def test_parts_can_be_switched_off():
     none = hm.config_text(hc.PRESETS["Gold"], [], parts=[])
     assert "[ShaderRegex" not in none and "x10 = " in none        # 3DMigoto alone, settings still there
     assert hm.parts_on(None) == set(hm.PARTS)
+
+
+VOLUME_PS = """ps_5_0
+dcl_globalFlags refactoringAllowed
+dcl_constantbuffer CB1[91], immediateIndexed
+dcl_constantbuffer CB2[1], immediateIndexed
+dcl_sampler s0, mode_default
+dcl_resource_texture2d (float,float,float,float) t0
+dcl_resource_texture3d (float,float,float,float) t1
+dcl_input_ps linear v1.xyz
+dcl_output o0.xyzw
+dcl_temps 2
+sample_l_indexable(texture3d)(float,float,float,float) r0.xyzw, v1.xyzx, t1.xyzw, s0, l(0.000000)
+add o0.w, -r0.w, l(1.000000)
+mul o0.xyz, r0.xyzx, cb1[90].yyyy
+ret
+"""
+
+
+def test_volume_shaders_like_nebulae_are_never_patched():
+    # the nebulae step through a 3D texture and end like a HUD shader: they must be left alone
+    assert hm.patch_groups(VOLUME_PS)[1] == []
+    assert hm.patch_groups(VOLUME_PS.replace("CB1[91]", "CB1[332]"))[1] == []
+    flat = VOLUME_PS.replace("dcl_resource_texture3d (float,float,float,float) t1\n", "")
+    assert hm.patch_groups(flat)[1] == ["VoxPilotHudOut"]          # the same shader without one: a HUD shader

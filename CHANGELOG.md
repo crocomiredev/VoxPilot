@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.3
+- **HUD mod: blocky nebulae fixed.** A shader check showed the nebulae are drawn by a shader that ends exactly like a HUD shader, so the HUD part recoloured it and rebuilt it, which made the nebulae blocky. Shaders that read a 3D texture (as nebulae do) are now never patched; no HUD shader uses one. With every part of the mod back on, the nebulae should look as they do without it.
+
 ## 1.19.2
 - **Classic HUD colour: no more per-ship themes.** The Classic tab now sets one colour for every ship, and VoxPilot never changes Elite's own colour setting when you switch ships. Per-ship themes stay on the VoxPilot mod tab.
 - **Elite's own colour setting goes back to standard orange** (once, the next time VoxPilot starts while Elite is closed). Earlier versions changed it per ship, and it mixes with the mod's colours. The old file is backed up, and the Classic tab can still set a colour on purpose.

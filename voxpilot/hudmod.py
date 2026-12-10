@@ -109,8 +109,12 @@ def holo_shaders() -> dict:
     except (ValueError, AttributeError):
         pass
     return out
-HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])"
-SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])"
+# Shaders that read a 3D texture are never HUD: the nebulae are drawn by stepping through one (and end with the
+# same "* cb1[90].y" as the HUD, which once made them recoloured and blocky). The anchor refuses them by looking
+# ahead through the declarations that follow it.
+_NO_VOLUME = r"(?![^\n]*\n(?:dcl_[^\n]*\n)*dcl_resource_texture3d)"
+HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])" + _NO_VOLUME
+SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])" + _NO_VOLUME
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
 _REG_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
 _YZW_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.yzw, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
