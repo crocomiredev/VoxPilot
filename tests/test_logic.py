@@ -2582,3 +2582,13 @@ def test_exobio_unsold_planets():
     assert [p.system for p in places] == ["B"] and places.hidden == 2
     assert places[0].detail == "2 biological signals" and "nobody has logged" in places[0].extra
     assert h.analysed_any("", 7, 1) and not h.analysed_any("", 2, 4)
+
+
+def test_nav_bar_tabs_are_customisable():
+    from voxpilot import navtabs as hub
+    assert [n for n, _l in hub.nav_tabs(None)] == hub.DEFAULT_NAV
+    tabs = hub.nav_tabs(["exobio", "hud", "nope", "hud", "home"])
+    assert [n for n, _l in tabs] == ["exobio", "hud", "home", "settings"]       # Settings always stays
+    assert tabs[0] == ("exobio", "EXOBIOLOGY")
+    many = hub.nav_tabs([n for n, _l in hub.PAGES])
+    assert len(many) == hub.MAX_NAV and many[-1][0] == "settings"

@@ -57,6 +57,9 @@ class App:
             self.nb.add(self.tab_setup, text="  General  ")
             self.nb.add(self.tab_listen, text="  Activation words & listening  ")
             self.nb.add(self.tab_voices, text="  Voices & replies  ")
+            from .navedit import NavEditor
+            self.tab_nav = NavEditor(self.nb, shell)
+            self.nb.add(self.tab_nav, text="  Navigation bar  ")
         else:
             self.nb = ttk.Notebook(root)
             self.nb.pack(fill="both", expand=True, padx=12)

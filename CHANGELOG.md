@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.0
+- **Customise the navigation bar.** A new **Navigation bar** tab in Settings lets you choose which pages get a tab across the top (any page, such as Exobiology or HUD colour), remove the ones you don't use, and change their order, up to 9 tabs. Ctrl+1 to Ctrl+9 follow your order. SETTINGS always stays so you can change it back, and **Default** restores HOME · VOICE · CREW BOARD · STATIONS · SETTINGS. In a narrow window the bar shortens names, then leaves out tabs from the end (never the page you're on).
+
 ## 1.18.2
 - **Troubleshoot needs an Elite restart.** 3DMigoto can add patches while the game runs but can't take one back out until it restarts, so unticking a part seemed to do nothing. The tab and help now say to restart Elite after changing them, and suggest unticking all three first.
 

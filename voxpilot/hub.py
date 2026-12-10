@@ -19,6 +19,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .crewboard import ED, FONT_PREFS, mix
+from .navtabs import DEFAULT_NAV, MAX_NAV, NAV_TABS, PAGES, nav_tabs  # noqa: F401
 
 ELITE_STEAM = "steam://rungameid/359320"
 COMPANIONS = [  # (title, subtitle, candidate paths)
@@ -326,20 +327,17 @@ def _inside(r, x, y) -> bool:
 
 # ---- navigation bar (pure drawing, also used for previews) ----------------------------
 TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
-# every page VoxPilot can show (opened from Home's tiles); only the quick-access ones get a tab
-PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
-         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
-         ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("combat", "COMBAT"), ("exploration", "EXPLORATION"),
-         ("settings", "SETTINGS")]
-NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
-            ("settings", "SETTINGS")]
 NAV_H = 54
-SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT"}
+SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT",
+              "materials": "MATS", "colony": "COLONY", "exobio": "EXOBIO", "exploration": "EXPLORE",
+              "earnings": "EARN", "settings": "SETTINGS", "carrier": "CARRIER", "combat": "COMBAT"}
+
+
+
 
 
 def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: ("Segoe UI", size), tabs=True,
-             can_back=False):
+             can_back=False, tab_list=None):
     """The bar across the top: logo, a back button, one tab per program, and the listener in the right-hand
     corner. tabs=False (on Home, whose tiles open every program) shows only the logo, back and the listener.
     can_back: there's a page to go back to (otherwise the back button is dimmed).
@@ -370,10 +368,19 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     if can_back:
         hits["back"] = (x, 10, x + bw_, h - 10)
     x += bw_ + 14
-    pages = NAV_TABS if tabs else []
-    # narrow window: short tab names, so the listener keeps its room
-    if pages and x + sum(measure(lb, 10) + 26 for _n, lb in pages) > w - 420:
+    pages = (tab_list or NAV_TABS) if tabs else []
+    # narrow window: short tab names, so the listener keeps its room; still too many: drop tabs from the
+    # end (never the page you're on or Settings) until they fit
+    room = w - 420
+    def width(ps):
+        return x + sum(measure(lb, 10) + 26 for _n, lb in ps)
+    if pages and width(pages) > room:
         pages = [(n, SHORT_TABS.get(n, lb)) for n, lb in pages]
+        while len(pages) > 1 and width(pages) > room:
+            drop = next((i for i in range(len(pages) - 1, -1, -1) if pages[i][0] not in (active, "settings")), None)
+            if drop is None:
+                break
+            pages.pop(drop)
     for name, label in pages:
         tw = measure(label, 10) + 22
         on, hot = name == active, name == hover
@@ -671,8 +678,7 @@ class Shell:
         self.pages["settings"] = self.app.settings_page
         self.pages["home"] = HomeView(self.body, self)
         root.protocol("WM_DELETE_WINDOW", self.quit)
-        for i, (name, _label) in enumerate(NAV_TABS, 1):
-            root.bind_all(f"<Control-Key-{i}>", lambda e, n=name: self.show(n))
+        self._bind_nav_keys()
         root.bind_all("<Alt-Left>", lambda e: self.back())        # like a web browser
         self.show(ctl.settings.get("last_page") if ctl.settings.get("last_page") in dict(PAGES) else "home")
         if ctl.settings.get("hub_mini"):
@@ -835,12 +841,31 @@ class Shell:
                 "test": ctl.test_mode}
 
     # ---- navigation bar
+    def nav_tabs(self) -> list[tuple]:
+        return nav_tabs(self.ctl.settings.get("nav_tabs"))
+
+    def set_nav_tabs(self, names):
+        """Save the nav bar's tabs (Settings > Navigation bar) and show them straight away."""
+        self.ctl.settings["nav_tabs"] = [n for n, _l in nav_tabs(list(names))]
+        self.ctl.save_settings()
+        self._bind_nav_keys()
+        self.draw_nav()
+
+    def _bind_nav_keys(self):
+        """Ctrl+1 … Ctrl+9 open the nav bar's tabs, in order."""
+        tabs = self.nav_tabs()
+        for i in range(1, MAX_NAV + 1):
+            if i <= len(tabs):
+                self.root.bind_all(f"<Control-Key-{i}>", lambda e, n=tabs[i - 1][0]: self.show(n))
+            else:
+                self.root.unbind_all(f"<Control-Key-{i}>")
+
     def draw_nav(self):
         w = self.nav.winfo_width()
         if w < 50:
             return
         self.hits = draw_nav(self.nav, w, self.current, self.hover, self.state(), self.font,
-                             tabs=self.current != "home", can_back=self.can_back)
+                             tabs=self.current != "home", can_back=self.can_back, tab_list=self.nav_tabs())
 
     def _hit(self, x, y):
         return next((k for k, r in self.hits.items() if k != "listener" and _inside(r, x, y)), None)
@@ -865,7 +890,7 @@ class Shell:
             self.draw_nav()
         elif k == "back":
             self.back()
-        elif k in dict(NAV_TABS):
+        elif k in dict(PAGES):
             self.show(k)
 
     def _loop(self):

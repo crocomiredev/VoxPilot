@@ -428,6 +428,9 @@ HELP["settings"] = {
                                          "and which window must be active before keys are pressed."),
         ("VOICES & REPLIES", "Each crew member's voice (ElevenLabs, or free Windows and eSpeak voices) and the lines "
                              "they say."),
+        ("NAVIGATION BAR", "Which pages get a tab in the bar across the top, and their order: add, remove and move "
+                           "them (up to 9; Ctrl+1 to Ctrl+9 follow the order). SETTINGS always stays. DEFAULT puts "
+                           "back HOME · VOICE · CREW BOARD · STATIONS · SETTINGS."),
     ],
     "start_title": "GETTING THE BEST RECOGNITION",
     "start": [
