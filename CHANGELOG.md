@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.0
+- **HUD mod: the cockpit light matches the HUD.** The orange light the HUD casts around your cockpit now takes the theme's colour. Like EDHM, only lights right by you (your cockpit) that are HUD orange change, so white cabin lights and lights outside stay as they are.
+- **Menus: flat panels and highlights take the theme.** The main menu's highlighted buttons, panel backgrounds and bars in starport services and other menus are drawn by a flat-colour shader the mod didn't recognise. It now does (with Panels and menus on), so every menu follows the current ship's theme.
+
 ## 1.19.5
 - Hologram shaders a shader check learned on your PC no longer override VoxPilot's own settings for the same shaders (so the 1.19.4 hologram fix applies everywhere).
 

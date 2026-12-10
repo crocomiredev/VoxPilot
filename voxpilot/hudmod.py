@@ -190,11 +190,39 @@ REPLACE_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
 REPLACE_SHARED_REG = _KEEP + _matrix_code("${reg}", "${reg}", gated=True)
 REPLACE_SHARED_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
                        "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0", gated=True))
+# The light the HUD casts in the cockpit: Elite's light shader unpacks each light's colour (10 bits per channel in
+# v1.x) and scales it by its intensity. Like EDHM, only lights right by the camera (v2.z under 2.6: your cockpit)
+# are changed, and of those only orange (HUD-coloured) ones, so white cabin lights stay white.
+PATTERN_LIGHT = (r"(?P<pre>ubfe r\d+\.xy, l\(10, 10, 0, 0\), l\(10, 20, 0, 0\), v1\.xxxx\n(?:[^\n]*\n){1,4}?)"
+                 r"(?P<line>mul (?P<k>r\d+)\.w, v1\.y, cb2\[46\]\.z\nmul (?P<c>r\d+)\.xyz, (?P=k)\.wwww, "
+                 r"(?P=c)\.xyzx\n)(?!// voxpilot-light)")
+
+
+def _orangeness(c: str, out: str = "${vpP}.w") -> list[str]:
+    """Asm: how much colour ${c} looks like Elite's HUD orange (0..1) into `out`: saturated, red the brightest,
+    green part-way to red. Uses vpP.xyz and vpT.yz."""
+    return ["max ${vpP}.x, %s.y, %s.x\\n" % (c, c), "max ${vpP}.x, ${vpP}.x, %s.z\\n" % c,
+            "min ${vpP}.y, %s.y, %s.x\\n" % (c, c), "min ${vpP}.y, ${vpP}.y, %s.z\\n" % c,
+            "add ${vpP}.z, ${vpP}.x, -${vpP}.y\\n",
+            "max ${vpT}.z, ${vpP}.x, l(0.000100)\\n", f"div {out}, ${{vpP}}.z, ${{vpT}}.z\\n",
+            f"mad_sat {out}, {out}, l(4.000000), l(-1.600000)\\n",
+            "add ${vpT}.y, %s.y, -${vpP}.y\\n" % c, "max ${vpT}.z, ${vpP}.z, l(0.000100)\\n",
+            "div ${vpT}.y, ${vpT}.y, ${vpT}.z\\n", "add ${vpT}.y, ${vpT}.y, l(-0.420000)\\n",
+            "mad_sat ${vpT}.y, -|${vpT}.y|, l(3.300000), l(1.000000)\\n",
+            "eq ${vpT}.z, ${vpP}.x, %s.x\\n" % c, "and ${vpT}.y, ${vpT}.z, ${vpT}.y\\n",
+            f"mul {out}, {out}, ${{vpT}}.y\\n"]
+
+
+REPLACE_LIGHT = (["${pre}${line}", "// voxpilot-light\\n"] + _orangeness("${c}") +
+                 ["lt ${vpT}.x, v2.z, l(2.600000)\\n", "and ${vpP}.w, ${vpT}.x, ${vpP}.w\\n"] +
+                 _matrix_code("${c}", "${vpC}") +
+                 ["add ${vpC}.xyz, ${vpC}.xyzx, -${c}.xyzx\\n", "mad ${c}.xyz, ${vpP}.wwww, ${vpC}.xyzx, ${c}.xyzx\\n"])
 HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
               ("VoxPilotHud3", PATTERN_REG, REPLACE_REG),
               ("VoxPilotHudHolo1", PATTERN_SHARED_REG, REPLACE_SHARED_REG),
               ("VoxPilotHudHolo2", PATTERN_SHARED_REG, REPLACE_SHARED_REG),
               ("VoxPilotHudHoloOut", PATTERN_SHARED_OUT, REPLACE_SHARED_OUT),
+              ("VoxPilotHudLight", PATTERN_LIGHT, REPLACE_LIGHT),
               ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
               ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
 
@@ -278,7 +306,13 @@ REPLACE_UI_MAIN = ["${pre}${cx}"] + _ui_recolour([
 REPLACE_UI_TEXT = ["${pre}${cx}"] + _ui_recolour(None, accent=True)
 REPLACE_UI_FILL = (["${pre}${cx}"] +
                    _ui_recolour(["movc ${vpP}.y, ${f}.x, l(1.000000), l(0.000000)\\n"]))
+# flat shapes (panel backgrounds, highlight bars, lines): one colour, from the tint (flag 1) or the vertex
+# colour, with tint v0 and offset v1. Never a picture, so all of it takes the theme.
+PATTERN_UI_FLAT = (r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0x00010000, 0x00020000\)\n[\s\S]*?)"
+                   r"(?P<cx>mad (?P<c>r\d+)\.xyzw, r\d+\.xyzw, v0\.xyzw, v1\.xyzw\n)(?!// voxpilot-ui)")
+REPLACE_UI_FLAT = ["${pre}${cx}"] + _ui_recolour(None)
 UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
+             ("VoxPilotUiFlat", PATTERN_UI_FLAT, REPLACE_UI_FLAT),
              ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
              ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
 REGEX_GROUPS = HUD_GROUPS + UI_GROUPS

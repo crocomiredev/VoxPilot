@@ -351,6 +351,9 @@ HELP["hud"] = {
                              "menus: the window takes the theme's colour and text in Elite's orange takes the "
                              "ACCENT colour (on the Themes tab; DEFAULT picks a lighter shade of the theme). "
                              "Portraits and other pictures keep their own colours."),
+        ("COCKPIT LIGHT", "The orange light the HUD casts around your cockpit follows the theme too. Only lights "
+                          "right by you that are HUD orange change, so white cabin lights and lights outside "
+                          "stay as they are."),
         ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. Their shaders also draw stars "
                       "and lights, so the mod only acts while a known hologram is drawing."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "

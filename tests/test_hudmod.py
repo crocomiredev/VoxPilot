@@ -363,7 +363,7 @@ ret
 
 
 def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix=((0, 0, 1), (0, 1, 0), (1, 0, 0)),
-           panels=1.0, accent=(0.2, 1.0, 0.4), holo=0):
+           panels=1.0, accent=(0.2, 1.0, 0.4), holo=0, v0=None):
     """A tiny interpreter for the patched shaders: the colour they output for one pixel."""
     import numpy as np
     new, hit = hm.patch_groups(asm)
@@ -371,8 +371,8 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
     R = {}
     ini = {10: (*matrix[0], 0), 11: (*matrix[1], 0), 12: (*matrix[2], 0), 13: (panels, 0, 0, 0),
            14: (*accent, 0), 15: (holo, 0, 0, 0)}
-    V = {"v0": (0.5, 0.5, v0z, 1), "v1": v1, "v2": v2, "v3": v3}
-    F = {"cb2[2]": [flags] * 4, "cb1[90]": (0, 1.0, 0, 0)}
+    V = {"v0": (0.5, 0.5, v0z, 1) if v0 is None else v0, "v1": v1, "v2": v2, "v3": v3}
+    F = {"cb2[2]": [flags] * 4, "cb1[90]": (0, 1.0, 0, 0), "cb2[46]": (0, 0, 1.0, 0)}
 
     def comp(x):
         return "xyzw".index(x)
@@ -437,6 +437,7 @@ def run_ui(asm, tex, v0z, flags, v1, v2=(0, 0, 0, 0), v3=(1, 0.45, 0, 1), matrix
                  "min": lambda: np.array([min(x, y) for x, y in zip(a[0], a[1])], dtype=object),
                  "div": lambda: np.array([x / y for x, y in zip(a[0], a[1])], dtype=object),
                  "mov": lambda: a[0],
+                 "ubfe": lambda: np.array([0, 0, 0, 0], dtype=object),   # unpacking: not needed by the tests
                  "itof": lambda: np.array([float(int(v)) for v in a[0]], dtype=object),
                  "ne": lambda: np.array([x != y for x, y in zip(a[0], a[1])], dtype=object),
                  "ine": lambda: np.array([int(x) != int(y) for x, y in zip(a[0], a[1])], dtype=object),
@@ -706,3 +707,53 @@ def test_volume_shaders_like_nebulae_are_never_patched():
     assert hm.patch_groups(VOLUME_PS.replace("CB1[91]", "CB1[332]"))[1] == []
     flat = VOLUME_PS.replace("dcl_resource_texture3d (float,float,float,float) t1\n", "")
     assert hm.patch_groups(flat)[1] == ["VoxPilotHudOut"]          # the same shader without one: a HUD shader
+
+
+FLAT_PS = """ps_5_0
+dcl_constantbuffer CB2[3], immediateIndexed
+dcl_input_ps linear v0.xyzw
+dcl_input_ps linear v1.xyzw
+dcl_input_ps linear v2.xyzw
+dcl_output o0.xyzw
+dcl_temps 3
+and r0.xyzw, cb2[2].xxxx, l(1, 128, 0x00010000, 0x00020000)
+movc r1.xyzw, r0.xxxx, l(1.000000,1.000000,1.000000,1.000000), v2.xyzw
+mad r1.xyzw, r1.xyzw, v0.xyzw, v1.xyzw
+mov o0.xyzw, r1.xyzw
+ret
+"""
+
+LIGHT_PS = """ps_5_0
+dcl_constantbuffer CB2[47], immediateIndexed
+dcl_input_ps constant v0.xyzw
+dcl_input_ps constant v1.xyzw
+dcl_input_ps linear v2.xyz
+dcl_output o0.xyz
+dcl_temps 6
+ubfe r5.xy, l(10, 10, 0, 0), l(10, 20, 0, 0), v1.xxxx
+mov r4.xyz, v0.xyzx
+mul r3.w, v1.y, cb2[46].z
+mul r4.xyz, r3.wwww, r4.xyzx
+mov o0.xyz, r4.xyzx
+ret
+"""
+
+
+def test_flat_panels_and_highlights_take_the_theme():
+    pytest.importorskip("numpy")
+    # an orange highlight bar (vertex colour, flag 0): through the matrix (red and blue swapped)
+    out = run_ui(FLAT_PS, (0, 0, 0, 0), 0, 0, (0, 0, 0, 0), v2=(1.0, 0.45, 0.0, 1), v0=(1, 1, 1, 1))
+    assert out == (0.0, 0.45, 1.0)
+    # with panels and menus off, it's left alone
+    assert run_ui(FLAT_PS, (0, 0, 0, 0), 0, 0, (0, 0, 0, 0), v2=(1.0, 0.45, 0.0, 1), v0=(1, 1, 1, 1),
+                  panels=0.0) == (1.0, 0.45, 0.0)
+
+
+def test_cockpit_light_follows_the_hud_colour():
+    pytest.importorskip("numpy")
+    orange, white = (1.0, 0.42, 0.0, 1), (1.0, 1.0, 1.0, 1)
+    def light(colour, dist):
+        return run_ui(LIGHT_PS, (0, 0, 0, 0), 0, 0, (0, 1.0, 0, 0), v2=(0, 0, dist, 0), v0=colour)
+    assert light(orange, 1.0) == (0.0, 0.42, 1.0)                # an orange light in your cockpit
+    assert light(orange, 40.0) == orange[:3]                     # a station light far away: untouched
+    assert light(white, 1.0) == white[:3]                        # a white cabin light: stays white
