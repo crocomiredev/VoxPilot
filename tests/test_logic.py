@@ -2887,3 +2887,85 @@ def test_plot_course_lines_editable_and_quiet_for_clicks(tmp_path):
                     from_click=True)
     _t.sleep(0.1)
     assert said == []
+
+
+def test_first_footfall_cross_checked_with_canonn_and_edsm():
+    """The cross-check method: Canonn's organic scans / surface Codex reports rule a planet out, EDSM's visitor
+    count ranks the rest. The Odyssey-report method still works on its own."""
+    from voxpilot import finder as f
+    sig = [{"name": "Biological", "count": 2}]
+    rows = [{"name": "Busy 1", "system_name": "Busy", "distance": 1.0, "signals": sig,
+             "updated_at": "2025-03-01 10:00:00+00"},
+            {"name": "Quiet A 2", "system_name": "Quiet", "distance": 5.0, "signals": sig,
+             "updated_at": "2024-03-01 10:00:00+00"},
+            {"name": "Quiet A 3", "system_name": "Quiet", "distance": 5.0, "signals": sig},
+            {"name": "Mid 4", "system_name": "Mid", "distance": 3.0, "signals": sig,
+             "updated_at": "2019-03-01 10:00:00+00"},
+            {"name": "Lost 1", "system_name": "Lost", "distance": 8.0, "signals": sig}]
+    asked = []
+
+    def get(url, params):
+        asked.append((url, dict(params)))
+        if url == f.CANONN_POI_URL:
+            assert params["odyssey"] == "Y"
+            if params["system"] == "Quiet":                     # someone sampled on A 3 (Canonn's short body name)
+                return {"system": "Quiet", "ScanOrganic": [{"body": "A 3", "english_name": "Tussock Pennata - Teal",
+                                                            "latitude": 1.0, "longitude": 2.0}],
+                        "SAAsignals": [{"body": "A 2", "hud_category": "Biology", "count": 2}]}   # mapped: not a visit
+            if params["system"] == "Lost":
+                raise OSError("down")
+            return {"system": params["system"], "cmdrName": "", "odyssey": "Y"}           # nothing known
+        visits = {"Busy": 40, "Quiet": 1, "Mid": 9}
+        if params["systemName"] == "Lost":
+            return []                                           # EDSM has never heard of it
+        return {"name": params["systemName"], "traffic": {"total": visits[params["systemName"]], "week": 0, "day": 0}}
+
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, method="crosscheck", get=get,
+                                        organic={"Tussock Pennata"})
+    names = [p.name for p in places]
+    assert "Quiet A 3" not in names and places.taken == 1                     # Canonn: someone walked there
+    assert names == ["Quiet A 2", "Mid 4", "Lost 1", "Busy 1"], names        # quietest first, busy last
+    assert places.sure == 1 and places.crosschecked == 4 and places.canonn_ok == 3 and places.edsm_ok == 4
+    assert "EDSM: 1 commander logged a visit" in places[0].extra and "nobody's sampled" in places[0].extra
+    assert "Canonn didn't answer" in places[2].extra and "40 commanders" in places[3].extra
+    # the Odyssey method (no shared report since Odyssey) is separate and asks nobody else
+    asked.clear()
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
+                                        method="odyssey")
+    assert [p.name for p in places] == ["Mid 4"] and not asked
+    # answers are kept for a while: searching again doesn't ask again
+    f._CROSS_CACHE.clear()
+    f.cross_check(["Mid", "Busy"], get)
+    n = len(asked)
+    f.cross_check(["Mid", "Busy"], get)
+    assert len(asked) == n
+    f._CROSS_CACHE.clear()
+    # Canonn's body names: short ("A 3") or full ("Quiet A 3")
+    v = f.canonn_surface_visits("Quiet", {"codex": [{"body": "Quiet A 1", "hud_category": "Geology"},
+                                                   {"body": "B 1", "hud_category": "Cloud", "latitude": None}],
+                                          "cmdr": [{"body": "C 2", "latitude": 3.0, "longitude": 4.0}]})
+    assert set(v) == {"quiet a 1", "quiet c 2"}
+
+
+def test_cross_check_with_species_environment():
+    from voxpilot import finder as f
+    f._CROSS_CACHE.clear()
+    arcus = "Aleoida Arcus"
+    good = {"subtype": "High metal content world", "atmosphere": "Thin Carbon dioxide", "gravity": 0.1,
+            "surface_temperature": 178, "surface_pressure": 0.03, "volcanism_type": "No volcanism"}
+    sig = [{"name": "Biological", "count": 3}]
+    rows = [dict(good, name="Near 1", system_name="Good", distance=9.0, signals=sig, updated_at="2025-01-01"),
+            dict(good, surface_temperature=190.4, name="Far 1", system_name="Hot", distance=5.0, signals=sig),
+            dict(good, name="Walked 1", system_name="Walked", distance=2.0, signals=sig)]
+
+    def get(url, params):
+        if url == f.CANONN_POI_URL:
+            return {"ScanOrganic": [{"body": "1", "english_name": "Aleoida Arcus"}]} if params["system"] == "Walked" \
+                else {}
+        return {"traffic": {"total": 0}}
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, species=arcus, method="crosscheck",
+                                        get=get)
+    # reported since Odyssey doesn't matter here: the databases say nobody's been down
+    assert [p.name for p in places] == ["Near 1", "Far 1"] and places.matched == 1 and places.taken == 1
+    assert "matches its environment" in places[0].extra and "EDSM: no visits logged" in places[0].extra
+    f._CROSS_CACHE.clear()

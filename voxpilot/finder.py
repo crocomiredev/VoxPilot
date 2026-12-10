@@ -5,6 +5,7 @@ sorted by distance from where you are now (read from Elite's journal on this PC)
 
 PRIVACY: no audio ever reaches this module. What leaves your PC is only the search itself:
 the item names/sizes you asked for and your current system name (or its coordinates).
+The first footfall cross-check sends Canonn and EDSM the names of the systems it checks, nothing else.
 Nothing is saved.
 """
 from __future__ import annotations
@@ -1422,66 +1423,232 @@ def footfall_hint(row: dict) -> tuple[int, str]:
     return 1, "no report date: someone may have landed"
 
 
+# ---- first footfall: cross-checking the galaxy databases ----------------------------------
+# Footfall itself is never shared (Elite only writes it in your own journal), but other databases show when
+# someone has been down on a planet, or near it:
+#   Spansh   Codex sites logged on the body (already in its search results)
+#   Canonn   organic scans (sampling means walking there), Codex reports with a surface position and
+#            commanders' surface points of interest, per body: getSystemPoi
+#   EDSM     how many commanders have ever logged a visit to the system: /traffic
+CANONN_POI_URL = "https://us-central1-canonn-api-236217.cloudfunctions.net/query/getSystemPoi"
+EDSM_TRAFFIC_URL = "https://www.edsm.net/api-system-v1/traffic"
+FOOTFALL_METHODS = {"crosscheck": "Cross-check databases", "odyssey": "No report since Odyssey"}
+CROSS_MAX_SYSTEMS = 40          # systems checked per search (each is one Canonn and one EDSM request)
+QUIET_VISITORS = 2              # EDSM visitors at or below this: very likely nobody else has been down
+FEW_VISITORS = 15
+_CROSS_CACHE: dict = {}         # system (lower case) -> (time, SystemCheck); kept for a few hours
+CROSS_CACHE_SECONDS = 6 * 3600
+
+
+def _get_json(url: str, params: dict, timeout: float = 15):
+    import urllib.parse
+    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8") or "null")
+
+
+@dataclass
+class SystemCheck:
+    """What Canonn and EDSM say about one system."""
+    system: str
+    taken: dict = field(default_factory=dict)    # body name (lower case) -> why someone has been down there
+    visitors: int | None = None                  # EDSM: commanders who've logged a visit (None: unknown)
+    canonn_ok: bool = False                      # Canonn answered
+    edsm_ok: bool = False                        # EDSM answered (an unknown system counts: nobody logged it)
+
+
+def _full_body(system: str, body: str) -> str:
+    body = " ".join(str(body or "").split())
+    if not body:
+        return ""
+    return body if body.lower().startswith(system.lower()) else f"{system} {body}"
+
+
+def canonn_surface_visits(system: str, data) -> dict:
+    """{body (lower case): why} from a Canonn getSystemPoi answer: bodies where someone has sampled biology,
+    logged a Codex entry at a surface position, or saved a surface point of interest."""
+    out = {}
+    if not isinstance(data, dict):
+        return out
+
+    def add(body, why):
+        b = _full_body(system, body).lower()
+        if b and b not in out:
+            out[b] = why
+    for r in data.get("ScanOrganic") or []:
+        if isinstance(r, dict):
+            add(r.get("body"), f"Canonn: someone sampled {r.get('english_name') or 'biology'} there")
+    for r in data.get("codex") or []:
+        if isinstance(r, dict) and (r.get("latitude") is not None or str(r.get("hud_category") or "").lower()
+                                    in ("biology", "geology")):
+            add(r.get("body"), f"Canonn: {r.get('english_name') or 'a Codex entry'} logged on the surface")
+    for r in data.get("cmdr") or []:
+        if isinstance(r, dict) and r.get("latitude") is not None:
+            add(r.get("body"), "Canonn: a commander saved a point on the surface")
+    return out
+
+
+def check_system(system: str, get=None) -> SystemCheck:
+    """Ask Canonn and EDSM about one system. get(url, params) -> parsed JSON (for tests)."""
+    get = get or _get_json
+    chk = SystemCheck(system)
+    try:
+        data = get(CANONN_POI_URL, {"system": system, "cmdr": "", "odyssey": "Y"})
+        chk.taken = canonn_surface_visits(system, data)
+        chk.canonn_ok = True
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        pass
+    try:
+        data = get(EDSM_TRAFFIC_URL, {"systemName": system})
+        chk.edsm_ok = True
+        t = data.get("traffic") if isinstance(data, dict) else None
+        if isinstance(t, dict) and t.get("total") is not None:
+            chk.visitors = int(t.get("total") or 0)
+        elif not data:
+            chk.visitors = 0                     # EDSM has never heard of it
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError):
+        pass
+    return chk
+
+
+def cross_check(systems, get=None, workers: int = 6, cache: bool = True) -> dict:
+    """{system (lower case): SystemCheck} for each system, several at once. Answers are kept for a few hours,
+    so searching again doesn't ask again."""
+    from concurrent.futures import ThreadPoolExecutor
+    now, out, todo = time.time(), {}, []
+    for s in dict.fromkeys(x for x in systems if x):
+        hit = _CROSS_CACHE.get(s.lower()) if cache else None
+        if hit and now - hit[0] < CROSS_CACHE_SECONDS:
+            out[s.lower()] = hit[1]
+        else:
+            todo.append(s)
+    if todo:
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, len(todo)))) as pool:
+            for chk in pool.map(lambda s: check_system(s, get), todo):
+                out[chk.system.lower()] = chk
+                if cache and chk.canonn_ok and chk.edsm_ok:
+                    _CROSS_CACHE[chk.system.lower()] = (now, chk)
+    return out
+
+
+def footfall_crosscheck(row: dict, chk: SystemCheck | None, unfooted=None) -> tuple[int | None, str]:
+    """(tier, why) from the databases: None = someone has been down there (leave it out); 0 = they agree
+    nobody has; 1 = nobody has reported being down, but a few commanders have passed through; 2 = a busy
+    system, so someone may have landed without telling anyone."""
+    name = str(row.get("name") or "").lower()
+    up = str(row.get("updated_at") or row.get("updatedAt") or "")[:10]
+    since = f"last reported {up}" if up else ""
+    if chk and name in chk.taken:
+        return None, chk.taken[name]
+    if unfooted and unfooted(row):
+        return 0, "your scan said nobody had landed: first footfall free"
+    if chk is None or not (chk.canonn_ok or chk.edsm_ok):
+        return 2, "couldn't cross-check it (Canonn and EDSM didn't answer)"
+    bits = ["Canonn: nobody's sampled or logged anything on it" if chk.canonn_ok else "Canonn didn't answer"]
+    v = chk.visitors
+    if v is None:
+        bits.append("EDSM didn't answer" if not chk.edsm_ok else "EDSM: no visit count")
+        tier = 1
+    else:
+        bits.append("EDSM: no visits logged" if v == 0 else
+                    f"EDSM: {v} commander{'s' if v != 1 else ''} logged a visit")
+        tier = 0 if v <= QUIET_VISITORS else 1 if v <= FEW_VISITORS else 2
+    if not chk.canonn_ok:
+        tier = max(tier, 1)
+    if since:
+        bits.append(since)
+    return tier, "  ·  ".join(bits)
+
+
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
                         skip=None, species: str = "", max_ly: float | None = None, unfooted=None,
-                        include_recent: bool = False) -> tuple[list, str]:
+                        include_recent: bool = False, method: str = "odyssey", get=None) -> tuple[list, str]:
     """Nearest planets with biological signals where the first footfall is most likely still free. Nothing
-    shared says so outright (Elite only writes footfall in your own journal), so it goes by what does show it:
-    nobody has logged any of its biology in the Codex (sampling means walking there), no shared report of the
-    body since Odyssey brought footfall (best), and your journals (`skip(row)` -> True leaves out a body you
-    know has a footfall or where you've analysed something; `unfooted(row)` -> True: your own scan said nobody
-    had landed). organic: species names. Any Codex site on the body (biology or not) counts as a visit.
-    include_recent: also list bodies reported since Odyssey (someone may have landed: less sure).
+    shared says so outright (Elite only writes footfall in your own journal), so it goes by what does show it.
+    Always: nobody has logged a Codex site on the body in Spansh (any site, biology or not, means a visit), and
+    your journals (`skip(row)` -> True leaves out a body you know has a footfall or where you've analysed
+    something; `unfooted(row)` -> True: your own scan said nobody had landed). organic: species names.
+    method "odyssey": no shared report of the body since Odyssey brought footfall (best);
+        include_recent also lists bodies reported since Odyssey (someone may have landed: less sure).
+    method "crosscheck": asks Canonn (organic scans, surface Codex reports and points of interest on the
+        body: any of them means someone walked there, so it's left out) and EDSM (how many commanders have
+        visited the system: fewer is surer) about each candidate's system. get(url, params) is for tests.
     species: rank by how well each planet suits that species' preferred environment (planet type, atmosphere,
     gravity, temperature, pressure, volcanism): planets that suit it first, then ones that miss on one thing.
     Within each, the surest footfalls come first, then nearest."""
     from . import exoenv
+    cross = method == "crosscheck"
     bio = EXPLORE_SEARCHES["Planets with biological signals"]
     envs = exoenv.environments(species) if species else []
     if envs:
-        keep = None if include_recent else (lambda r: (unfooted and unfooted(r)) or footfall_hint(r)[0] == 0)
+        keep = None if (include_recent or cross) else \
+            (lambda r: (unfooted and unfooted(r)) or footfall_hint(r)[0] == 0)
         rows, err = _environment_rows(species, bio, ref_system, max(size, 60), post, max_ly, organic, skip, keep)
     else:
         rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post, max_ly)
     if rows is None:
         return [], err
     out, close = _PlaceList(), []
+    cands = []                                     # (rows that pass the environment check, how many misses)
     for r in rows:
         # any Codex site logged on the body (biology, geology, anything) means someone has been down there
         if (r.get("landmarks") or []) or (skip and skip(r)):
             out.hidden += 1
             continue
+        nfail = exoenv.best_match(r, species)[0] if envs else 0
+        if nfail > 1:
+            continue
+        cands.append((r, nfail))
+    checks = {}
+    if cross:
+        cands.sort(key=lambda c: (c[1], float(c[0].get("distance", 0) or 0)))
+        systems = list(dict.fromkeys(str(r.get("system_name") or "") for r, _n in cands))[:CROSS_MAX_SYSTEMS]
+        checks = cross_check(systems, get) if systems else {}
+        cands = [c for c in cands if str(c[0].get("system_name") or "").lower() in checks]
+        out.crosschecked = len(checks)
+        out.canonn_ok = sum(1 for c in checks.values() if c.canonn_ok)
+        out.edsm_ok = sum(1 for c in checks.values() if c.edsm_ok)
+    for r, nfail in cands:
         n = sum(int(x.get("count", 0) or 0) for x in (r.get("signals") or []) if x.get("name") == "Biological")
         signals = f"{n} biological signal{'s' if n != 1 else ''}"
-        tier, why = (0, "your scan said nobody had landed: first footfall free") if unfooted and unfooted(r) \
-            else footfall_hint(r)
-        if tier and not include_recent:
-            out.recent += 1
-            continue
+        if cross:
+            tier, why = footfall_crosscheck(r, checks.get(str(r.get("system_name") or "").lower()), unfooted)
+            if tier is None:
+                out.taken += 1
+                continue
+        else:
+            tier, why = (0, "your scan said nobody had landed: first footfall free") if unfooted and unfooted(r) \
+                else footfall_hint(r)
+            if tier and not include_recent:
+                out.recent += 1
+                continue
         sub = f"  ·  {r.get('subtype')}" if r.get("subtype") else ""
         if not envs:
             p = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
                       signals, why + sub, r.get("distance_to_arrival"))
             out.append((tier, p))
             continue
-        nfail, fails, _env = exoenv.best_match(r, species)
-        if nfail > 1:
-            continue
+        fails = exoenv.best_match(r, species)[1]
         place = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
                       f"suits {species}" if not nfail else f"nearly suits {species}",
                       ("matches its environment" if not nfail else "except " + fails[0]) + "  ·  " + why
                       + "  ·  " + signals + sub, r.get("distance_to_arrival"))
         (out if not nfail else close).append((tier, place))
     order = lambda tp: (tp[0], tp[1].distance)          # surest first footfall first, then nearest
-    exact = [p for _t, p in sorted(out, key=order)]
-    out[:] = exact
-    out.sure = sum(1 for p in out if "very likely" in p.extra or "your scan said" in p.extra)
+    ranked = sorted(out, key=order)
+    out.sure = sum(1 for t, _p in ranked if t == 0)
+    out[:] = [p for _t, p in ranked]
     if envs:
         out.matched = len(out)
         out.checked = len(rows)
         out.extend(p for _t, p in sorted(close, key=order))
         del out[max(size, 60):]
         if not out:
+            if cross:
+                return out, (f"None of the planets with biological signals {_within(ref_system, max_ly)} that suit "
+                             f"{species} (it needs {exoenv.describe(species)}) look footfall-free"
+                             + (f": Canonn shows someone has been down on {out.taken}" if out.taken else "")
+                             + ". Try another species, a bigger radius, or search from somewhere else.")
             return out, (f"None of the planets with biological signals {_within(ref_system, max_ly)} that look "
                          f"footfall-free suit {species} (it needs {exoenv.describe(species)})"
                          + (f"; {out.recent} more {'was' if out.recent == 1 else 'were'} reported since Odyssey, so someone may have landed (tick "
@@ -1502,6 +1669,10 @@ class _PlaceList(list):
     recent = 0                          # left out: reported since Odyssey (someone may have landed)
     matched = 0
     checked = 0
+    taken = 0                           # left out: Canonn shows someone has been down there (cross-check)
+    crosschecked = 0                    # systems asked about (cross-check)
+    canonn_ok = 0
+    edsm_ok = 0
 
 
 def result_to_dict(res: SearchResult) -> dict:
