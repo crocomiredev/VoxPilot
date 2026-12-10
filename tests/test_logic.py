@@ -2558,33 +2558,6 @@ def test_session_ends_when_the_game_closes(tmp_path):
     assert new["income"] == 40000 and not new.get("ended")
 
 
-def test_exobio_unsold_planets():
-    from voxpilot import commander as C
-    from voxpilot import finder as f
-    sent = {}
-
-    def post(body):
-        sent.update(body)
-        return {"results": [
-            {"system_name": "A", "name": "A 1", "distance": 5, "subtype": "Icy body", "system_id64": 1, "body_id": 3,
-             "signals": [{"name": "Biological", "count": 3}],
-             "landmarks": [{"subtype": "Bacterium Aurasus", "variant": "Teal"}]},       # logged: someone sold it
-            {"system_name": "B", "name": "B 2", "distance": 9, "subtype": "Rocky body", "system_id64": 2, "body_id": 4,
-             "signals": [{"name": "Biological", "count": 2}, {"name": "Geological", "count": 5}],
-             "landmarks": []},
-            {"system_name": "C", "name": "C 1", "distance": 12, "system_id64": 7, "body_id": 1,
-             "signals": [{"name": "Biological", "count": 1}]},                            # you analysed something here
-        ]}
-    h = C.BioHistory()
-    h.done.add((7, 1, "tussock pennata"))
-    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic={"Bacterium Aurasus", "Tussock Pennata"},
-                                        skip=lambda r: h.analysed_any(r["name"], r["system_id64"], r["body_id"]))
-    assert sent["filters"]["signals"][0]["name"] == "Biological"
-    assert [p.system for p in places] == ["B"] and places.hidden == 2
-    assert places[0].detail == "2 biological signals" and "someone may have landed" in places[0].extra
-    assert h.analysed_any("", 7, 1) and not h.analysed_any("", 2, 4)
-
-
 def test_nav_bar_tabs_are_customisable():
     from voxpilot import navtabs as hub
     assert [n for n, _l in hub.nav_tabs(None)] == hub.DEFAULT_NAV
@@ -2612,7 +2585,7 @@ def test_classic_resets_to_orange_once_and_has_no_per_ship(tmp_path, monkeypatch
     assert hc.read_matrix(p) == hc.PRESETS["Ice blue"]                            # only ever once
 
 
-def test_species_environment_ranks_unlogged_planets():
+def test_species_environment_matching():
     from voxpilot import exoenv, finder as f, commander as C
     names = {v["name"] for v in C.exo_data()["species"].values()}
     assert names <= set(exoenv.data())                       # every species VoxPilot lists has its environment
@@ -2626,62 +2599,6 @@ def test_species_environment_ranks_unlogged_planets():
     assert exoenv.best_match(dict(hot, atmosphere="Thin Ammonia"), arcus)[0] == 2
     assert exoenv.best_match(dict(good, volcanism_type="Minor Water Magma"), arcus)[0] == 1
     assert "Thin Carbon dioxide" in exoenv.spansh_atmospheres(arcus) and "175–180 K" in exoenv.describe(arcus)
-
-    sent = []
-
-    def post(body):
-        sent.append(body)
-        sig = [{"name": "Biological", "count": 3}]
-        return {"results": [
-            dict(hot, name="Far 1", system_name="Hot", distance=5.0, signals=sig, system_id64=1, body_id=1),
-            dict(good, name="Near 1", system_name="Good", distance=9.0, signals=sig, system_id64=2, body_id=1),
-            dict(good, name="Logged 1", system_name="Old", distance=1.0, signals=sig, system_id64=3, body_id=1,
-                 landmarks=[{"subtype": "Bacterium Aurasus"}]),
-            dict(good, atmosphere="Thin Ammonia", surface_temperature=300, name="No 1", system_name="No",
-                 distance=2.0, signals=sig, system_id64=4, body_id=1)]}
-    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic=names, species=arcus)
-    assert sent[0]["filters"]["atmosphere"]["value"] == ["Thin Carbon dioxide"] and err == ""
-    assert [p.system for p in places] == ["Good", "Hot"] and places.matched == 1 and places.hidden == 1
-    assert places[0].detail == f"suits {arcus}" and "matches its environment" in places[0].extra
-    assert "except temperature" in places[1].extra
-    f0 = sent[0]["filters"]                          # asked for the species' environment directly
-    assert f0["subtype"]["value"] == ["High metal content world", "Rocky body"]
-    assert f0["gravity"] == {"min": "0.04", "max": "0.276"} and f0["surface_temperature"] == {"min": "175.0", "max": "180.0"}
-    assert f0["volcanism_type"] == {"value": ["No volcanism"]}
-    # the strict filter finding nothing loosens to atmosphere only, then to any planet with biological signals
-    calls = []
-
-    def loose(b):
-        calls.append(b)
-        return {"results": [] if len(calls) <= 2 else post(b)["results"]}
-    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=loose, organic=names, species=arcus)
-    assert "subtype" in calls[0]["filters"] and set(calls[1]["filters"]) == {"signals", "atmosphere"}
-    assert set(calls[2]["filters"]) == {"signals"} and places.matched == 1
-    # Spansh refusing a filter (an error) doesn't stop the search
-    calls.clear()
-    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=lambda b: (calls.append(b), {"error": "bad filter"} if len(calls) == 1
-                                        else post(b))[1], organic=names, species=arcus)
-    assert places.matched == 1 and err == ""
-
-
-def test_unlogged_bio_pages_for_more_exact_matches(monkeypatch):
-    from voxpilot import finder as f, commander as C
-    names = {v["name"] for v in C.exo_data()["species"].values()}
-    monkeypatch.setattr(f, "ENV_PAGE", 3)
-    good = {"subtype": "Rocky body", "atmosphere": "Thin Carbon dioxide", "gravity": 0.1, "surface_temperature": 178,
-            "surface_pressure": 0.03, "volcanism_type": "No volcanism", "signals": [{"name": "Biological", "count": 1}]}
-    pages = []
-
-    def post(b):
-        pages.append(b["page"])
-        p = b["page"]
-        if p > 2:
-            return {"results": []}
-        return {"results": [dict(good, name=f"P{p}{i}", system_name=f"S{p}{i}", distance=p * 10 + i, system_id64=p * 10 + i,
-                                 body_id=1) for i in range(3)]}
-    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic=names, species="Aleoida Arcus", size=60)
-    assert pages[:4] == [0, 1, 2, 3] and places.matched == 9          # went deeper than the first page
-    assert [p.distance for p in places] == sorted(p.distance for p in places)
 
 
 def test_sendinput_made_once(monkeypatch):
@@ -2734,11 +2651,9 @@ def test_exobio_search_radius():
     assert sent[-1]["filters"]["distance"] == {"min": "0", "max": "50.0"} and [p.system for p in places] == ["A"]
     places, err = f.search_species("Bacterium Aurasus", "Sol", post=post)
     assert "distance" not in sent[-1]["filters"] and len(places) == 2
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": []}, organic=names, max_ly=25)
-    assert "within 25 ly of Sol" in err
 
 
-def test_first_footfall_search():
+def test_journals_know_first_footfall():
     from voxpilot import finder as f, commander as C
     h = C.BioHistory()
     h.feed({"event": "Scan", "SystemAddress": 1, "BodyID": 2, "BodyName": "Foo 2", "WasFootfalled": True})
@@ -2751,32 +2666,6 @@ def test_first_footfall_search():
     assert h2.footfall == h.footfall and h2.no_footfall == h.no_footfall and h2.files == h.files
     old = C.BioHistory.from_dict({"files": {"Journal.1.log": [1, 2]}, "done": []})   # saved before footfall
     assert old.files == {}                                                          # so journals are read again
-
-    sig = [{"name": "Biological", "count": 1}]
-    rows = [{"name": "Foo 2", "system_name": "Foo", "distance": 1.0, "system_id64": 1, "body_id": 2, "signals": sig},
-            {"name": "New 1", "system_name": "New", "distance": 2.0, "system_id64": 5, "body_id": 1, "signals": sig,
-             "updated_at": "2025-03-01 10:00:00+00"},
-            {"name": "Old 1", "system_name": "Old", "distance": 9.0, "system_id64": 6, "body_id": 1, "signals": sig,
-             "updated_at": "2019-07-01 10:00:00+00"},
-            {"name": "Foo 3", "system_name": "Foo", "distance": 1.0, "system_id64": 1, "body_id": 3, "signals": sig,
-             "updated_at": "2026-01-01"}]
-
-    def ids(r):
-        return r["name"], r["system_id64"], r["body_id"]
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
-                                        skip=lambda r: h.footfalled(*ids(r)), unfooted=lambda r: h.unfooted(*ids(r)))
-    # by default only the sure ones: your scan said untouched, or nobody's reported it since Odyssey
-    assert [p.name for p in places] == ["Foo 3", "Old 1"] and places.hidden == 1 and places.sure == 2
-    assert places.recent == 1
-    assert "your scan said nobody had landed" in places[0].extra and "since Odyssey" in places[1].extra
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
-                                        skip=lambda r: h.footfalled(*ids(r)), unfooted=lambda r: h.unfooted(*ids(r)),
-                                        include_recent=True)
-    assert [p.name for p in places] == ["Foo 3", "Old 1", "New 1"] and "may have landed" in places[2].extra
-    # any Codex site at all (not just biology) means someone has been down there
-    rows[2]["landmarks"] = [{"subtype": "Lava Spout", "type": "Geology"}]
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"})
-    assert "Old 1" not in [p.name for p in places]
 
 
 def test_sampling_lists_every_signal():
@@ -2889,99 +2778,49 @@ def test_plot_course_lines_editable_and_quiet_for_clicks(tmp_path):
     assert said == []
 
 
-def test_first_footfall_cross_checked_with_canonn_and_edsm():
-    """The cross-check method: Canonn's organic scans / surface Codex reports rule a planet out, EDSM's visitor
-    count ranks the rest. The Odyssey-report method still works on its own."""
+
+
+def test_first_footfall_search_uses_the_template():
     from voxpilot import finder as f
-    sig = [{"name": "Biological", "count": 2}]
-    rows = [{"name": "Busy 1", "system_name": "Busy", "distance": 1.0, "signals": sig,
-             "updated_at": "2025-03-01 10:00:00+00"},
-            {"name": "Quiet A 2", "system_name": "Quiet", "distance": 5.0, "signals": sig,
-             "updated_at": "2024-03-01 10:00:00+00"},
-            {"name": "Quiet A 3", "system_name": "Quiet", "distance": 5.0, "signals": sig},
-            {"name": "Mid 4", "system_name": "Mid", "distance": 3.0, "signals": sig,
-             "updated_at": "2019-03-01 10:00:00+00"},
-            {"name": "Lost 1", "system_name": "Lost", "distance": 8.0, "signals": sig}]
-    asked = []
+    tpl = f.FOOTFALL_TEMPLATE["filters"]
+    st = f.footfall_filters("Stratum Tectonicas")
+    # only the planet types and atmospheres change; the rest is the template's
+    for k in ("distance", "gravity", "updated_at"):
+        assert st[k] == tpl[k]
+    assert st["subtype"] == {"value": ["High metal content world"]}
+    assert {"Thin Carbon dioxide", "Hot thin Carbon dioxide", "Thin Ammonia", "Thin Oxygen"} <= set(st["atmosphere"]["value"])
+    fl = f.footfall_filters("Fonticulua Fluctus", max_ly=500)
+    assert fl["subtype"] == {"value": ["Icy body"]} and "Thin Oxygen" in fl["atmosphere"]["value"]
+    assert fl["distance"] == {"max": 500.0, "min": 0} and fl["updated_at"] == tpl["updated_at"]
+    # a species that never grows at 0.45 g or less gets the gravity it needs instead of nothing
+    from voxpilot import exoenv
+    real = exoenv.environments
+    exoenv.environments = lambda sp: [{"atm": ["Argon"], "body": ["Rocky body"], "g": [0.5, 0.6]}]
+    try:
+        assert f.footfall_filters("Heavy")["gravity"] == {"comparison": "<=>", "value": [0.5, 0.6]}
+    finally:
+        exoenv.environments = real
 
-    def get(url, params):
-        asked.append((url, dict(params)))
-        if url == f.CANONN_POI_URL:
-            assert params["odyssey"] == "Y"
-            if params["system"] == "Quiet":                     # someone sampled on A 3 (Canonn's short body name)
-                return {"system": "Quiet", "ScanOrganic": [{"body": "A 3", "english_name": "Tussock Pennata - Teal",
-                                                            "latitude": 1.0, "longitude": 2.0}],
-                        "SAAsignals": [{"body": "A 2", "hud_category": "Biology", "count": 2}]}   # mapped: not a visit
-            if params["system"] == "Lost":
-                raise OSError("down")
-            return {"system": params["system"], "cmdrName": "", "odyssey": "Y"}           # nothing known
-        visits = {"Busy": 40, "Quiet": 1, "Mid": 9}
-        if params["systemName"] == "Lost":
-            return []                                           # EDSM has never heard of it
-        return {"name": params["systemName"], "traffic": {"total": visits[params["systemName"]], "week": 0, "day": 0}}
+    good = {"subtype": "High metal content world", "atmosphere": "Thin Carbon dioxide", "gravity": 0.2,
+            "surface_temperature": 200, "surface_pressure": 0.05, "volcanism_type": "No volcanism",
+            "updated_at": "2019-03-01T10:00:00Z"}
+    rows = [dict(good, name="Cold 1", system_name="Cold", distance=3.0, surface_temperature=150, system_id64=1, body_id=1),
+            dict(good, name="Good 1", system_name="Good", distance=8.0, system_id64=2, body_id=1),
+            dict(good, name="Walked 1", system_name="Walked", distance=1.0, system_id64=3, body_id=1),
+            dict(good, name="Bad 1", system_name="Bad", distance=2.0, surface_temperature=150, gravity=0.9,
+                 system_id64=4, body_id=1)]
+    sent = []
 
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, method="crosscheck", get=get,
-                                        organic={"Tussock Pennata"})
-    names = [p.name for p in places]
-    assert "Quiet A 3" not in names and places.taken == 1                     # Canonn: someone walked there
-    assert names == ["Quiet A 2", "Mid 4", "Lost 1", "Busy 1"], names        # quietest first, busy last
-    assert places.sure == 1 and places.crosschecked == 4 and places.canonn_ok == 3 and places.edsm_ok == 4
-    assert "EDSM: 1 commander logged a visit" in places[0].extra and "nobody's sampled" in places[0].extra
-    assert "Canonn didn't answer" in places[2].extra and "40 commanders" in places[3].extra
-    # the Odyssey method (no shared report since Odyssey) is separate and asks nobody else
-    asked.clear()
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
-                                        method="odyssey")
-    assert [p.name for p in places] == ["Mid 4"] and not asked
-    # answers are kept for a while: searching again doesn't ask again
-    f._CROSS_CACHE.clear()
-    f.cross_check(["Mid", "Busy"], get)
-    n = len(asked)
-    f.cross_check(["Mid", "Busy"], get)
-    assert len(asked) == n
-    f._CROSS_CACHE.clear()
-    # Canonn's body names: short ("A 3") or full ("Quiet A 3")
-    v = f.canonn_surface_visits("Quiet", {"codex": [{"body": "Quiet A 1", "hud_category": "Geology"},
-                                                   {"body": "B 1", "hud_category": "Cloud", "latitude": None}],
-                                          "cmdr": [{"body": "C 2", "latitude": 3.0, "longitude": 4.0}]})
-    assert set(v) == {"quiet a 1", "quiet c 2"}
-
-
-def test_cross_check_with_species_environment():
-    from voxpilot import finder as f
-    f._CROSS_CACHE.clear()
-    arcus = "Aleoida Arcus"
-    good = {"subtype": "High metal content world", "atmosphere": "Thin Carbon dioxide", "gravity": 0.1,
-            "surface_temperature": 178, "surface_pressure": 0.03, "volcanism_type": "No volcanism"}
-    sig = [{"name": "Biological", "count": 3}]
-    rows = [dict(good, name="Near 1", system_name="Good", distance=9.0, signals=sig, updated_at="2025-01-01"),
-            dict(good, surface_temperature=190.4, name="Far 1", system_name="Hot", distance=5.0, signals=sig),
-            dict(good, name="Walked 1", system_name="Walked", distance=2.0, signals=sig)]
-
-    def get(url, params):
-        if url == f.CANONN_POI_URL:
-            return {"ScanOrganic": [{"body": "1", "english_name": "Aleoida Arcus"}]} if params["system"] == "Walked" \
-                else {}
-        return {"traffic": {"total": 0}}
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, species=arcus, method="crosscheck",
-                                        get=get)
-    # reported since Odyssey doesn't matter here: the databases say nobody's been down
-    assert [p.name for p in places] == ["Near 1", "Far 1"] and places.matched == 1 and places.taken == 1
-    assert "matches its environment" in places[0].extra and "EDSM: no visits logged" in places[0].extra
-    f._CROSS_CACHE.clear()
-
-
-def test_footfall_search_leaves_out_probe_mapped_planets():
-    from voxpilot import finder as f
-    sig = [{"name": "Biological", "count": 2}]
-    rows = [{"name": "M 1", "system_name": "M", "distance": 1.0, "system_id64": 1, "body_id": 1, "signals": sig,
-             "updated_at": "2019-01-01", "genuses": [{"name": "Bacterium"}]},          # someone mapped it
-            {"name": "U 1", "system_name": "U", "distance": 2.0, "system_id64": 2, "body_id": 1, "signals": sig,
-             "updated_at": "2019-01-01", "genuses": []}]
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic=set())
-    assert [p.name for p in places] == ["U 1"] and places.mapped == 1
-    assert f.was_mapped_for_bio(rows[0]) and not f.was_mapped_for_bio(rows[1]) and not f.was_mapped_for_bio({})
-    get = lambda url, params: {} if "edsm" in url else {"system": params["system"]}
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic=set(), method="crosscheck",
-                                        get=get)
-    assert [p.name for p in places] == ["U 1"] and places.mapped == 1
+    def post(b):
+        sent.append(b)
+        return {"results": rows if b["page"] == 0 else []}
+    places, err = f.search_footfall("Stratum Tectonicas", "Praea Euq BT-I b23-5", post=post,
+                                    skip=lambda r: r["name"] == "Walked 1")
+    assert err == "" and sent[0]["reference_system"] == "Praea Euq BT-I b23-5"
+    assert sent[0]["sort"] == [{"distance": {"direction": "asc"}}] and sent[0]["filters"]["updated_at"] == tpl["updated_at"]
+    assert "signals" not in sent[0]["filters"]                     # like the template: no biological-signal filter
+    assert [p.name for p in places] == ["Good 1", "Cold 1"] and places.matched == 1
+    assert places.hidden == 1 and places.unsuited == 1
+    assert "nobody's reported it since 2019-03-01" in places[0].extra and "except temperature" in places[1].extra
+    places, err = f.search_footfall("Stratum Tectonicas", "Sol", post=lambda b: {"results": []}, max_ly=300)
+    assert not places and "within 300 ly of Sol" in err

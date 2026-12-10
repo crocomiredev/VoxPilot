@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.27.0
+- **Exobiology: the first footfall search is rebuilt.** One checkbox, **Only planets without a first footfall that suit this species**, and no more options under it (the database cross-check, the Odyssey method and its include box are gone). It runs a Spansh bodies search built on a Stratum Tectonicas search: planets nobody has sent in data on since before Odyssey, up to 0.45 g, within 2000 ly (or your radius), nearest first, with no biological-signal filter. Only the planet types and atmospheres change, to the ones the species you picked grows on. Each planet is then checked against the species' full environment, so ones that suit it come first, then ones that miss on one thing. Planets your journals say someone has set foot on are still left out.
+
 ## 1.26.1
 - **Exobiology: the first footfall search leaves out planets someone has mapped with probes.** Most planets it listed already had a footfall that none of the databases showed. The most reliable sign turned out to be in Spansh's own data: it knows a planet's genuses only if someone has mapped it with probes (which lists genuses since Odyssey), and exobiologists who map a planet nearly always land on it. Those planets are now left out with both footfall checks, and the result line says how many. It reads deeper into Spansh's results to make up the numbers.
 

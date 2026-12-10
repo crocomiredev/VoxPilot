@@ -23,14 +23,6 @@ def cr(n) -> str:
 
 
 
-class SamplingMapped:
-    @staticmethod
-    def note(places) -> str:
-        """The line about planets left out because someone mapped their biology with probes."""
-        n = getattr(places, "mapped", 0)
-        return (f" {n} more {'was' if n == 1 else 'were'} left out: someone has mapped {'its' if n == 1 else 'their'} "
-                "biology with probes, and exobiologists who map nearly always land." if n else "")
-
 class EDPage(tk.Frame):
     """Title bar, Elite styling, tables and a refresh loop that only runs while the page is on screen."""
     TITLE = ""
@@ -1101,25 +1093,6 @@ class ExobioPanel(EDPage):
         tk.Checkbutton(loc["row"], text="Only planets without a first footfall that suit this species", variable=self.unsold_only,
                        bg=ED["bg"], fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
                        activeforeground=ED["bright"], font=self.f(10)).pack(side="left", padx=(4, 0))
-        # how to tell whether a planet's first footfall is still free (Only planets without a first footfall)
-        mrow = tk.Frame(fr["find"], bg=ED["bg"])
-        mrow.pack(fill="x", after=loc["row"], pady=(0, 2))
-        tk.Label(mrow, text="First footfall check:", bg=ED["bg"], fg=ED["dim"], font=self.f(9)).pack(side="left")
-        saved_m = (getattr(self.ctl, "settings", None) or {}).get("exobio_footfall_method")
-        self.footfall_method = tk.StringVar(value=saved_m if saved_m in finder.FOOTFALL_METHODS else "crosscheck")
-        for value, text in (("crosscheck", "Cross-check databases (Canonn, EDSM, Spansh)"),
-                            ("odyssey", "No report since Odyssey")):
-            tk.Radiobutton(mrow, text=text, value=value, variable=self.footfall_method, bg=ED["bg"],
-                           fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
-                           activeforeground=ED["bright"], font=self.f(9),
-                           command=self._footfall_method_changed).pack(side="left", padx=(6, 0))
-        self.include_recent = tk.BooleanVar(value=False)
-        self.include_recent_chk = tk.Checkbutton(
-            mrow, text="Include planets reported since Odyssey (less sure)", variable=self.include_recent,
-            bg=ED["bg"], fg=ED["dim"], selectcolor=ED["panel"], activebackground=ED["bg"],
-            activeforeground=ED["bright"], disabledforeground=ED["faint"], font=self.f(9))
-        self.include_recent_chk.pack(side="left", padx=(14, 0))
-        self._footfall_method_changed(save=False)
         # how far to look (light years from where you are; blank = no limit), remembered between sessions
         tk.Label(loc["row"], text="Within", bg=ED["bg"], fg=ED["orange"], font=self.f(10)).pack(side="left",
                                                                                                padx=(12, 4))
@@ -1176,40 +1149,22 @@ class ExobioPanel(EDPage):
         def done(row):
             return hist.analysed(species, *ids(row))
         if self.unsold_only.get():
-            # planets whose first footfall still looks free (nobody's logged biology there, ideally no report since
-            # Odyssey, and your journals don't say otherwise), ranked by how well they suit the species picked
-            organic = {v["name"] for v in C.exo_data()["species"].values()}
-            method = self.footfall_method.get()
-            places, err = finder.search_unlogged_bio(
-                ref, organic=organic, species=species, max_ly=radius,
-                skip=lambda r: hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r)),
-                unfooted=lambda r: hist.unfooted(*ids(r)), include_recent=self.include_recent.get(), method=method)
-            if method == "crosscheck":
-                return places, self._crosscheck_note(places, err, species, near)
-            left_mapped = SamplingMapped.note(places)
-            sure = getattr(places, "sure", 0)
-            recent = getattr(places, "recent", 0)
-            left = (f" {recent} more {'was' if recent == 1 else 'were'} reported since Odyssey, so someone may have landed: they're left out "
-                    "(tick INCLUDE PLANETS REPORTED SINCE ODYSSEY to add them)." if recent else "")
-            surest = (f" {sure} of them look{'s' if sure == 1 else ''} untouched since Odyssey (or your own scan "
-                      "said nobody had landed), so they come first." if sure and self.include_recent.get() else "")
-            if places and exoenv.environments(species):
-                m = getattr(places, "matched", 0)
-                err = (f"{m} planet{'s' if m != 1 else ''} {near} without a known first footfall suit"
-                       f"{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
+            # planets of the species' types and atmospheres that nobody has reported since before Odyssey
+            places, err = finder.search_footfall(
+                species, ref, max_ly=radius,
+                skip=lambda r: hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r)))
+            if places:
+                m = places.matched
+                where = f"within {radius:g} ly of {ref}" if radius else f"within 2000 ly of {ref}"
+                err = (f"{m} planet{'s' if m != 1 else ''} {where} that nobody's reported since before Odyssey "
+                       f"suit{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
-                       + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)"
-                          if getattr(places, "checked", 0) else "") + "." + surest + left + left_mapped +
-                       " No shared data records footfall itself, so this goes by what does show it: nobody has "
-                       "mapped its biology with probes, no Codex site logged there, no report since Odyssey, and your "
-                       "journals. The species is a best guess from "
-                       "the planet."
+                       + f" (from {places.checked} planet{'s' if places.checked != 1 else ''} of its types and "
+                         "atmospheres Spansh found). Nobody has sent in data on them since Odyssey brought "
+                         "footfall, so the first footfall should still be free; someone who shares no data could "
+                         "still have been there. The species is a best guess from the planet."
                        + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")
                        + " Double-click one to plot a course.")
-            elif places:
-                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest + left + left_mapped +
-                       f" There's no environment data for {species}, so they aren't ranked by it. Double-click one to "
-                       "plot a course.")
             return places, err
         places, err = finder.search_species(species, ref, size=60, skip=done, max_ly=radius)
         hidden = getattr(places, "hidden", 0)
@@ -1219,53 +1174,6 @@ class ExobioPanel(EDPage):
         elif places and not err:
             err = f"{len(places)} found {near}, nearest first. Double-click one to plot a course."
         return places, err
-
-    @staticmethod
-    def _crosscheck_note(places, err, species, near) -> str:
-        """The result line for the cross-checked footfall search."""
-        from . import finder
-        n_sys = getattr(places, "crosschecked", 0)
-        taken = getattr(places, "taken", 0)
-        sure = getattr(places, "sure", 0)
-        down = []
-        if n_sys and not getattr(places, "canonn_ok", 0):
-            down.append("Canonn")
-        if n_sys and not getattr(places, "edsm_ok", 0):
-            down.append("EDSM")
-        dbs = (f" {' and '.join(down)} didn't answer, so {'that check was' if len(down) == 1 else 'those checks were'}"
-               " skipped." if down else "")
-        gone = (f" {taken} more {'was' if taken == 1 else 'were'} left out: Canonn shows someone has been down "
-                f"there (organic scans, surface Codex reports or points of interest)." if taken else "")
-        gone += SamplingMapped.note(places)
-        if not places:
-            return (err or f"No planets {near} without a known first footfall suit {species}.") + dbs
-        m = getattr(places, "matched", 0)
-        envs = exoenv.environments(species)
-        head = (f"{m} planet{'s' if m != 1 else ''} {near} without a known first footfall suit{'s' if m == 1 else ''} "
-                f"{species} ({exoenv.describe(species)})"
-                + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "") + "."
-                if envs else f"{len(places)} planets {near} with biological signals and no known first footfall "
-                             f"(there's no environment data for {species}, so they aren't ranked by it).")
-        return (head + f" Cross-checked the {n_sys} nearest system{'s' if n_sys != 1 else ''} with Canonn (organic "
-                "scans, surface Codex reports, points of interest on each planet) and EDSM (how many commanders have "
-                "visited). "
-                + (f"{sure} look{'s' if sure == 1 else ''} untouched (nobody's reported being down, and at most "
-                   f"{finder.QUIET_VISITORS} commanders have passed through), so they come first, then quieter systems "
-                   "before busy ones." if sure else "None look completely untouched, so quieter systems come first.")
-                + gone + dbs
-                + " Planets someone has mapped with probes, Spansh's Codex sites and your journals rule planets out too. Footfall itself is never shared, "
-                  "so a busy system is less sure." + (" The species is a best guess from the planet." if envs else "")
-                + " Double-click one to plot a course.")
-
-    def _footfall_method_changed(self, save=True):
-        """The Odyssey-report method's own option only applies to it; remember the choice."""
-        m = self.footfall_method.get()
-        self.include_recent_chk.configure(state="normal" if m == "odyssey" else "disabled")
-        settings = getattr(self.ctl, "settings", None)
-        if save and isinstance(settings, dict) and settings.get("exobio_footfall_method") != m:
-            settings["exobio_footfall_method"] = m
-            if getattr(self.ctl, "save_settings", None):
-                self.ctl.save_settings()
 
     def exobio_radius(self) -> float | None:
         """The search radius typed in (ly), None for no limit. A valid one is remembered."""
