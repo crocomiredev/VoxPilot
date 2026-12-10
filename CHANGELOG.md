@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.1
+- **HUD mod: Troubleshoot.** New checkboxes on the mod tab switch the mod's parts (the HUD, holograms, panels and menus) off one at a time, live, to find which one is behind a graphics problem (such as blocky nebulae). A part that's off leaves those shaders exactly as the game made them; with all three off, 3DMigoto runs with no changes to the game at all.
+
 ## 1.18.0
 - **Exobiology: find planets whose bio data hasn't been sold yet.** A new checkbox in FIND SPECIES lists planets with biological signals where nobody has logged any of the biology (so nobody has sold it, and the first-logged bonus should be there), leaving out planets where you've analysed anything. What grows there isn't known until someone scans it, so the species picked isn't used for this. It goes by players' shared data (Spansh), so a commander who shares nothing could have been there first.
 

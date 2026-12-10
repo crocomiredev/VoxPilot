@@ -501,6 +501,18 @@ class HudPanel(ttk.Frame):
         self.results_btn = ttk.Button(row, text="Show results", command=self.check_results)
         self.results_btn.pack(side="left", padx=6)
 
+        ttk.Label(f, text="Troubleshoot", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
+        ttk.Label(f, text="If something in the game looks wrong with the mod on (and fine without it), untick parts "
+                          "here one at a time and look again. It changes live: a part that's off leaves those "
+                          "shaders exactly as the game made them.", style="Dim.TLabel", wraplength=360,
+                  justify="left").pack(anchor="w")
+        on = hudmod.parts_on(self.store.data.get("mod_parts"))
+        self.part_vars = {}
+        for key, label in hudmod.PARTS.items():
+            v = tk.BooleanVar(value=key in on)
+            self.part_vars[key] = v
+            ttk.Checkbutton(f, text=label, variable=v, command=self.set_parts).pack(anchor="w")
+
         ttk.Label(f, text="Elite's own colour setting", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
         self.xml_lbl = ttk.Label(f, text="", style="Dim.TLabel", wraplength=360, justify="left")
         self.xml_lbl.pack(anchor="w")
@@ -714,6 +726,16 @@ class HudPanel(ttk.Frame):
         self.store.save()
         if hudmod.installed(self.game):
             self.apply(quiet=True)          # switches live (a quick settings reload)
+
+    def set_parts(self):
+        on = [k for k, v in self.part_vars.items() if v.get()]
+        self.store.data["mod_parts"] = None if len(on) == len(hudmod.PARTS) else on
+        self.store.save()
+        off = [hudmod.PARTS[k].lower() for k in hudmod.PARTS if k not in on]
+        self.log("HUD mod: " + (f"{', '.join(off)} switched off" if off else "every part switched on")
+                 + ". Look again in game (it changes live).", "good")
+        if hudmod.installed(self.game):
+            self._apply_mod(quiet=True)
 
     def toggle_check(self):
         on = not hudmod.status(self.game)["checking"]

@@ -276,6 +276,18 @@ UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
              ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
              ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
 REGEX_GROUPS = HUD_GROUPS + UI_GROUPS
+# Parts of the mod, which can be switched off one by one (Troubleshoot on the mod tab) to find the cause if
+# something in the game looks wrong. Switching a part off removes its patterns, so 3DMigoto leaves those shaders
+# exactly as the game made them.
+PARTS = {"hud": "The HUD", "holo": "Holograms", "panels": "Panels and menus"}
+
+
+def group_part(name: str) -> str:
+    return "holo" if "Holo" in name else "panels" if name.startswith("VoxPilotUi") else "hud"
+
+
+def parts_on(parts) -> set:
+    return set(PARTS) if parts is None else {p for p in parts if p in PARTS}
 _TEMP_REGS = {"vpA": "r900", "vpB": "r901", "vpC": "r902", "vpP": "r903", "vpT": "r904"}
 
 
@@ -553,7 +565,7 @@ def learn_holograms(game_dir, hashes) -> list[str]:
     _write(HOLO_LEARNED, json.dumps(learned, indent=1))
     ini = Path(game_dir) / "d3dx.ini"
     text = _read(ini)
-    if _is_ours(ini) and "[ShaderRegex" in text:
+    if _is_ours(ini) and "[ShaderRegex" in text and not re.search(r"switched off \(Troubleshoot\):.*holograms", text):
         text = re.sub(r"\r?\n\[ShaderOverrideVoxPilotHolo-[0-9a-f]{16}\]\r?\n(?:[^\[\r\n][^\r\n]*\r?\n)*", "\r\n",
                       text)
         i = text.index("[ShaderRegex")
@@ -563,7 +575,7 @@ def learn_holograms(game_dir, hashes) -> list[str]:
 
 
 def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True,
-                accent=None) -> str:
+                accent=None, parts=None) -> str:
     """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload (with `accent`, the menu
     text colour); `slots` is up to 10 (name, matrix[, accent]) presets on F13–F22; `panels` recolours panels
     and menus too (starport services etc.)."""
@@ -608,8 +620,14 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
         L += _matrix_lines(m) + _accent_lines(acc)
         if fade_ms:
             L += [f"transition={int(fade_ms)}", "transition_type=cosine"]
-    L += _holo_lines()
+    on = parts_on(parts)
+    if on != set(PARTS):
+        L += ["", "; switched off (Troubleshoot): " + ", ".join(PARTS[p].lower() for p in PARTS if p not in on)]
+    if "holo" in on:
+        L += _holo_lines()
     for name, pat, rep in REGEX_GROUPS:
+        if group_part(name) not in on:
+            continue
         L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}",
               "", f"[ShaderRegex{name}.Pattern]", pat,
               "", f"[ShaderRegex{name}.Pattern.Replace]"] + rep + \
@@ -874,7 +892,7 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
     if accent is None:
         accent = accent_of(data, name, matrix) if name else data.get("accent_current") or default_accent(matrix)
     text = config_text(matrix, slots, checking=checking, fade_ms=fade, panels=bool(data.get("mod_panels", True)),
-                       accent=tuple(accent))
+                       accent=tuple(accent), parts=data.get("mod_parts"))
     same_presets = _presets(text) == _presets(old_text)
     written = text != old_text
     if written:

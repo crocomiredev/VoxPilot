@@ -670,3 +670,14 @@ def test_hologram_shaders_recognised_and_learned(tmp_path, monkeypatch):
     assert "[ShaderOverrideVoxPilotHolo-1111111111111111]" in ini and ini.count("ShaderOverrideVoxPilotHolo-b8091a679addbe1b") == 1
     assert hm.learn_holograms(g, cands) == []                                # nothing new the second time
     assert (g / "d3dx.ini").read_text().count("[ShaderOverrideVoxPilotHolo-") == len(hm.holo_shaders())
+
+
+def test_parts_can_be_switched_off():
+    full = hm.config_text(hc.PRESETS["Gold"], [])
+    assert "[ShaderRegexVoxPilotHud1]" in full and "[ShaderRegexVoxPilotUiMain]" in full and "ShaderOverrideVoxPilotHolo" in full
+    no_holo = hm.config_text(hc.PRESETS["Gold"], [], parts=["hud", "panels"])
+    assert "ShaderRegexVoxPilotHudHolo" not in no_holo and "ShaderOverrideVoxPilotHolo" not in no_holo
+    assert "[ShaderRegexVoxPilotHud1]" in no_holo and "switched off (Troubleshoot): holograms" in no_holo
+    none = hm.config_text(hc.PRESETS["Gold"], [], parts=[])
+    assert "[ShaderRegex" not in none and "x10 = " in none        # 3DMigoto alone, settings still there
+    assert hm.parts_on(None) == set(hm.PARTS)
