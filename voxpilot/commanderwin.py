@@ -1087,6 +1087,10 @@ class ExobioPanel(EDPage):
                            "Find the nearest bodies where players have logged a species (most valuable first in the "
                            "list), leaving out bodies where you've already analysed it. Data: Spansh, from players' "
                            "Codex entries.")
+        self.unsold_only = tk.BooleanVar(value=False)
+        tk.Checkbutton(loc["row"], text="Only planets whose bio data hasn't been sold yet", variable=self.unsold_only,
+                       bg=ED["bg"], fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
+                       activeforeground=ED["bright"], font=self.f(10)).pack(side="left", padx=(4, 0))
         loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
             text=f"{loc['var'].get()}: worth {cr((C.species_info(name=loc['var'].get()) or {}).get('value', 0))} at Vista "
                  f"Genomics; samples {C.colony_range((C.species_info(name=loc['var'].get()) or {}).get('genus', ''))} m apart."))
@@ -1124,10 +1128,21 @@ class ExobioPanel(EDPage):
         from . import finder
         hist = C.bio_history(getattr(self.ctl, "store", None))
 
+        def ids(row):
+            return (str(row.get("name") or ""), row.get("system_id64", row.get("system_id", row.get("systemId64"))),
+                    row.get("body_id", row.get("bodyId")))
+
         def done(row):
-            sid = row.get("system_id64", row.get("system_id", row.get("systemId64")))
-            bid = row.get("body_id", row.get("bodyId"))
-            return hist.analysed(species, str(row.get("name") or ""), sid, bid)
+            return hist.analysed(species, *ids(row))
+        if self.unsold_only.get():
+            # planets nobody has logged (so nobody has sold) the biology of, and you haven't analysed anything on
+            organic = {v["name"] for v in C.exo_data()["species"].values()}
+            places, err = finder.search_unlogged_bio(ref, organic=organic, skip=lambda r: hist.analysed_any(*ids(r)))
+            if places:
+                err = (f"{len(places)} planets near {ref} with biological signals whose bio data nobody has sold yet "
+                       f"(no one has logged any of it), nearest first. The species there aren't known until "
+                       "someone scans them, so the one picked above isn't used. Double-click one to plot a course.")
+            return places, err
         places, err = finder.search_species(species, ref, size=60, skip=done)
         hidden = getattr(places, "hidden", 0)
         if places and hidden:

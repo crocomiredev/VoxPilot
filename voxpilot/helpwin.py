@@ -182,6 +182,11 @@ HELP["exobio"] = {
         ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
                          "it, leaving out bodies where you've already analysed that species (from your journals). "
                          "Double-click to plot a course."),
+        ("NOT SOLD YET", "Tick ONLY PLANETS WHOSE BIO DATA HASN'T BEEN SOLD YET to find planets with biological "
+                         "signals where nobody has logged any of the biology, so nobody has sold it (the first-logged "
+                         "bonus should still be there), and you haven't analysed anything. What lives there isn't "
+                         "known until someone scans it, so the species picked isn't used. This goes by the data "
+                         "players share (Spansh): someone who shares nothing could have been there."),
         ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
                     "suits) open on the Stations page."),
     ],

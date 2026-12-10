@@ -777,6 +777,16 @@ class BioHistory:
             return any(sp == s and self.names.get((a, b), "").lower() == bn for a, b, s in self.done)
         return False
 
+    def analysed_any(self, body_name: str = "", system_address=None, body_id=None) -> bool:
+        """Have you analysed any species on this body?"""
+        if system_address is not None and body_id is not None and \
+                any(a == system_address and b == body_id for a, b, _s in self.done):
+            return True
+        if body_name:
+            bn = body_name.lower()
+            return any(self.names.get((a, b), "").lower() == bn for a, b, _s in self.done)
+        return False
+
     def to_dict(self) -> dict:
         return {"files": self.files, "done": sorted(list(x) for x in self.done),
                 "names": [[a, b, n] for (a, b), n in self.names.items()]}

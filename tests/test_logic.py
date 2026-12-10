@@ -2555,3 +2555,30 @@ def test_session_ends_when_the_game_closes(tmp_path):
     new, old = log.sessions()
     assert old["ended"] and old["spent"] == 500 and abs(old["hours"] - 1.0) < 1e-6
     assert new["income"] == 40000 and not new.get("ended")
+
+
+def test_exobio_unsold_planets():
+    from voxpilot import commander as C
+    from voxpilot import finder as f
+    sent = {}
+
+    def post(body):
+        sent.update(body)
+        return {"results": [
+            {"system_name": "A", "name": "A 1", "distance": 5, "subtype": "Icy body", "system_id64": 1, "body_id": 3,
+             "signals": [{"name": "Biological", "count": 3}],
+             "landmarks": [{"subtype": "Bacterium Aurasus", "variant": "Teal"}]},       # logged: someone sold it
+            {"system_name": "B", "name": "B 2", "distance": 9, "subtype": "Rocky body", "system_id64": 2, "body_id": 4,
+             "signals": [{"name": "Biological", "count": 2}, {"name": "Geological", "count": 5}],
+             "landmarks": [{"subtype": "Fumarole"}]},                                     # only a geology site
+            {"system_name": "C", "name": "C 1", "distance": 12, "system_id64": 7, "body_id": 1,
+             "signals": [{"name": "Biological", "count": 1}]},                            # you analysed something here
+        ]}
+    h = C.BioHistory()
+    h.done.add((7, 1, "tussock pennata"))
+    places, err = f.search_unlogged_bio("Sol", post=post, organic={"Bacterium Aurasus", "Tussock Pennata"},
+                                        skip=lambda r: h.analysed_any(r["name"], r["system_id64"], r["body_id"]))
+    assert sent["filters"]["signals"][0]["name"] == "Biological"
+    assert [p.system for p in places] == ["B"] and places.hidden == 2
+    assert places[0].detail == "2 biological signals" and "nobody has logged" in places[0].extra
+    assert h.analysed_any("", 7, 1) and not h.analysed_any("", 2, 4)

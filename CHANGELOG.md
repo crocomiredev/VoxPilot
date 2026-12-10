@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.0
+- **Exobiology: find planets whose bio data hasn't been sold yet.** A new checkbox in FIND SPECIES lists planets with biological signals where nobody has logged any of the biology (so nobody has sold it, and the first-logged bonus should be there), leaving out planets where you've analysed anything. What grows there isn't known until someone scans it, so the species picked isn't used for this. It goes by players' shared data (Spansh), so a commander who shares nothing could have been there first.
+
 ## 1.17.3
 - **Earnings: sessions end when you close the game.** Before, THIS SESSION carried on counting time after you quit, so credits per hour kept dropping. Now it stops at the moment the game closed and says so; the next session starts when you load in. If Elite crashes or is killed without saying it's closing, VoxPilot notices the game is gone (after 5 quiet minutes) and ends the session at the last thing that happened.
 - The session log never joins a closed session onto the next one, even when the next journal starts without a game load.
