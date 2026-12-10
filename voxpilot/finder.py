@@ -1262,7 +1262,12 @@ EXPLORE_SEARCHES = {
 }
 
 
-def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, post=None):
+def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, post=None,
+                   max_ly: float | None = None):
+    """Spansh search, nearest first. max_ly: only results within that many light years of the reference (asked
+    of Spansh, and checked again here)."""
+    if max_ly:
+        filters = dict(filters, distance={"min": "0", "max": str(float(max_ly))})
     body = {"filters": filters, "reference_system": ref_system or "Sol",
             "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": 0}
     try:
@@ -1275,7 +1280,10 @@ def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, p
         return None, "Spansh sent back something unexpected."
     if data.get("error"):
         return None, str(data["error"])
-    return data.get("results") or [], ""
+    rows = data.get("results") or []
+    if max_ly:
+        rows = [r for r in rows if float(r.get("distance", 0) or 0) <= float(max_ly) + 0.01]
+    return rows, ""
 
 
 def search_systems(what: str, ref_system: str | None = None, size: int = 40, post=None) -> tuple[list, str]:
@@ -1310,11 +1318,12 @@ def search_bodies(what: str, ref_system: str | None = None, size: int = 40, post
 
 
 def search_species(species: str, ref_system: str | None = None, size: int = 40, post=None,
-                   skip=None) -> tuple[list, str]:
+                   skip=None, max_ly: float | None = None) -> tuple[list, str]:
     """Nearest bodies where players have logged this exobiology species (Codex landmarks). `skip(row)` -> True
     leaves a body out (e.g. one where you've already analysed this species); `.hidden` on the returned list
     says how many were left out."""
-    rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": [species]}}, ref_system, size, post)
+    rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": [species]}}, ref_system, size, post,
+                               max_ly)
     if rows is None:
         return [], err
     out = _PlaceList()
@@ -1330,11 +1339,11 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
     if not out and out.hidden:
         return out, (f"You've already analysed {species} on all {out.hidden} nearby bodies where it's logged. "
                      "Try another species.")
-    return out, ("" if out else f"No logged {species} found near {ref_system or 'Sol'}.")
+    return out, ("" if out else f"No logged {species} found {_within(ref_system, max_ly)}.")
 
 
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
-                        skip=None, species: str = "") -> tuple[list, str]:
+                        skip=None, species: str = "", max_ly: float | None = None) -> tuple[list, str]:
     """Nearest planets with biological signals where nobody has logged any of the biology yet (no exobiology
     Codex entries in players' shared data), so its bio data has never been sold as far as that data shows:
     the first-logged bonus is likely still there. organic: species names (to tell exobiology landmarks from
@@ -1349,11 +1358,11 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
         atms = exoenv.spansh_atmospheres(species)
         if atms:                    # ask Spansh for the right atmospheres first: far more candidates per search
             rows, err = _spansh_search(BODIES_URL, dict(bio, atmosphere={"value": atms}), ref_system,
-                                       max(size, 200), post)
+                                       max(size, 200), post, max_ly)
         if not rows:                # that filter failed or found nothing: rank the plain search instead
-            rows, err = _spansh_search(BODIES_URL, bio, ref_system, max(size, 200), post)
+            rows, err = _spansh_search(BODIES_URL, bio, ref_system, max(size, 200), post, max_ly)
     else:
-        rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post)
+        rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post, max_ly)
     if rows is None:
         return [], err
     names = {str(n).lower() for n in organic}
@@ -1383,12 +1392,16 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
         out.extend(close)
         del out[max(size, 60):]
         if not out:
-            return out, (f"None of the unlogged planets with biological signals near {ref_system or 'Sol'} suit "
+            return out, (f"None of the unlogged planets with biological signals {_within(ref_system, max_ly)} suit "
                          f"{species} (it needs {exoenv.describe(species)}). Try another species, or search from "
                          "somewhere else.")
         return out, ""
-    return out, ("" if out else f"Every planet with biological signals near {ref_system or 'Sol'} already has its "
-                                "biology logged. Try again from somewhere further out.")
+    return out, ("" if out else f"Every planet with biological signals {_within(ref_system, max_ly)} already has its "
+                                "biology logged. Try a bigger radius, or search from somewhere further out.")
+
+
+def _within(ref_system, max_ly) -> str:
+    return f"within {max_ly:g} ly of {ref_system or 'Sol'}" if max_ly else f"near {ref_system or 'Sol'}"
 
 
 class _PlaceList(list):

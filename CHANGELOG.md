@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.23.0
+- **Exobiology: search radius.** Type how many light years from where you are to search in **Within … ly** next to the species (blank means any distance). It's remembered, and applies to both the logged-species search and the unlogged-planets search.
+
 ## 1.22.0
 - **Hotkey to toggle listening:** Ctrl+F12 starts or stops listening from anywhere, Elite included. Either Ctrl key works.
 - **Settings > Hotkeys:** a new tab where you can change that hotkey (click the box and press a combination), turn it off or put the default back. It also has your push-to-talk key, VoxPilot's window shortcuts (Ctrl+S, Ctrl+1–9, Alt+Left) and the keys VoxPilot presses itself for the HUD mod (F13–F22, F24), which should stay unbound in Elite.

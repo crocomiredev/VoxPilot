@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
     "binds_include_other": False,
     "ack_text": "Yes?",
     "ptt_key": "Mouse4",
+    "exobio_radius": None,         # exobiology search radius in ly (None = any distance)
     "min_confidence": 0.55,
     "device": None,                # microphone index, None = system default
     "model_path": "",              # empty = first model found in ./models

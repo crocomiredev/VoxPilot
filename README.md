@@ -249,7 +249,7 @@ The **Combat** tile has three tabs:
 
 The **Exobiology** tile, for sampling alien life on foot (Odyssey). The **FIND SPECIES** tab finds the nearest bodies where players have logged a species (most valuable first in the list). **HOW TO GET STARTED** opens a step-by-step guide: the gear to buy, finding and mapping planets with life, taking three samples, the colony range for each genus, and selling.
 
-Find species leaves out bodies where you've already analysed that species (all three samples, from your journals). Other species on the same body still show.
+Find species leaves out bodies where you've already analysed that species (all three samples, from your journals). Other species on the same body still show. Type a radius in **Within … ly** to only search that far from your current system (blank means any distance); it's remembered.
 
 Tick **Only unlogged planets (bio data not sold yet) that suit this species** to look for planets with biological signals nobody has logged, ranked by how well they suit the species you picked: planet type, atmosphere, gravity, temperature, pressure and volcanism against where that species has been found. Planets that suit it come first, then ones that miss on one thing (it says which). It's a best guess from the planet, not a sighting.
 

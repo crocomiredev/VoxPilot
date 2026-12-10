@@ -1092,6 +1092,15 @@ class ExobioPanel(EDPage):
         tk.Checkbutton(loc["row"], text="Only unlogged planets (bio data not sold yet) that suit this species", variable=self.unsold_only,
                        bg=ED["bg"], fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
                        activeforeground=ED["bright"], font=self.f(10)).pack(side="left", padx=(4, 0))
+        # how far to look (light years from where you are; blank = no limit), remembered between sessions
+        tk.Label(loc["row"], text="Within", bg=ED["bg"], fg=ED["orange"], font=self.f(10)).pack(side="left",
+                                                                                               padx=(12, 4))
+        saved = (getattr(self.ctl, "settings", None) or {}).get("exobio_radius")
+        self.radius_var = tk.StringVar(value=f"{saved:g}" if saved else "")
+        tk.Entry(loc["row"], textvariable=self.radius_var, width=6, bg=ED["panel"], fg=ED["bright"],
+                 insertbackground=ED["bright"], relief="flat", font=self.f(10)).pack(side="left")
+        tk.Label(loc["row"], text="ly (blank: any distance)", bg=ED["bg"], fg=ED["dim"],
+                 font=self.f(9)).pack(side="left", padx=(4, 0))
         loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
             text=f"{loc['var'].get()}: worth {cr((C.species_info(name=loc['var'].get()) or {}).get('value', 0))} at Vista "
                  f"Genomics; samples {C.colony_range((C.species_info(name=loc['var'].get()) or {}).get('genus', ''))} m apart."
@@ -1129,6 +1138,8 @@ class ExobioPanel(EDPage):
         """Spansh search, minus bodies where you've already analysed this species (from your journals)."""
         from . import finder
         hist = C.bio_history(getattr(self.ctl, "store", None))
+        radius = self.exobio_radius()
+        near = f"within {radius:g} ly of {ref}" if radius else f"near {ref}"
 
         def ids(row):
             return (str(row.get("name") or ""), row.get("system_id64", row.get("system_id", row.get("systemId64"))),
@@ -1141,26 +1152,45 @@ class ExobioPanel(EDPage):
             # ranked by how well they suit the species picked above
             organic = {v["name"] for v in C.exo_data()["species"].values()}
             places, err = finder.search_unlogged_bio(ref, organic=organic, skip=lambda r: hist.analysed_any(*ids(r)),
-                                                     species=species)
+                                                     species=species, max_ly=radius)
             if places and exoenv.environments(species):
                 m = getattr(places, "matched", 0)
-                err = (f"{m} unlogged planet{'s' if m != 1 else ''} near {ref} suit{'s' if m == 1 else ''} {species} "
+                err = (f"{m} unlogged planet{'s' if m != 1 else ''} {near} suit{'s' if m == 1 else ''} {species} "
                        f"({exoenv.describe(species)}), nearest first"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "") + ". "
                        "Nobody has logged their biology, so it's a best guess from the planet, not a sighting."
                        + (" This species also depends on where in the galaxy it is."
                           if exoenv.needs_place(species) else "") + " Double-click one to plot a course.")
             elif places:
-                err = (f"{len(places)} planets near {ref} with biological signals whose bio data nobody has sold yet "
+                err = (f"{len(places)} planets {near} with biological signals whose bio data nobody has sold yet "
                        f"(no one has logged any of it), nearest first. There's no environment data for {species}, "
                        "so they aren't ranked. Double-click one to plot a course.")
             return places, err
-        places, err = finder.search_species(species, ref, size=60, skip=done)
+        places, err = finder.search_species(species, ref, size=60, skip=done, max_ly=radius)
         hidden = getattr(places, "hidden", 0)
         if places and hidden:
-            err = (f"{len(places)} found near {ref}, nearest first ({hidden} where you've already analysed {species} "
+            err = (f"{len(places)} found {near}, nearest first ({hidden} where you've already analysed {species} "
                    "left out). Double-click one to plot a course.")
+        elif places and not err:
+            err = f"{len(places)} found {near}, nearest first. Double-click one to plot a course."
         return places, err
+
+    def exobio_radius(self) -> float | None:
+        """The search radius typed in (ly), None for no limit. A valid one is remembered."""
+        txt = self.radius_var.get().strip().lower().replace("ly", "").replace(",", "").strip()
+        try:
+            r = float(txt) if txt else None
+        except ValueError:
+            r = None
+        if r is not None and r <= 0:
+            r = None
+        settings = getattr(self.ctl, "settings", None)
+        if isinstance(settings, dict) and settings.get("exobio_radius") != r:
+            settings["exobio_radius"] = r
+            save = getattr(self.ctl, "save_settings", None)
+            if save:
+                save()
+        return r
 
     def refresh(self):
         x = self.cmdr.exobio

@@ -2684,3 +2684,22 @@ def test_toggle_listening_hotkey():
     assert hotkeys.combo(s, "listen") is None and s["hotkeys"]["listen"] is None
     held.clear(); w.step(); held |= {"Insert"}; w.step()
     assert fired == ["listen", "listen"]
+
+
+def test_exobio_search_radius():
+    from voxpilot import finder as f, commander as C
+    names = {v["name"] for v in C.exo_data()["species"].values()}
+    sent = []
+
+    def post(body):
+        sent.append(body)
+        return {"results": [{"name": "A 1", "system_name": "A", "distance": 12.0,
+                             "landmarks": [{"subtype": "Bacterium Aurasus"}]},
+                            {"name": "B 1", "system_name": "B", "distance": 80.0,     # Spansh ignored the limit
+                             "landmarks": [{"subtype": "Bacterium Aurasus"}]}]}
+    places, err = f.search_species("Bacterium Aurasus", "Sol", post=post, max_ly=50)
+    assert sent[-1]["filters"]["distance"] == {"min": "0", "max": "50.0"} and [p.system for p in places] == ["A"]
+    places, err = f.search_species("Bacterium Aurasus", "Sol", post=post)
+    assert "distance" not in sent[-1]["filters"] and len(places) == 2
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": []}, organic=names, max_ly=25)
+    assert "within 25 ly of Sol" in err

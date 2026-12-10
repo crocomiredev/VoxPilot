@@ -181,7 +181,8 @@ HELP["exobio"] = {
         ("UNSOLD DATA", "Species you've finished but not sold, and their value. They're lost if you die."),
         ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
                          "it, leaving out bodies where you've already analysed that species (from your journals). "
-                         "Double-click to plot a course."),
+                         "Type a number in WITHIN … LY to only search that far from where you are (blank: any "
+                         "distance); it's remembered and applies to both searches. Double-click to plot a course."),
         ("NOT SOLD YET", "Tick ONLY UNLOGGED PLANETS (BIO DATA NOT SOLD YET) THAT SUIT THIS SPECIES to find planets "
                          "with biological signals where nobody has logged any of the biology, so nobody has sold it "
                          "(the first-logged bonus should still be there), and you haven't analysed anything. They're "
