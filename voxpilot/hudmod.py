@@ -967,13 +967,17 @@ def save_check(game_dir, res: dict):
         CHECK_REPORT.parent.mkdir(parents=True, exist_ok=True)
         cands = holo_candidates(game_dir)
         res = dict(res, holo=cands, learned=learn_holograms(game_dir, cands))
-        if cands:
-            # keep these (a few dozen at most): the rest of the export is deleted when the check stops
+        # keep copies of the hologram candidates and of every shader the mod patches (a hundred or so, small):
+        # the rest of the export is deleted when the check stops, and these show what the mod touched
+        keep = list(dict.fromkeys(cands + list(res.get("patched", [])) + list(res.get("ui_patched", []))))
+        if keep:
             CHECK_KEEP.mkdir(parents=True, exist_ok=True)
             for old in CHECK_KEEP.glob("*-ps.txt"):
                 old.unlink()
-            for h in cands:
-                _write(CHECK_KEEP / f"{h}-ps.txt", _read(Path(game_dir) / "ShaderCache" / f"{h}-ps.txt"))
+            for h in keep:
+                src = Path(game_dir) / "ShaderCache" / f"{h}-ps.txt"
+                if src.is_file():
+                    _write(CHECK_KEEP / f"{h}-ps.txt", _read(src))
         _write(CHECK_REPORT, check_report(game_dir, res))
         _write(CHECK_SUMMARY, json.dumps(dict(res, when=time.strftime("%Y-%m-%d %H:%M"))))
         return CHECK_REPORT
