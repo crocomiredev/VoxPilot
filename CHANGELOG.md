@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.0
+- **Hotkey to toggle listening:** Ctrl+F12 starts or stops listening from anywhere, Elite included. Either Ctrl key works.
+- **Settings > Hotkeys:** a new tab where you can change that hotkey (click the box and press a combination), turn it off or put the default back. It also has your push-to-talk key, VoxPilot's window shortcuts (Ctrl+S, Ctrl+1–9, Alt+Left) and the keys VoxPilot presses itself for the HUD mod (F13–F22, F24), which should stay unbound in Elite.
+
 ## 1.21.1
 - **Fixed: voice commands stopped pressing keys** ("Action failed ... expected LP_INPUT instance instead of pointer to INPUT"). The HUD mod's theme keys made a second key sender, which re-declared Windows' SendInput and broke the first one. VoxPilot now makes one sender, on its own handle to Windows, and shares it.
 

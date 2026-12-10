@@ -59,6 +59,9 @@ class Controller:
         self._journal_next = 0.0
         self.riches = None               # road to riches route (restored from data/riches_route.json)
         self.riches_busy = False
+        from . import hotkeys
+        self.hotkeys = hotkeys.Watcher(lambda: self.settings, lambda name: self.ui_events.append(("hotkey", name)))
+        self.hotkeys.start()
         self._ensure_profile()
         self._load_last_search()
         self._load_riches()
@@ -1197,6 +1200,7 @@ class Controller:
         threading.Thread(target=work, daemon=True, name="confirm-route").start()
 
     def shutdown(self):
+        self.hotkeys.stop()
         self.stop_listening()
         self.save_profile()
         self.save_settings()

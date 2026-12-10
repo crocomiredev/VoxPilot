@@ -2658,3 +2658,29 @@ def test_sendinput_made_once(monkeypatch):
     monkeypatch.setattr(keys, "_SENDINPUT", None)
     monkeypatch.setattr(keys, "_build_sendinput", lambda: made.append(1) or ("send", "mouse"))
     assert keys._make_sendinput() == keys._make_sendinput() == ("send", "mouse") and made == [1]
+
+
+def test_toggle_listening_hotkey():
+    from voxpilot import hotkeys
+    s = {}
+    assert hotkeys.combo(s, "listen") == {"key": "F12", "mods": ["LeftCtrl"]}       # default
+    assert hotkeys.describe(hotkeys.combo(s, "listen"))
+    held, fired = set(), []
+    w = hotkeys.Watcher(lambda: s, fired.append, is_down=lambda k: k in held)
+    held |= {"F12"}
+    w.step()
+    assert fired == []                                   # Ctrl isn't down
+    held |= {"RightCtrl"}                                # either Ctrl counts
+    w.step(); w.step()
+    assert fired == ["listen"]                           # once per press, not while held
+    held.clear(); w.step()
+    held |= {"F12", "LeftCtrl"}; w.paused = True; w.step()
+    assert fired == ["listen"]                           # paused while you choose a key
+    w.paused = False; held.clear(); w.step()
+    hotkeys.set_combo(s, "listen", "Insert", [])
+    held |= {"Insert"}; w.step()
+    assert fired == ["listen", "listen"]
+    hotkeys.set_combo(s, "listen", None)                 # switched off
+    assert hotkeys.combo(s, "listen") is None and s["hotkeys"]["listen"] is None
+    held.clear(); w.step(); held |= {"Insert"}; w.step()
+    assert fired == ["listen", "listen"]

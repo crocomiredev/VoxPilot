@@ -57,6 +57,8 @@ class App:
             self.nb.add(self.tab_setup, text="  General  ")
             self.nb.add(self.tab_listen, text="  Activation words & listening  ")
             self.nb.add(self.tab_voices, text="  Voices & replies  ")
+            self.tab_keys = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_keys, text="  Hotkeys  ")
             from .navedit import NavEditor
             self.tab_nav = NavEditor(self.nb, shell)
             self.nb.add(self.tab_nav, text="  Navigation bar  ")
@@ -71,12 +73,15 @@ class App:
             self.nb.add(self.tab_listen, text="  Activation words & listening  ")
             self.nb.add(self.tab_voices, text="  Voices & replies  ")
             self.nb.add(self.tab_setup, text="  Settings  ")
+            self.tab_keys = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_keys, text="  Hotkeys  ")
         self.el_voices: list[dict] = []
         self.board = None
         self._commands_tab()
         self._listen_tab()
         self._voices_tab()
         self._setup_tab()
+        self._hotkeys_tab()
         self._log_panel()
 
         self.load_profile_into_ui()
@@ -1912,6 +1917,85 @@ class App:
         self.ctl.speaker.rate = int(self.rate_var.get())
         self.ctl.save_settings()
 
+    # =====================================================================
+    # Hotkeys tab
+    # =====================================================================
+    def _hotkeys_tab(self):
+        from . import hotkeys
+        from .dialogs import KeyCapture
+        f = ttk.Frame(self.tab_keys, style="Panel.TFrame", padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Hotkeys", style="PanelH3.TLabel").pack(anchor="w")
+        ttk.Label(f, text="These work wherever you are, Elite included. The key still reaches the game too, so "
+                          "pick a combination you haven't bound in Elite.",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 8))
+        self.hotkey_caps = {}
+        for name, (title, what, _default) in hotkeys.HOTKEYS.items():
+            card = ttk.Frame(f, style="Card.TFrame", padding=(12, 8))
+            card.pack(fill="x", pady=4)
+            head = ttk.Frame(card, style="Card.TFrame")
+            head.pack(fill="x")
+            ttk.Label(head, text=title, style="Card.TLabel", font=UF(11, True)).pack(side="left")
+            ttk.Label(head, text=what, style="CardDim.TLabel").pack(side="left", padx=10)
+            row = ttk.Frame(card, style="Card.TFrame")
+            row.pack(fill="x", pady=(6, 0))
+            c = hotkeys.combo(self.ctl.settings, name)
+            cap = KeyCapture(row, c["key"] if c else None, c["mods"] if c else [], allow_mouse=False,
+                             allow_mods=True, on_change=lambda k, m, n=name: self._set_hotkey(n, k, m))
+            cap.pack(side="left")
+            # while you're choosing a key, the hotkey itself does nothing
+            cap.box.bind("<FocusIn>", lambda e: setattr(self.ctl.hotkeys, "paused", True), add="+")
+            cap.box.bind("<FocusOut>", lambda e: setattr(self.ctl.hotkeys, "paused", False), add="+")
+            ttk.Button(row, text="Turn off", style="Small.TButton",
+                       command=lambda n=name: self._set_hotkey(n, None, [], refresh=True)).pack(side="left",
+                                                                                              padx=10, anchor="n")
+            ttk.Button(row, text="Default", style="Small.TButton",
+                       command=lambda n=name: self._set_hotkey(n, hotkeys.HOTKEYS[n][2]["key"],
+                                                               hotkeys.HOTKEYS[n][2]["mods"], refresh=True)
+                       ).pack(side="left", anchor="n")
+            self.hotkey_caps[name] = cap
+
+        card = ttk.Frame(f, style="Card.TFrame", padding=(12, 8))
+        card.pack(fill="x", pady=4)
+        head = ttk.Frame(card, style="Card.TFrame")
+        head.pack(fill="x")
+        ttk.Label(head, text="Push-to-talk", style="Card.TLabel", font=UF(11, True)).pack(side="left")
+        ttk.Label(head, text="Hold it while you speak (when listening is set to Push-to-talk).",
+                  style="CardDim.TLabel").pack(side="left", padx=10)
+        row = ttk.Frame(card, style="Card.TFrame")
+        row.pack(fill="x", pady=(6, 0))
+        self.ptt_keys_lbl = ttk.Label(row, text="Key: " + keys.label(self.ctl.settings.get("ptt_key", "Mouse4")),
+                                      style="Card.TLabel")
+        self.ptt_keys_lbl.pack(side="left")
+        ttk.Button(row, text="Change key…", style="Small.TButton", command=self.pick_ptt).pack(side="left", padx=8)
+
+        for title, rows in (("In VoxPilot's window", hotkeys.APP_SHORTCUTS),
+                            ("Keys VoxPilot presses itself (leave them unbound in Elite)", hotkeys.SENT_KEYS)):
+            ttk.Label(f, text=title, style="PanelH3.TLabel").pack(anchor="w", pady=(12, 2))
+            for k, what in rows:
+                r = ttk.Frame(f, style="Panel.TFrame")
+                r.pack(fill="x")
+                ttk.Label(r, text=k, style="Panel.TLabel", width=18).pack(side="left")
+                ttk.Label(r, text=what, style="PanelDim.TLabel").pack(side="left")
+
+    def _set_hotkey(self, name, key, mods, refresh=False):
+        from . import hotkeys
+        hotkeys.set_combo(self.ctl.settings, name, key, mods)
+        self.ctl.save_settings()
+        if refresh and name in self.hotkey_caps:
+            cap = self.hotkey_caps[name]
+            cap.key, cap.mods = key, list(mods)
+            cap._render()
+        self.ctl.log(f"Hotkey for {hotkeys.HOTKEYS[name][0].lower()}: "
+                     f"{hotkeys.describe(hotkeys.combo(self.ctl.settings, name))}.", "dim")
+
+    def _hotkey(self, name):
+        from . import hotkeys
+        if name == "listen":
+            self.ctl.log(f"{hotkeys.describe(hotkeys.combo(self.ctl.settings, name))}: "
+                         + ("stop listening." if self.ctl.listening else "start listening."), "dim")
+            self.toggle_listening()
+
     def pick_ptt(self):
         k = PttDialog(self.root, self.ctl.settings.get("ptt_key")).show()
         if k:
@@ -1951,6 +2035,8 @@ class App:
         m = find_model(self.ctl.settings)
         self.model_lbl.configure(text=m.name if m else "Not installed. Run setup.bat")
         self.ptt_lbl.configure(text="Key: " + keys.label(self.ctl.settings.get("ptt_key", "Mouse4")))
+        if getattr(self, "ptt_keys_lbl", None) is not None:
+            self.ptt_keys_lbl.configure(text="Key: " + keys.label(self.ctl.settings.get("ptt_key", "Mouse4")))
         if self.ctl.missing_words:
             self.vocab_lbl.configure(text="⚠ These words aren't in the speech model's vocabulary, so phrases using "
                                           "them are skipped: " + ", ".join(self.ctl.missing_words))
@@ -2031,6 +2117,8 @@ class App:
                 self.do_app_action(data)
             elif kind == "crew":
                 self._crew_event(data)
+            elif kind == "hotkey":
+                self._hotkey(data)
             elif kind == "engines":
                 self.refresh_engines()
             elif kind == "gpu_done":

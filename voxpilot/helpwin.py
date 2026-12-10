@@ -442,6 +442,11 @@ HELP["settings"] = {
                                          "and which window must be active before keys are pressed."),
         ("VOICES & REPLIES", "Each crew member's voice (ElevenLabs, or free Windows and eSpeak voices) and the lines "
                              "they say."),
+        ("HOTKEYS", "Keys that work anywhere, Elite included. TOGGLE LISTENING (Ctrl+F12 to start with) starts or "
+                    "stops listening: click the box and press the combination you want, TURN OFF switches it off, "
+                    "DEFAULT puts back Ctrl+F12. Either Ctrl, Shift or Alt counts. The key still reaches the game, so "
+                    "pick one you haven't bound in Elite. The tab also has your push-to-talk key, VoxPilot's window "
+                    "shortcuts, and the keys VoxPilot presses itself for the HUD mod (leave those unbound)."),
         ("NAVIGATION BAR", "Which pages get a tab in the bar across the top, and their order: add, remove and move "
                            "them (up to 9; Ctrl+1 to Ctrl+9 follow the order). SETTINGS always stays. DEFAULT puts "
                            "back HOME · VOICE · CREW BOARD · STATIONS · SETTINGS."),

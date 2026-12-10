@@ -1,3 +1,3 @@
 """VoxPilot: free, offline voice commands for games."""
-__version__ = "1.21.1"
+__version__ = "1.22.0"
 GITHUB_REPO = "crocomiredev/VoxPilot"
