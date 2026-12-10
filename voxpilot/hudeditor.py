@@ -503,8 +503,10 @@ class HudPanel(ttk.Frame):
 
         ttk.Label(f, text="Troubleshoot", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
         ttk.Label(f, text="If something in the game looks wrong with the mod on (and fine without it), untick parts "
-                          "here one at a time and look again. It changes live: a part that's off leaves those "
-                          "shaders exactly as the game made them.", style="Dim.TLabel", wraplength=360,
+                          "here and restart Elite to look again (3DMigoto can't take a patch back out while the "
+                          "game runs). Quickest: untick all three first; if it's fixed, tick them back one at a "
+                          "time. A part that's off leaves those shaders exactly as the game made them.",
+                  style="Dim.TLabel", wraplength=360,
                   justify="left").pack(anchor="w")
         on = hudmod.parts_on(self.store.data.get("mod_parts"))
         self.part_vars = {}
@@ -733,7 +735,8 @@ class HudPanel(ttk.Frame):
         self.store.save()
         off = [hudmod.PARTS[k].lower() for k in hudmod.PARTS if k not in on]
         self.log("HUD mod: " + (f"{', '.join(off)} switched off" if off else "every part switched on")
-                 + ". Look again in game (it changes live).", "good")
+                 + ". Restart Elite to see the difference (3DMigoto can't remove a patch while the game runs).",
+                 "good")
         if hudmod.installed(self.game):
             self._apply_mod(quiet=True)
 

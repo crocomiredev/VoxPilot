@@ -356,8 +356,10 @@ HELP["hud"] = {
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. The check slows "
                          "loading, so it turns itself off when Elite closes (the results are kept)."),
         ("TROUBLESHOOT", "If something in the game looks wrong with the mod on, untick its parts (the HUD, "
-                         "holograms, panels and menus) one at a time on the mod tab and look again: it changes "
-                         "live. A part that's off leaves those shaders exactly as the game made them."),
+                         "holograms, panels and menus) on the mod tab and restart Elite to look again: 3DMigoto "
+                         "can't take a patch back out while the game runs. Untick all three first; if that fixes "
+                         "it, tick them back one at a time. A part that's off leaves those shaders as the game "
+                         "made them."),
         ("SMOOTH PLAY", "The mod adds a few instructions to HUD and menu pixels only. The first time Elite loads "
                         "each shader (first session after installing or updating), the mod checks it once and "
                         "caches the result, so expect a few hitches that session and none after. Themes on "

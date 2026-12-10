@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.2
+- **Troubleshoot needs an Elite restart.** 3DMigoto can add patches while the game runs but can't take one back out until it restarts, so unticking a part seemed to do nothing. The tab and help now say to restart Elite after changing them, and suggest unticking all three first.
+
 ## 1.18.1
 - **HUD mod: Troubleshoot.** New checkboxes on the mod tab switch the mod's parts (the HUD, holograms, panels and menus) off one at a time, live, to find which one is behind a graphics problem (such as blocky nebulae). A part that's off leaves those shaders exactly as the game made them; with all three off, 3DMigoto runs with no changes to the game at all.
 
