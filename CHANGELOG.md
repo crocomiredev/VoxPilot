@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0
+- **Settings > Voice lines: edit every line VoxPilot says.** One list with each crew role's lines, each command's reply, and VoxPilot's own lines that were fixed until now: station searches ("Searching, sir.", "Nearest is…"), plotting a course ("Plotting a course to {system}, sir.", "Course plotted. 3 jumps.", "I couldn't confirm the route…", "We're already in…") and Road to Riches (route ready, next stop, arriving at a stop…). Pick a line to change its words, give it several versions (one is picked at random), make it silent, preview it with example values or reset it. Words in {braces}, such as {system} or {jumps_text}, are filled in each time, and each line lists the ones it can use. A search box filters the list. Role and command lines are the same ones as on Voices & replies and the Commands tab, so edits show on both. VoxPilot's own lines still always use the free voice, never ElevenLabs.
+- **Switch off speech for actions that aren't voice commands.** Untick **Also speak for actions that aren't voice commands** on the Voice lines tab and VoxPilot stays quiet when you click Plot course (Station finder, Commander and Road to Riches pages) and when you arrive at a Road to Riches stop. Anything you ask for by voice is still answered. Each line on the tab says whether it's said after voice commands, after clicks too, or on its own.
+
 ## 1.25.0
 - **Exobiology: every signal gets its own row.** The Sampling list now shows each biological signal on a planet separately instead of one line per planet: its genus once you've mapped the planet, the species of that genus that suit the planet (from its atmosphere, gravity, temperature and so on), the species once you've scanned it, your samples (0–3, ✓ when analysed) and what it pays. Signals you haven't mapped yet show as unknown.
 

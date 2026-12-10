@@ -448,6 +448,12 @@ HELP["settings"] = {
                                          "and which window must be active before keys are pressed."),
         ("VOICES & REPLIES", "Each crew member's voice (ElevenLabs, or free Windows and eSpeak voices) and the lines "
                              "they say."),
+        ("VOICE LINES", "Every line VoxPilot can say, in one list: each crew role's lines, each command's reply, "
+                        "and VoxPilot's own lines for station searches, plotting a course and Road to Riches. Pick "
+                        "one to change its words (one version per row, picked at random; {braces} are filled in), "
+                        "make it silent, preview it or reset it. ALSO SPEAK FOR ACTIONS THAT AREN'T VOICE COMMANDS "
+                        "switches off the lines for clicks (Plot course buttons) and game events (arriving at a "
+                        "Road to Riches stop), so only what you ask for by voice is answered."),
         ("HOTKEYS", "Keys that work anywhere, Elite included. TOGGLE LISTENING (Ctrl+F12 to start with) starts or "
                     "stops listening: click the box and press the combination you want, TURN OFF switches it off, "
                     "DEFAULT puts back Ctrl+F12. Either Ctrl, Shift or Alt counts. The key still reaches the game, so "

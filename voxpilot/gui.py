@@ -80,6 +80,12 @@ class App:
         self._commands_tab()
         self._listen_tab()
         self._voices_tab()
+        from .voicelinesedit import VoiceLinesEditor
+        self.tab_lines = VoiceLinesEditor(self.nb, self)       # every spoken line, in one place
+        self.nb.insert(self.tab_keys, self.tab_lines, text="  Voice lines  ")
+        self.nb.bind("<<NotebookTabChanged>>", self._on_settings_tab, add="+")
+        if shell is not None:
+            self.settings_page.on_show = self._on_settings_tab   # the shell calls it when Settings opens
         self._setup_tab()
         self._hotkeys_tab()
         self._log_panel()
@@ -1340,6 +1346,16 @@ class App:
         self.refresh_tree()
         self.select_command(None)
         self._update_misc()
+        self.tab_lines.refresh()
+
+    def _on_settings_tab(self, _e=None):
+        """Opening Settings > Voice lines: show edits made on the other tabs since."""
+        try:
+            if self.nb.nametowidget(self.nb.select()) is self.tab_lines:
+                self._flush_phrases()
+                self.tab_lines.refresh()
+        except (KeyError, tk.TclError):
+            pass
 
     def on_profile_pick(self, _e=None):
         name = self.profile_var.get()

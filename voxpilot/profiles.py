@@ -26,6 +26,8 @@ DEFAULT_SETTINGS = {
     "prompt_after": 3.0,           # seconds of silence after the word before "Sir?" (0 = off)
     "say_timeout": True,           # say a line when the listening window ends
     "replies": True,               # spoken replies after commands
+    "speak_unprompted": True,      # also speak for actions that aren't voice commands (clicks, game events)
+    "voice_lines": {},             # your edits to VoxPilot's own lines (Settings > Voice lines; voicelines.py)
     "elevenlabs_key": "",          # encrypted (DPAPI)
     "el_model": "eleven_multilingual_v2",
     "el_auto": True,               # make missing voice clips on first use

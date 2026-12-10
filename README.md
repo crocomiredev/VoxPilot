@@ -118,7 +118,7 @@ Everything lives in one window, styled like Elite's panels (HUD orange on black,
 - **Listener (top-right corner):** shows whether VoxPilot is listening, which crew member is awake and your mic level, with a **LISTEN/STOP** button. Underneath, a ticker scrolls the last few things you said: new words type in from the right and older ones scroll off to the left, so you can see what VoxPilot heard. It's on screen only (see [Privacy](#privacy)), and you can turn it off in **Settings → Privacy**. It's visible on every page, and listening carries on whichever page you're on. Click **◰** to pop it out as a small always-on-top widget in the screen corner. It shows over Elite in borderless mode; drag to move it, click to bring VoxPilot back.
 - **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
   - **VoxPilot:** Voice commands (your commands and phrases), Crew board, Station finder, **Settings** and **Elite controls** (import your keybinds).
-- **Settings page** (SETTINGS tab or the Home tile): three tabs. **General** has the speech engine, microphone, privacy, updates, vJoy and the rest. **Activation words & listening** has how VoxPilot listens, the listening window, strictness, your activation words and the game-window check. **Voices & replies** has ElevenLabs, each role's voices and its reply lines. These used to be tabs of Voice commands, which now only edits your commands.
+- **Settings page** (SETTINGS tab or the Home tile): four main tabs. **General** has the speech engine, microphone, privacy, updates, vJoy and the rest. **Activation words & listening** has how VoxPilot listens, the listening window, strictness, your activation words and the game-window check. **Voices & replies** has ElevenLabs, each role's voices and its reply lines. **Voice lines** has every line VoxPilot can say, in one place. These used to be tabs of Voice commands, which now only edits your commands.
   - **Commander tools:** Ship loadout, Engineering, Trade, Mining, Exploration, Exobiology, Combat, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
 - **Help everywhere:** every tool has a **? HELP** button next to its title. It opens two tabs: how to use the tool, and how to get started with that activity in Elite (for example, how to start mining, from the ship and modules to selling).
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
@@ -331,6 +331,18 @@ Each command has a reply setting:
 - **Silent.**
 
 **▶ Hear it** plays a reply. **Generate voice lines** makes every line in one go (the full starter set is about 2,000 characters, well inside ElevenLabs' free monthly allowance). Clips are saved in `data\voice_cache` and replayed from there, so replies are instant and offline. Without an API key, replies use Windows' built-in voice.
+
+### Voice lines
+
+**Settings > Voice lines** has every line VoxPilot can say in one list, so you can change any of them:
+
+- **Crew roles:** each role's acknowledgements, what it says when woken, the pause prompt and the sign-off (the same lines as on Voices & replies).
+- **Command replies:** each command's reply (random acknowledgement, your own lines, or silent), grouped by category (the same setting as on the Commands tab).
+- **Station search, Plotting a course, Road to Riches:** VoxPilot's own lines, such as "Plotting a course to {system}, sir.", "Course plotted. {jumps_text}." and "Nearest is {station} in {system}, {distance}.". Words in `{braces}` are filled in each time; the list under the box shows which ones each line can use. Untick **Say this line** (or empty the box) to make one silent, and **Reset to default** puts the original back.
+
+Each line can have several versions, one per row, and one is picked at random. **▶ Preview** says it with example values. **Search** filters the list by name or by the words in a line.
+
+**Also speak for actions that aren't voice commands** (on the same tab) decides whether VoxPilot talks when you didn't ask by voice: clicking **Plot course** on the Station finder, Commander or Road to Riches pages ("Plotting a course…", "Course plotted"), or arriving at a Road to Riches stop. Turn it off and only things you say get a spoken answer. Each line says which kind it is.
 
 ### Free voices
 

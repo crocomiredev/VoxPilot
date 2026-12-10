@@ -13,6 +13,7 @@ import threading
 from . import actions, keys
 from .matcher import Matcher
 from .profiles import Store, find_model, new_profile
+from . import voicelines
 from .replies import ReplyPicker, new_role, reply_texts, role_for
 from .starter import upgrade_profile
 from .voicegen import VoiceBank
@@ -326,7 +327,7 @@ class Controller:
                 self.ui_events.append(("finder_pick", 0))
                 self.finder_window = 0.0
                 self._set_followup()
-                self.plot_course(st, word=w, line=f"Nearest is {st.name} in {st.system}. Plotting a course, sir.")
+                self.plot_course(st, word=w, line=("search.nearest_plot", dict(station=st.name, system=st.system)))
                 # (if it's in your current system, plot_course says so instead)
                 break
         if time.monotonic() >= self._journal_next:
@@ -429,6 +430,15 @@ class Controller:
         line = self.replies.for_role(self.role(word), kind)
         if line:
             self.say_as(word, line)
+        return line
+
+    def say_line(self, word: str | None, key: str, voiced: bool = True, **values) -> str | None:
+        """Say one of VoxPilot's own lines (Settings > Voice lines) as a crew member, in the free voice.
+        voiced: the action came from something you said. Lines for clicks and game events are skipped while
+        "speak for actions that aren't voice commands" is off. Returns what was said (None = nothing)."""
+        line = voicelines.pick(self.settings, self.replies, key, voiced, **values)
+        if line:
+            self.say_as(word, line, live=True)
         return line
 
     def ensure_roles(self):
@@ -766,8 +776,7 @@ class Controller:
                 p["text"], p["t0"] = joined, time.monotonic()      # still going: keep waiting
                 return
             if finder.incomplete(joined):
-                self.say_as(p["word"], "Sorry sir, I didn't catch an item. Try something like a 4A frame shift "
-                                       "drive or a material trader.", live=True)
+                self.say_line(p["word"], "search.no_item")
                 self.log(f'Station finder: nothing to look for in "{joined}".', "warn")
                 self.finder_pending = None
                 self._set_followup()
@@ -815,12 +824,9 @@ class Controller:
                 p["prompted"] = True
                 p["until"] = now + self.PENDING_GIVE_UP
                 self._set_followup()
-                line = self.replies._choose("finder_what", ["What should I look for, sir?", "Find what, sir?",
-                                                            "Go ahead, sir. What do you need?",
-                                                            "What are we looking for, sir?"])
-                if self.settings.get("finder_speak", True):
-                    self.say_as(p["word"], line, live=True)
-                self.log(f'🗣 "{line}" (say what to look for, no activation word needed)', "wake")
+                line = self.say_line(p["word"], "search.what") if self.settings.get("finder_speak", True) else None
+                self.log((f'🗣 "{line}" ' if line else "") + "(say what to look for, no activation word needed)",
+                         "wake")
         elif now > p["until"] and now - self._last_voice > 1.5:
             self.finder_pending = None
             self._set_followup()
@@ -837,7 +843,7 @@ class Controller:
             msg = "I didn't catch what to look for. Try a module, ship, commodity or service."
             self.log(f'Station finder: {msg} (heard "{text}")', "warn")
             if spoken and self.settings.get("finder_speak", True):
-                self.say_as(word, "Sorry sir, what should I look for?", live=True)
+                self.say_line(word, "search.empty")
             return None
         where = self.whereabouts()
         ref = where.system or "Sol"
@@ -846,8 +852,7 @@ class Controller:
                  + (f" (your ship needs a {dict(S='small', M='medium', L='large')[need]} pad)" if need else "")
                  + "…", "info")
         if spoken and self.settings.get("finder_speak", True):
-            self.say_as(word, self.replies._choose("finder_search", ["Searching, sir.", "One moment, sir.", "Checking now, sir.",
-                                                      "Looking that up, sir."]), live=True)
+            self.say_line(word, "search.searching")
         self.finder_busy = True
         self.finder_text = " ".join((text or "").split())
         self.ui_events.append(("finder_busy", (q, self.finder_text, spoken)))
@@ -877,7 +882,9 @@ class Controller:
             for n in q.notes:
                 self.log(n, "dim")
             if spoken and self.settings.get("finder_speak", True) and not (plot and res.stations):
-                self.say_as(word, finder.speak_summary(res), live=True)
+                line = voicelines.search_summary(self.settings, self.replies, res)
+                if line:
+                    self.say_as(word, line, live=True)
             if spoken:
                 self.finder_window = time.monotonic() + self.RESULTS_WINDOW
                 self._set_followup()
@@ -959,14 +966,14 @@ class Controller:
             msg = "I don't know where we are, sir. Start Elite, or type a start system."
             self.log("Road to Riches: " + msg.replace(", sir", ""), "warn")
             if spoken:
-                self.say_as(word, msg, live=True)
+                self.say_line(word, "riches.no_start")
             return
         self.riches_busy = True
         self.ui_events.append(("riches_busy", st))
         self.log(f"💰 Planning a Road to Riches route from {st.start} ({st.jump_range:g} ly jumps, "
                  f"{st.radius:g} ly radius, {st.max_systems} systems)…", "info")
         if spoken:
-            self.say_as(word, "Plotting a road to riches, sir. This can take a minute.", live=True)
+            self.say_line(word, "riches.planning")
 
         def work():
             try:
@@ -982,13 +989,12 @@ class Controller:
                          f"{riches.credits(route.total_value)} credits.", "good")
                 nxt = route.next_system()
                 if spoken and nxt:
-                    self.say_as(word, f"Route ready, sir. {n} systems worth about "
-                                      f"{riches.spoken_credits(route.total_value)}. First stop is {nxt.name}. "
-                                      "Say next riches system when you're ready.", live=True)
+                    self.say_line(word, "riches.ready", systems=n, value=riches.spoken_credits(route.total_value),
+                                  first=nxt.name)
             else:
                 self.log("Road to Riches: " + route.error, "warn")
                 if spoken:
-                    self.say_as(word, "I couldn't plot that route, sir. " + route.error, live=True)
+                    self.say_line(word, "riches.failed", error=route.error)
             self.ui_events.append(("riches", route))
         threading.Thread(target=work, daemon=True, name="riches").start()
 
@@ -999,19 +1005,19 @@ class Controller:
         r = self.riches
         if r is None or not r.systems:
             if spoken:
-                self.say_as(word, "There's no road to riches route yet, sir. Say plot a road to riches.", live=True)
+                self.say_line(word, "riches.no_route")
             self.log("Road to Riches: plan a route first.", "warn")
             return False
         nxt = next((s for s in r.systems if s.name == system), None) if system else r.next_system()
         if nxt is None:
             if spoken:
-                self.say_as(word, "That's the whole route done, sir. Time to cash in.", live=True)
+                self.say_line(word, "riches.done")
             self.log("Road to Riches: every stop reached.", "good")
             return False
         idx = r.systems.index(nxt) + 1
         worth = riches.spoken_credits(nxt.value(r.settings.use_mapping))
-        line = (f"Plotting a course to {nxt.name}, sir. Stop {idx} of {len(r.systems)}, "
-                f"{len(nxt.bodies)} bodies worth about {worth}.")
+        line = ("riches.next", dict(system=nxt.name, stop=idx, stops=len(r.systems), bodies=len(nxt.bodies),
+                                    value=worth))
         self.last_command = f"road to riches: {nxt.name}"
         self.ui_events.append(("riches_pick", nxt.name))
         return self.plot_course(nxt.name, word=word, from_click=not spoken, line=line if spoken else None)
@@ -1027,10 +1033,11 @@ class Controller:
         if here and here.bodies and self.settings.get("riches_announce", True):
             kinds = ", ".join(sorted({b.kind.lower() for b in here.bodies}))
             word = "navigator" if self.role("navigator") else None
-            self.say_as(word, f"Road to riches stop {r.systems.index(here) + 1}, sir. {len(here.bodies)} "
-                              f"{'body' if len(here.bodies) == 1 else 'bodies'} to "
-                              f"{'map' if r.settings.use_mapping else 'scan'}: {kinds}. Worth about "
-                              f"{riches.spoken_credits(here.value(r.settings.use_mapping))}.", live=True)
+            n = len(here.bodies)
+            self.say_line(word, "riches.arrived", voiced=False, stop=r.systems.index(here) + 1, bodies=n,
+                          bodies_text=f"{n} {'body' if n == 1 else 'bodies'}",
+                          task="map" if r.settings.use_mapping else "scan", kinds=kinds,
+                          value=riches.spoken_credits(here.value(r.settings.use_mapping)))
 
     def clear_riches(self):
         self.riches = None
@@ -1049,17 +1056,16 @@ class Controller:
         self.ui_events.append(("crew", ("idle",)))
         res = self.finder_result
         if not res or not res.stations:
-            self.say_as(word, "There's nothing to plot a course to yet, sir. Ask me to find something first.",
-                        live=True)
+            self.say_line(word, "search.nothing_to_plot")
             self.log("Plot a course: search for a station first.", "warn")
             return
         st = finder.pick_station(res.stations, target)
         if st is None:
             if isinstance(target, int):
-                self.say_as(word, f"I only have {len(res.stations)} results, sir.", live=True)
+                self.say_line(word, "search.only_n", count=len(res.stations))
                 self.log(f"Plot a course: there are only {len(res.stations)} results.", "warn")
             else:
-                self.say_as(word, f"I don't see {target} in the results, sir.", live=True)
+                self.say_line(word, "search.not_found", target=target)
                 self.log(f'Plot a course: "{target}" isn\'t in the last results.', "warn")
             return
         self.finder_window = 0.0
@@ -1091,16 +1097,18 @@ class Controller:
 
     def plot_course(self, station, word=None, from_click=False, line=None):
         """Plot a route to the station's system in the galaxy map, or, if you're already in that system,
-        point you at the station itself."""
+        point you at the station itself. from_click: you clicked a button (not a voice command), so the spoken
+        lines follow "speak for actions that aren't voice commands". line: (voice line key, values) to say
+        instead of "Plotting a course"."""
+        voiced = not from_click
         from . import finder
         system = station.system if hasattr(station, "system") else str(station)
         name = getattr(station, "name", "") or ""
         where = self.whereabouts()
         here = finder.same_system(where.system, system) and bool(name)
         if here and where.docked_at and finder.same_system(where.docked_at, name):
-            msg = f"We're already docked at {name}, sir."
             if self.settings.get("finder_speak", True):
-                self.say_as(word or self._finder_word(None), msg, live=True)
+                self.say_line(word or self._finder_word(None), "course.docked", voiced, station=name)
             self.log(f"🧭 You're already docked at {name}.", "good")
             return True
         copied = keys.set_clipboard(name if here else system)
@@ -1135,22 +1143,22 @@ class Controller:
             self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
         if here:
             ls = getattr(station, "arrival", None)
-            dist = f" {name} is {ls:,.0f} light seconds from the star." if isinstance(ls, (int, float)) else ""
-            line = (f"We're already in {system}, sir.{dist} I've opened the navigation panel so you can "
-                    f"select it.")
+            lsec = f"{ls:,.0f}" if isinstance(ls, (int, float)) else ""
+            line = ("course.in_system", dict(system=system, station=name, light_seconds=lsec,
+                                             arrival=f"{name} is {lsec} light seconds from the star. " if lsec else ""))
             note = (f"🧭 You're already in {system}, so there's no route to plot: {name}"
                     + (f" is {ls:,.0f} ls from the star" if isinstance(ls, (int, float)) else "")
                     + ". Opened the navigation panel (select it there and lock it as your destination)"
                     + (", name copied" if copied else "") + ".")
         else:
-            line = line or f"Plotting a course to {system}, sir."
+            line = line or ("course.plotting", dict(system=system))
             note = (f"🧭 Plotting a course to {system} in the galaxy map"
                     + (" (already open)" if focus == finder.GALAXY_MAP else "")
                     + (" (system name copied)" if copied else "") + ".")
             if acts and not self.test_mode:
-                self._confirm_route(system, word)
+                self._confirm_route(system, word, voiced=voiced)
         if self.settings.get("finder_speak", True):
-            self.say_as(word or self._finder_word(None), line, live=True)
+            self.say_line(word or self._finder_word(None), line[0], voiced, **line[1])
         self.log(note + (" (test mode: key presses only listed)" if self.test_mode else ""), "good")
         return True
 
@@ -1172,7 +1180,7 @@ class Controller:
         st = self._read_status()
         return int(st.get("GuiFocus", 0) or 0) if st else None
 
-    def _confirm_route(self, system: str, word=None, timeout: float = 45.0):
+    def _confirm_route(self, system: str, word=None, timeout: float = 45.0, voiced: bool = True):
         """Watch NavRoute.json until Elite writes a route ending at `system`, then say how many jumps it is.
         If none turns up, say the route couldn't be confirmed (the system may be out of range)."""
         from . import finder
@@ -1189,14 +1197,13 @@ class Controller:
                     n = len(route) - 1
                     self.log(f"🧭 Route to {system} plotted: {n} jump{'s' if n != 1 else ''}.", "good")
                     if self.settings.get("finder_speak", True):
-                        self.say_as(word or self._finder_word(None),
-                                    f"Course plotted. {n} jump{'s' if n != 1 else ''}.", live=True)
+                        self.say_line(word or self._finder_word(None), "course.plotted", voiced, system=system,
+                                      jumps=n, jumps_text=f"{n} jump{'s' if n != 1 else ''}")
                     return
             self.log(f"I couldn't confirm a route to {system}. Check the galaxy map: it may be out of range, "
                      "or the map didn't open.", "warn")
             if self.settings.get("finder_speak", True):
-                self.say_as(word or self._finder_word(None),
-                            f"I couldn't confirm the route to {system}, sir.", live=True)
+                self.say_line(word or self._finder_word(None), "course.not_confirmed", voiced, system=system)
         threading.Thread(target=work, daemon=True, name="confirm-route").start()
 
     def shutdown(self):

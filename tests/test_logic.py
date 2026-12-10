@@ -2800,3 +2800,90 @@ def test_sampling_lists_every_signal():
     assert sigs[0]["genus"] == "Aleoida" and "Aleoida Arcus" in sigs[0]["likely"] and not sigs[0]["species"]
     assert sigs[1]["species"] == "Bacterium Aurasus" and sigs[1]["samples"] == 2
     assert sigs[2]["genus"] == "" and sigs[3]["genus"] == ""          # not mapped yet
+
+
+def test_voice_lines_editable_with_placeholders():
+    """Settings > Voice lines: VoxPilot's own lines use your words, fill in {placeholders}, can be silenced."""
+    import random
+    from voxpilot import voicelines as VL
+    from voxpilot.replies import ReplyPicker
+    s, rp = {}, ReplyPicker(random.Random(2))
+    assert VL.pick(s, rp, "course.plotting", system="Sol") == "Plotting a course to Sol, sir."
+    VL.set_lines(s, "course.plotting", ["Laying in a course for {system}.", "  "])
+    assert VL.is_custom(s, "course.plotting")
+    assert VL.pick(s, rp, "course.plotting", system="Sol") == "Laying in a course for Sol."
+    VL.set_lines(s, "course.plotting", list(VL.BY_KEY["course.plotting"].defaults))   # same as default: forgotten
+    assert not VL.is_custom(s, "course.plotting") and "course.plotting" not in s.get("voice_lines", {})
+    VL.set_lines(s, "course.plotted", [])                                             # empty = silent
+    assert VL.pick(s, rp, "course.plotted", jumps_text="3 jumps") is None
+    VL.reset(s, "course.plotted")
+    assert VL.pick(s, rp, "course.plotted", jumps_text="3 jumps") == "Course plotted. 3 jumps."
+    VL.set_enabled(s, "search.searching", False)
+    assert VL.pick(s, rp, "search.searching") is None
+    VL.set_enabled(s, "search.searching", True)
+    assert VL.pick(s, rp, "search.searching") in VL.BY_KEY["search.searching"].defaults
+    # unknown or broken placeholders never crash: they're said as typed
+    assert VL.fill("Off to {sytem}, {system}.", {"system": "Sol"}) == "Off to {sytem}, Sol."
+    assert VL.fill("Broken {system", {"system": "Sol"}) == "Broken {system"
+    assert VL.fill("We're in {system}, sir. {arrival}Done.", {"system": "Sol", "arrival": ""}) == \
+        "We're in Sol, sir. Done."
+    for d in VL.CATALOGUE:                                       # every default fills in with its examples
+        for t in d.defaults:
+            assert "{" not in VL.example(d.key, t), (d.key, t)
+        assert d.trigger in VL.TRIGGERS and d.group in VL.GROUPS
+
+
+def test_voice_lines_for_actions_that_arent_voice_commands():
+    """Clicks and game events follow "Also speak for actions that aren't voice commands"; voice never does."""
+    from voxpilot import voicelines as VL
+    s = {"speak_unprompted": False}
+    assert VL.pick(s, None, "course.plotting", voiced=True, system="Sol")
+    assert VL.pick(s, None, "course.plotting", voiced=False, system="Sol") is None
+    assert VL.pick(s, None, "riches.arrived", voiced=False, stop=1) is None
+    s["speak_unprompted"] = True
+    assert VL.pick(s, None, "course.plotting", voiced=False, system="Sol")
+
+
+def test_search_summary_uses_voice_lines():
+    from voxpilot import finder as f, voicelines as VL
+    q = f.parse("find a 4a frame shift drive")
+    st = [f.Station("Big Port", "Wolf 359", 7.84, 80, "Orbis Starport", "L"),
+          f.Station("Small Port", "Wolf 359", 9.0, 90, "Outpost", "M")]
+    s = {}
+    assert VL.search_summary(s, None, f.SearchResult(q, st, "Sol")).endswith(
+        "Nearest is Big Port in Wolf 359, 7.8 light years away. I found 2 options.")
+    assert VL.search_summary(s, None, f.SearchResult(q, st[:1], "Sol")).endswith("7.8 light years away.")
+    VL.set_lines(s, "search.more", [])
+    VL.set_lines(s, "search.nearest", ["{station}, {distance}."])
+    assert VL.search_summary(s, None, f.SearchResult(q, st, "Sol")).endswith("Big Port, 7.8 light years away.")
+    assert "nearby, sir" in VL.search_summary(s, None, f.SearchResult(q, [], "Sol"))
+    VL.set_enabled(s, "search.nearest", False)
+    assert VL.search_summary(s, None, f.SearchResult(q, st, "Sol")) is None
+
+
+def test_plot_course_lines_editable_and_quiet_for_clicks(tmp_path):
+    import time as _t
+    from voxpilot import finder as f, voicelines as VL
+    from voxpilot.controller import Controller
+    ctl = Controller(_store(tmp_path))
+    said = []
+    ctl.speaker.say = lambda text, *a, **k: said.append(text)
+    ctl.test_mode = True
+    ctl.executor.test_mode = True
+    ctl._confirm_route = lambda *a, **k: None
+    ctl.whereabouts = lambda: f.Whereabouts(system="Sol")
+    VL.set_lines(ctl.settings, "course.plotting", ["Course for {system}, commander."])
+    assert ctl.plot_course("Wolf 359", word="navigator")                       # by voice
+    assert said == ["Course for Wolf 359, commander."]
+    said.clear()
+    ctl.settings["speak_unprompted"] = False
+    assert ctl.plot_course("Wolf 359", word="navigator", from_click=True)      # a Plot course button
+    assert said == []
+    ctl.plot_course("Wolf 359", word="navigator")                              # voice still answered
+    assert said == ["Course for Wolf 359, commander."]
+    said.clear()
+    ctl.whereabouts = lambda: f.Whereabouts(system="Wolf 359", docked_at="Big Port")
+    ctl.plot_course(f.Station("Big Port", "Wolf 359", 0.0, 80, "Orbis Starport", "L"), word="navigator",
+                    from_click=True)
+    _t.sleep(0.1)
+    assert said == []
