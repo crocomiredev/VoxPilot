@@ -1343,10 +1343,10 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
 
 
 # how hard to look for planets that suit a species: pages of results per query, and Spansh requests in all
-ENV_PAGE, ENV_PAGES, ENV_REQUESTS = 100, 4, 14
+ENV_PAGE, ENV_PAGES, ENV_REQUESTS = 100, 6, 20
 
 
-def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), skip=None):
+def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), skip=None, keep=None):
     """Candidate planets for a species, asking Spansh for its environments directly so most results already
     match: for each environment, its planet types, atmospheres, gravity and temperature (pressure and volcanism
     are checked here), several pages deep. If Spansh won't take a filter, or there still aren't enough exact
@@ -1363,9 +1363,7 @@ def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), 
     def exact_count():
         n = 0
         for r in rows:
-            if any(str(m.get("subtype", "")).lower() in names for m in (r.get("landmarks") or [])):
-                continue
-            if skip and skip(r):
+            if r.get("landmarks") or (skip and skip(r)) or (keep and not keep(r)):
                 continue
             if exoenv.best_match(r, species)[0] == 0:
                 n += 1
@@ -1415,22 +1413,25 @@ ODYSSEY_RELEASE = "2021-05-19"        # first footfall (on foot) came with Odyss
 
 def footfall_hint(row: dict) -> tuple[int, str]:
     """How sure we are nobody has set foot on a body, from what's shared (no game data says footfall directly:
-    the journal's WasFootfalled never reaches EDDN or Spansh). (0 best .. 2, why)."""
+    the journal's WasFootfalled never reaches EDDN or Spansh). (0 sure .. 1 unsure, why)."""
     up = str(row.get("updated_at") or row.get("updatedAt") or "")[:10]
     if up and up < ODYSSEY_RELEASE:
         return 0, "nobody's reported it since Odyssey: first footfall very likely free"
-    return 1, "no one has logged biology here: first footfall likely free"
+    if up:
+        return 1, f"reported since Odyssey ({up}): someone may have landed"
+    return 1, "no report date: someone may have landed"
 
 
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
-                        skip=None, species: str = "", max_ly: float | None = None, unfooted=None
-                        ) -> tuple[list, str]:
+                        skip=None, species: str = "", max_ly: float | None = None, unfooted=None,
+                        include_recent: bool = False) -> tuple[list, str]:
     """Nearest planets with biological signals where the first footfall is most likely still free. Nothing
     shared says so outright (Elite only writes footfall in your own journal), so it goes by what does show it:
     nobody has logged any of its biology in the Codex (sampling means walking there), no shared report of the
     body since Odyssey brought footfall (best), and your journals (`skip(row)` -> True leaves out a body you
     know has a footfall or where you've analysed something; `unfooted(row)` -> True: your own scan said nobody
-    had landed). organic: species names (to tell exobiology landmarks from other Codex sites).
+    had landed). organic: species names. Any Codex site on the body (biology or not) counts as a visit.
+    include_recent: also list bodies reported since Odyssey (someone may have landed: less sure).
     species: rank by how well each planet suits that species' preferred environment (planet type, atmosphere,
     gravity, temperature, pressure, volcanism): planets that suit it first, then ones that miss on one thing.
     Within each, the surest footfalls come first, then nearest."""
@@ -1438,22 +1439,25 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
     bio = EXPLORE_SEARCHES["Planets with biological signals"]
     envs = exoenv.environments(species) if species else []
     if envs:
-        rows, err = _environment_rows(species, bio, ref_system, max(size, 60), post, max_ly, organic, skip)
+        keep = None if include_recent else (lambda r: (unfooted and unfooted(r)) or footfall_hint(r)[0] == 0)
+        rows, err = _environment_rows(species, bio, ref_system, max(size, 60), post, max_ly, organic, skip, keep)
     else:
         rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post, max_ly)
     if rows is None:
         return [], err
-    names = {str(n).lower() for n in organic}
     out, close = _PlaceList(), []
     for r in rows:
-        logged = [m for m in (r.get("landmarks") or []) if str(m.get("subtype", "")).lower() in names]
-        if logged or (skip and skip(r)):
+        # any Codex site logged on the body (biology, geology, anything) means someone has been down there
+        if (r.get("landmarks") or []) or (skip and skip(r)):
             out.hidden += 1
             continue
         n = sum(int(x.get("count", 0) or 0) for x in (r.get("signals") or []) if x.get("name") == "Biological")
         signals = f"{n} biological signal{'s' if n != 1 else ''}"
         tier, why = (0, "your scan said nobody had landed: first footfall free") if unfooted and unfooted(r) \
             else footfall_hint(r)
+        if tier and not include_recent:
+            out.recent += 1
+            continue
         sub = f"  ·  {r.get('subtype')}" if r.get("subtype") else ""
         if not envs:
             p = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
@@ -1479,8 +1483,10 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
         del out[max(size, 60):]
         if not out:
             return out, (f"None of the planets with biological signals {_within(ref_system, max_ly)} that look "
-                         f"footfall-free suit {species} (it needs {exoenv.describe(species)}). Try another species, "
-                         "a bigger radius, or search from somewhere else.")
+                         f"footfall-free suit {species} (it needs {exoenv.describe(species)})"
+                         + (f"; {out.recent} more {'was' if out.recent == 1 else 'were'} reported since Odyssey, so someone may have landed (tick "
+                            "INCLUDE PLANETS REPORTED SINCE ODYSSEY to see them)" if out.recent else "")
+                         + ". Try another species, a bigger radius, or search from somewhere else.")
         return out, ""
     return out, ("" if out else f"Every planet with biological signals {_within(ref_system, max_ly)} looks like "
                                 "someone has set foot on it. Try a bigger radius, or search from somewhere further out.")
@@ -1493,6 +1499,7 @@ def _within(ref_system, max_ly) -> str:
 class _PlaceList(list):
     hidden = 0
     sure = 0
+    recent = 0                          # left out: reported since Odyssey (someone may have landed)
     matched = 0
     checked = 0
 

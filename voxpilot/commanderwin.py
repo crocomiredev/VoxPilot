@@ -1092,6 +1092,11 @@ class ExobioPanel(EDPage):
         tk.Checkbutton(loc["row"], text="Only planets without a first footfall that suit this species", variable=self.unsold_only,
                        bg=ED["bg"], fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
                        activeforeground=ED["bright"], font=self.f(10)).pack(side="left", padx=(4, 0))
+        self.include_recent = tk.BooleanVar(value=False)
+        tk.Checkbutton(loc["row"], text="Include planets reported since Odyssey (less sure)",
+                       variable=self.include_recent, bg=ED["bg"], fg=ED["dim"], selectcolor=ED["panel"],
+                       activebackground=ED["bg"], activeforeground=ED["bright"], font=self.f(9)).pack(side="left",
+                                                                                                      padx=(6, 0))
         # how far to look (light years from where you are; blank = no limit), remembered between sessions
         tk.Label(loc["row"], text="Within", bg=ED["bg"], fg=ED["orange"], font=self.f(10)).pack(side="left",
                                                                                                padx=(12, 4))
@@ -1154,24 +1159,27 @@ class ExobioPanel(EDPage):
             places, err = finder.search_unlogged_bio(
                 ref, organic=organic, species=species, max_ly=radius,
                 skip=lambda r: hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r)),
-                unfooted=lambda r: hist.unfooted(*ids(r)))
+                unfooted=lambda r: hist.unfooted(*ids(r)), include_recent=self.include_recent.get())
             sure = getattr(places, "sure", 0)
+            recent = getattr(places, "recent", 0)
+            left = (f" {recent} more {'was' if recent == 1 else 'were'} reported since Odyssey, so someone may have landed: they're left out "
+                    "(tick INCLUDE PLANETS REPORTED SINCE ODYSSEY to add them)." if recent else "")
             surest = (f" {sure} of them look{'s' if sure == 1 else ''} untouched since Odyssey (or your own scan "
-                      "said nobody had landed), so they come first." if sure else "")
+                      "said nobody had landed), so they come first." if sure and self.include_recent.get() else "")
             if places and exoenv.environments(species):
                 m = getattr(places, "matched", 0)
                 err = (f"{m} planet{'s' if m != 1 else ''} {near} without a known first footfall suit"
                        f"{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
                        + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)"
-                          if getattr(places, "checked", 0) else "") + "." + surest +
-                       " No shared data records footfall itself, so this goes by what does show it: nobody has "
-                       "logged biology there, and when the planet was last reported. The species is a best guess "
-                       "from the planet."
+                          if getattr(places, "checked", 0) else "") + "." + surest + left +
+                       " No shared data records footfall itself, so this goes by what does show it: no Codex site "
+                       "logged there, no report since Odyssey, and your journals. The species is a best guess from "
+                       "the planet."
                        + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")
                        + " Double-click one to plot a course.")
             elif places:
-                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest +
+                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest + left +
                        f" There's no environment data for {species}, so they aren't ranked by it. Double-click one to "
                        "plot a course.")
             return places, err

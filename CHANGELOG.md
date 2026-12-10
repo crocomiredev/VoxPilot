@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.24.1
+- **Exobiology: fewer planets that already have a first footfall.** The footfall search now only lists planets nobody has reported since Odyssey (or that your own scan said were untouched). Planets reported since may well have been landed on, so they're left out unless you tick **Include planets reported since Odyssey (less sure)**. Any Codex site on a planet, geology included, now counts as someone having been down there. It reads deeper into Spansh's results to make up the numbers. Planets you find already footfalled drop out on their own: your scan of them goes into your journal, and the next search leaves them out.
+
 ## 1.24.0
 - **Exobiology: search for planets without a first footfall** (instead of "unlogged"). No shared data records footfall itself (Elite only writes it in your journal; it never reaches EDDN or Spansh), so VoxPilot uses what does show it: nobody has logged biology there in the Codex, the planet hasn't been reported since Odyssey (surest, listed first), and your own journals: planets a scan of yours said had a footfall, or where you've walked, are left out, and ones your scan said nobody had landed on come first. Still ranked by how well each suits the species you picked. Your journals are read once more on the first search after updating, to learn the footfalls.
 

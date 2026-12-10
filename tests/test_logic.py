@@ -2571,17 +2571,17 @@ def test_exobio_unsold_planets():
              "landmarks": [{"subtype": "Bacterium Aurasus", "variant": "Teal"}]},       # logged: someone sold it
             {"system_name": "B", "name": "B 2", "distance": 9, "subtype": "Rocky body", "system_id64": 2, "body_id": 4,
              "signals": [{"name": "Biological", "count": 2}, {"name": "Geological", "count": 5}],
-             "landmarks": [{"subtype": "Fumarole"}]},                                     # only a geology site
+             "landmarks": []},
             {"system_name": "C", "name": "C 1", "distance": 12, "system_id64": 7, "body_id": 1,
              "signals": [{"name": "Biological", "count": 1}]},                            # you analysed something here
         ]}
     h = C.BioHistory()
     h.done.add((7, 1, "tussock pennata"))
-    places, err = f.search_unlogged_bio("Sol", post=post, organic={"Bacterium Aurasus", "Tussock Pennata"},
+    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic={"Bacterium Aurasus", "Tussock Pennata"},
                                         skip=lambda r: h.analysed_any(r["name"], r["system_id64"], r["body_id"]))
     assert sent["filters"]["signals"][0]["name"] == "Biological"
     assert [p.system for p in places] == ["B"] and places.hidden == 2
-    assert places[0].detail == "2 biological signals" and "first footfall likely free" in places[0].extra
+    assert places[0].detail == "2 biological signals" and "someone may have landed" in places[0].extra
     assert h.analysed_any("", 7, 1) and not h.analysed_any("", 2, 4)
 
 
@@ -2639,7 +2639,7 @@ def test_species_environment_ranks_unlogged_planets():
                  landmarks=[{"subtype": "Bacterium Aurasus"}]),
             dict(good, atmosphere="Thin Ammonia", surface_temperature=300, name="No 1", system_name="No",
                  distance=2.0, signals=sig, system_id64=4, body_id=1)]}
-    places, err = f.search_unlogged_bio("Sol", post=post, organic=names, species=arcus)
+    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic=names, species=arcus)
     assert sent[0]["filters"]["atmosphere"]["value"] == ["Thin Carbon dioxide"] and err == ""
     assert [p.system for p in places] == ["Good", "Hot"] and places.matched == 1 and places.hidden == 1
     assert places[0].detail == f"suits {arcus}" and "matches its environment" in places[0].extra
@@ -2654,12 +2654,12 @@ def test_species_environment_ranks_unlogged_planets():
     def loose(b):
         calls.append(b)
         return {"results": [] if len(calls) <= 2 else post(b)["results"]}
-    places, err = f.search_unlogged_bio("Sol", post=loose, organic=names, species=arcus)
+    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=loose, organic=names, species=arcus)
     assert "subtype" in calls[0]["filters"] and set(calls[1]["filters"]) == {"signals", "atmosphere"}
     assert set(calls[2]["filters"]) == {"signals"} and places.matched == 1
     # Spansh refusing a filter (an error) doesn't stop the search
     calls.clear()
-    places, err = f.search_unlogged_bio("Sol", post=lambda b: (calls.append(b), {"error": "bad filter"} if len(calls) == 1
+    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=lambda b: (calls.append(b), {"error": "bad filter"} if len(calls) == 1
                                         else post(b))[1], organic=names, species=arcus)
     assert places.matched == 1 and err == ""
 
@@ -2679,7 +2679,7 @@ def test_unlogged_bio_pages_for_more_exact_matches(monkeypatch):
             return {"results": []}
         return {"results": [dict(good, name=f"P{p}{i}", system_name=f"S{p}{i}", distance=p * 10 + i, system_id64=p * 10 + i,
                                  body_id=1) for i in range(3)]}
-    places, err = f.search_unlogged_bio("Sol", post=post, organic=names, species="Aleoida Arcus", size=60)
+    places, err = f.search_unlogged_bio("Sol", include_recent=True, post=post, organic=names, species="Aleoida Arcus", size=60)
     assert pages[:4] == [0, 1, 2, 3] and places.matched == 9          # went deeper than the first page
     assert [p.distance for p in places] == sorted(p.distance for p in places)
 
@@ -2765,5 +2765,15 @@ def test_first_footfall_search():
         return r["name"], r["system_id64"], r["body_id"]
     places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
                                         skip=lambda r: h.footfalled(*ids(r)), unfooted=lambda r: h.unfooted(*ids(r)))
-    assert [p.name for p in places] == ["Foo 3", "Old 1", "New 1"] and places.hidden == 1 and places.sure == 2
+    # by default only the sure ones: your scan said untouched, or nobody's reported it since Odyssey
+    assert [p.name for p in places] == ["Foo 3", "Old 1"] and places.hidden == 1 and places.sure == 2
+    assert places.recent == 1
     assert "your scan said nobody had landed" in places[0].extra and "since Odyssey" in places[1].extra
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
+                                        skip=lambda r: h.footfalled(*ids(r)), unfooted=lambda r: h.unfooted(*ids(r)),
+                                        include_recent=True)
+    assert [p.name for p in places] == ["Foo 3", "Old 1", "New 1"] and "may have landed" in places[2].extra
+    # any Codex site at all (not just biology) means someone has been down there
+    rows[2]["landmarks"] = [{"subtype": "Lava Spout", "type": "Geology"}]
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"})
+    assert "Old 1" not in [p.name for p in places]
