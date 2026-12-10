@@ -1344,7 +1344,7 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
 
 
 # how hard to look for planets that suit a species: pages of results per query, and Spansh requests in all
-ENV_PAGE, ENV_PAGES, ENV_REQUESTS = 100, 6, 20
+ENV_PAGE, ENV_PAGES, ENV_REQUESTS = 100, 8, 24
 
 
 def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), skip=None, keep=None):
@@ -1364,7 +1364,7 @@ def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), 
     def exact_count():
         n = 0
         for r in rows:
-            if r.get("landmarks") or (skip and skip(r)) or (keep and not keep(r)):
+            if r.get("landmarks") or was_mapped_for_bio(r) or (skip and skip(r)) or (keep and not keep(r)):
                 continue
             if exoenv.best_match(r, species)[0] == 0:
                 n += 1
@@ -1410,6 +1410,13 @@ def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), 
 
 
 ODYSSEY_RELEASE = "2021-05-19"        # first footfall (on foot) came with Odyssey
+
+
+def was_mapped_for_bio(row: dict) -> bool:
+    """Has anyone mapped this body's biology with probes? Spansh only knows its genuses from a probe map
+    (SAASignalsFound, which lists genuses since Odyssey)."""
+    g = row.get("genuses")
+    return bool(g) and any((x.get("name") if isinstance(x, dict) else x) for x in g)
 
 
 def footfall_hint(row: dict) -> tuple[int, str]:
@@ -1595,6 +1602,11 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
         if (r.get("landmarks") or []) or (skip and skip(r)):
             out.hidden += 1
             continue
+        # someone mapped it with probes after Odyssey (the genuses only come from that): an exobiologist has been
+        # there, and they nearly always land. By far the commonest way a footfall hides from the databases.
+        if was_mapped_for_bio(r):
+            out.mapped += 1
+            continue
         nfail = exoenv.best_match(r, species)[0] if envs else 0
         if nfail > 1:
             continue
@@ -1670,6 +1682,7 @@ class _PlaceList(list):
     matched = 0
     checked = 0
     taken = 0                           # left out: Canonn shows someone has been down there (cross-check)
+    mapped = 0                          # left out: someone mapped its biology with probes (genuses known)
     crosschecked = 0                    # systems asked about (cross-check)
     canonn_ok = 0
     edsm_ok = 0

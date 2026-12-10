@@ -22,6 +22,15 @@ def cr(n) -> str:
         return "–"
 
 
+
+class SamplingMapped:
+    @staticmethod
+    def note(places) -> str:
+        """The line about planets left out because someone mapped their biology with probes."""
+        n = getattr(places, "mapped", 0)
+        return (f" {n} more {'was' if n == 1 else 'were'} left out: someone has mapped {'its' if n == 1 else 'their'} "
+                "biology with probes, and exobiologists who map nearly always land." if n else "")
+
 class EDPage(tk.Frame):
     """Title bar, Elite styling, tables and a refresh loop that only runs while the page is on screen."""
     TITLE = ""
@@ -1177,6 +1186,7 @@ class ExobioPanel(EDPage):
                 unfooted=lambda r: hist.unfooted(*ids(r)), include_recent=self.include_recent.get(), method=method)
             if method == "crosscheck":
                 return places, self._crosscheck_note(places, err, species, near)
+            left_mapped = SamplingMapped.note(places)
             sure = getattr(places, "sure", 0)
             recent = getattr(places, "recent", 0)
             left = (f" {recent} more {'was' if recent == 1 else 'were'} reported since Odyssey, so someone may have landed: they're left out "
@@ -1189,14 +1199,15 @@ class ExobioPanel(EDPage):
                        f"{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
                        + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)"
-                          if getattr(places, "checked", 0) else "") + "." + surest + left +
-                       " No shared data records footfall itself, so this goes by what does show it: no Codex site "
-                       "logged there, no report since Odyssey, and your journals. The species is a best guess from "
+                          if getattr(places, "checked", 0) else "") + "." + surest + left + left_mapped +
+                       " No shared data records footfall itself, so this goes by what does show it: nobody has "
+                       "mapped its biology with probes, no Codex site logged there, no report since Odyssey, and your "
+                       "journals. The species is a best guess from "
                        "the planet."
                        + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")
                        + " Double-click one to plot a course.")
             elif places:
-                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest + left +
+                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest + left + left_mapped +
                        f" There's no environment data for {species}, so they aren't ranked by it. Double-click one to "
                        "plot a course.")
             return places, err
@@ -1225,6 +1236,7 @@ class ExobioPanel(EDPage):
                " skipped." if down else "")
         gone = (f" {taken} more {'was' if taken == 1 else 'were'} left out: Canonn shows someone has been down "
                 f"there (organic scans, surface Codex reports or points of interest)." if taken else "")
+        gone += SamplingMapped.note(places)
         if not places:
             return (err or f"No planets {near} without a known first footfall suit {species}.") + dbs
         m = getattr(places, "matched", 0)
@@ -1241,7 +1253,7 @@ class ExobioPanel(EDPage):
                    f"{finder.QUIET_VISITORS} commanders have passed through), so they come first, then quieter systems "
                    "before busy ones." if sure else "None look completely untouched, so quieter systems come first.")
                 + gone + dbs
-                + " Spansh's Codex sites and your journals rule planets out too. Footfall itself is never shared, "
+                + " Planets someone has mapped with probes, Spansh's Codex sites and your journals rule planets out too. Footfall itself is never shared, "
                   "so a busy system is less sure." + (" The species is a best guess from the planet." if envs else "")
                 + " Double-click one to plot a course.")
 

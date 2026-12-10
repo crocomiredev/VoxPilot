@@ -2969,3 +2969,19 @@ def test_cross_check_with_species_environment():
     assert [p.name for p in places] == ["Near 1", "Far 1"] and places.matched == 1 and places.taken == 1
     assert "matches its environment" in places[0].extra and "EDSM: no visits logged" in places[0].extra
     f._CROSS_CACHE.clear()
+
+
+def test_footfall_search_leaves_out_probe_mapped_planets():
+    from voxpilot import finder as f
+    sig = [{"name": "Biological", "count": 2}]
+    rows = [{"name": "M 1", "system_name": "M", "distance": 1.0, "system_id64": 1, "body_id": 1, "signals": sig,
+             "updated_at": "2019-01-01", "genuses": [{"name": "Bacterium"}]},          # someone mapped it
+            {"name": "U 1", "system_name": "U", "distance": 2.0, "system_id64": 2, "body_id": 1, "signals": sig,
+             "updated_at": "2019-01-01", "genuses": []}]
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic=set())
+    assert [p.name for p in places] == ["U 1"] and places.mapped == 1
+    assert f.was_mapped_for_bio(rows[0]) and not f.was_mapped_for_bio(rows[1]) and not f.was_mapped_for_bio({})
+    get = lambda url, params: {} if "edsm" in url else {"system": params["system"]}
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic=set(), method="crosscheck",
+                                        get=get)
+    assert [p.name for p in places] == ["U 1"] and places.mapped == 1
