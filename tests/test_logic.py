@@ -2610,3 +2610,42 @@ def test_classic_resets_to_orange_once_and_has_no_per_ship(tmp_path, monkeypatch
     hc.write_matrix(hc.PRESETS["Ice blue"], path=p, backup_dir=tmp_path / "bk")   # chosen later on purpose
     controller.Controller._reset_classic_once(fake)
     assert hc.read_matrix(p) == hc.PRESETS["Ice blue"]                            # only ever once
+
+
+def test_species_environment_ranks_unlogged_planets():
+    from voxpilot import exoenv, finder as f, commander as C
+    names = {v["name"] for v in C.exo_data()["species"].values()}
+    assert names <= set(exoenv.data())                       # every species VoxPilot lists has its environment
+    arcus = "Aleoida Arcus"          # CO2, rocky / high metal, 0.04-0.276 g, 175-180 K, no volcanism
+    good = {"subtype": "High metal content world", "atmosphere": "Thin Carbon dioxide", "gravity": 0.1,
+            "surface_temperature": 178, "surface_pressure": 0.03, "volcanism_type": "No volcanism"}
+    assert exoenv.best_match(good, arcus)[0] == 0
+    hot = dict(good, surface_temperature=190.4)
+    n, fails, _e = exoenv.best_match(hot, arcus)
+    assert n == 1 and fails[0].startswith("temperature 190 K (needs 175")
+    assert exoenv.best_match(dict(hot, atmosphere="Thin Ammonia"), arcus)[0] == 2
+    assert exoenv.best_match(dict(good, volcanism_type="Minor Water Magma"), arcus)[0] == 1
+    assert "Thin Carbon dioxide" in exoenv.spansh_atmospheres(arcus) and "175–180 K" in exoenv.describe(arcus)
+
+    sent = []
+
+    def post(body):
+        sent.append(body)
+        sig = [{"name": "Biological", "count": 3}]
+        return {"results": [
+            dict(hot, name="Far 1", system_name="Hot", distance=5.0, signals=sig, system_id64=1, body_id=1),
+            dict(good, name="Near 1", system_name="Good", distance=9.0, signals=sig, system_id64=2, body_id=1),
+            dict(good, name="Logged 1", system_name="Old", distance=1.0, signals=sig, system_id64=3, body_id=1,
+                 landmarks=[{"subtype": "Bacterium Aurasus"}]),
+            dict(good, atmosphere="Thin Ammonia", surface_temperature=300, name="No 1", system_name="No",
+                 distance=2.0, signals=sig, system_id64=4, body_id=1)]}
+    places, err = f.search_unlogged_bio("Sol", post=post, organic=names, species=arcus)
+    assert sent[0]["filters"]["atmosphere"]["value"] == ["Thin Carbon dioxide"] and err == ""
+    assert [p.system for p in places] == ["Good", "Hot"] and places.matched == 1 and places.hidden == 1
+    assert places[0].detail == f"suits {arcus}" and "matches its environment" in places[0].extra
+    assert "except temperature" in places[1].extra
+    # the atmosphere filter finding nothing falls back to ranking the plain biological-signals search
+    calls = []
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: (calls.append(b), {"results": [] if len(calls) == 1
+                                        else post(b)["results"]})[1], organic=names, species=arcus)
+    assert len(calls) == 2 and "atmosphere" not in calls[1]["filters"] and places.matched == 1

@@ -182,11 +182,15 @@ HELP["exobio"] = {
         ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
                          "it, leaving out bodies where you've already analysed that species (from your journals). "
                          "Double-click to plot a course."),
-        ("NOT SOLD YET", "Tick ONLY PLANETS WHOSE BIO DATA HASN'T BEEN SOLD YET to find planets with biological "
-                         "signals where nobody has logged any of the biology, so nobody has sold it (the first-logged "
-                         "bonus should still be there), and you haven't analysed anything. What lives there isn't "
-                         "known until someone scans it, so the species picked isn't used. This goes by the data "
-                         "players share (Spansh): someone who shares nothing could have been there."),
+        ("NOT SOLD YET", "Tick ONLY UNLOGGED PLANETS (BIO DATA NOT SOLD YET) THAT SUIT THIS SPECIES to find planets "
+                         "with biological signals where nobody has logged any of the biology, so nobody has sold it "
+                         "(the first-logged bonus should still be there), and you haven't analysed anything. They're "
+                         "ranked by how well each planet suits the species picked: its planet type, atmosphere, "
+                         "gravity, temperature, pressure and volcanism against where that species has been found "
+                         "(the hint under the list shows them). Planets that suit it come first, nearest first, then "
+                         "ones that miss on one thing (it says which). It's a best guess from the planet, not a "
+                         "sighting, and some species also depend on where in the galaxy you are. This goes by the "
+                         "data players share (Spansh): someone who shares nothing could have been there."),
         ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
                     "suits) open on the Stations page."),
     ],
@@ -358,6 +362,10 @@ HELP["hud"] = {
                                   "ship changes all of it together."),
         ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. Their shaders also draw stars "
                       "and lights, so the mod only acts while a known hologram is drawing."),
+        ("LEFT ALONE", "World shaders that end like the HUD (dust and particle clouds, nebulae, sky reflections, "
+                       "refraction, planets) are never touched, and the hologram patch only goes into hologram "
+                       "shaders, so the game rebuilds as few shaders as possible. The cockpit side panels' lines "
+                       "change only while their own texture is drawn, as in EDHM."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
                          "Elite's HUD shaders the mod recolours on your PC and which it missed. The check slows "
                          "loading, so it turns itself off when Elite closes (the results are kept)."),

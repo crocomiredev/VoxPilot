@@ -115,8 +115,22 @@ def holo_shaders() -> dict:
 # same "* cb1[90].y" as the HUD, which once made them recoloured and blocky). The anchor refuses them by looking
 # ahead through the declarations that follow it.
 _NO_VOLUME = r"(?![^\n]*\n(?:dcl_[^\n]*\n)*dcl_resource_texture3d)"
-HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])" + _NO_VOLUME
-SHARED_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])" + _NO_VOLUME
+# Plenty of world shaders end the same way as the HUD too: particles and dust (structured buffers, sprite
+# arrays), sky and reflections (cube maps), refraction over the scene (cb1[90].z), planets (cb1[72]). None of
+# EDHM's HUD shaders use any of these, so a flat-HUD shader that does is left alone (and never reassembled).
+_NOT_WORLD = (r"(?![\s\S]*?(?:dcl_resource_texture3d|dcl_resource_texturecube|dcl_resource_texture2darray|"
+              r"dcl_resource_structured|cb1\[90\]\.zzzz|cb1\[72\]\.))")
+# The big shared 3D shaders are only ever patched where they draw a hologram (the same two structures
+# holo_mode() recognises): the outline, or the hull family (23-entry material buffer, exactly 7 textures).
+# Without this the hologram patch went into ~60 world shaders that never needed it.
+_HOLO_ONLY = (r"(?=[\s\S]*?(?:"
+              r"dcl_constantbuffer CB2\[5\],[\s\S]*-cb2\[4\]\.xyzx, r\d+\.xxxx, cb2\[3\]\.xyzx"
+              r"|dcl_constantbuffer CB2\[23\],[^\n]*\n(?:dcl_(?!resource_texture2d)[^\n]*\n)*"
+              r"(?:dcl_resource_texture2d[^\n]*\n(?:dcl_(?!resource_texture2d)[^\n]*\n)*){7}(?!dcl_)))")
+HUD_ANCHOR = r"(?P<dcl>dcl_constantbuffer CB1\[91\])" + _NOT_WORLD
+# (the shared anchor starts at the shader model line, so the test sees every declaration whatever the order)
+SHARED_ANCHOR = (r"(?P<dcl>ps_5_0\n" + _HOLO_ONLY + r"(?![\s\S]*?dcl_resource_texture3d)[\s\S]*?"
+                 r"dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\])")
 SRC = r"(?P<src>-?[rv]\d+\.[xyzw]{4})"
 _REG_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
 _YZW_TAIL = r"(?P<line>mul (?P<reg>r\d+)\.yzw, " + SRC + r", cb1\[90\]\.yyyy\n)(?!// voxpilot-hud)"
@@ -218,6 +232,20 @@ REPLACE_LIGHT = (["${pre}${line}", "// voxpilot-light\\n",
                   "lt ${vpT}.x, v2.z, l(2.600000)\\n", "and ${vpP}.w, ${vpT}.x, l(1.000000)\\n"] +
                  _matrix_code("${c}", "${vpC}") +
                  ["add ${vpC}.xyz, ${vpC}.xyzx, -${c}.xyzx\\n", "mad ${c}.xyz, ${vpP}.wwww, ${vpC}.xyzx, ${c}.xyzx\\n"])
+# Cockpit pieces EDHM recolours by texture rather than by shader (its [TextureOverride] filter_index list). The
+# side panels' main lines are emissive geometry in the cockpit's G-buffer pass: the emissive output (o3) of
+# those flat-HUD-declared shaders goes through the matrix only while the side panel's own line texture
+# (EDHM's filter 214) is bound in t2. The group's command list puts that texture's filter into x16.
+TEX = 16
+TEX_FILTERS = {"7dc8b228": 214}        # texture hash (as EDHM lists it) -> filter_index
+PATTERN_PANEL_LINES = (HUD_ANCHOR + r"(?P<pre>[\s\S]*?)mul o3\.xyz, " + SRC + r", cb1\[90\]\.yyyy\n"
+                       r"(?!// voxpilot-panel)")
+REPLACE_PANEL_LINES = (["${dcl}${pre}", "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n", "// voxpilot-hud (panel lines)\\n",
+                        "mov o3.xyz, ${vpC}.xyzx\\n",
+                        "ld_indexable(texture1d)(float,float,float,float) ${vpP}.w, l(%d, 0, 0, 0), t120.xxxx\\n" % TEX,
+                        "eq ${vpP}.w, ${vpP}.w, l(214.000000)\\n", "if_nz ${vpP}.w\\n"] +
+                       _matrix_code("${vpC}", "o3") + ["endif\\n"])
+GROUP_COMMANDS = {"VoxPilotHudPanelLines": [f"x{TEX} = ps-t2", f"post x{TEX} = 0"]}
 HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
               ("VoxPilotHud3", PATTERN_REG, REPLACE_REG),
               ("VoxPilotHudHolo1", PATTERN_SHARED_REG, REPLACE_SHARED_REG),
@@ -225,6 +253,7 @@ HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTE
               ("VoxPilotHudHoloOut", PATTERN_SHARED_OUT, REPLACE_SHARED_OUT),
               ("VoxPilotHudLight", PATTERN_LIGHT, REPLACE_LIGHT),
               ("VoxPilotHudOut", PATTERN_OUT, REPLACE_OUT),
+              ("VoxPilotHudPanelLines", PATTERN_PANEL_LINES, REPLACE_PANEL_LINES),
               ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
 
 # ---- panels and menus (starport services, ship panels, galaxy map...) -----------------------------------
@@ -671,11 +700,14 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
         L += ["", "; switched off (Troubleshoot): " + ", ".join(PARTS[p].lower() for p in PARTS if p not in on)]
     if "holo" in on:
         L += _holo_lines()
+    if "hud" in on:
+        for h, f in TEX_FILTERS.items():
+            L += ["", f"[TextureOverrideVoxPilot-{h}]", f"hash = {h}", f"filter_index = {f}"]
     for name, pat, rep in REGEX_GROUPS:
         if group_part(name) not in on:
             continue
-        L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}",
-              "", f"[ShaderRegex{name}.Pattern]", pat,
+        L += ["", f"[ShaderRegex{name}]", "shader_model=ps_5_0", f"temps={group_temps(rep)}"] + \
+            GROUP_COMMANDS.get(name, []) + ["", f"[ShaderRegex{name}.Pattern]", pat,
               "", f"[ShaderRegex{name}.Pattern.Replace]"] + rep + \
              ["", f"[ShaderRegex{name}.InsertDeclarations]", "dcl_resource_texture1d (float,float,float,float) t120"]
     return "\r\n".join(L) + "\r\n"

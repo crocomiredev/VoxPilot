@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.21.0
+- **HUD mod: square nebulae fixed for good, and less work for the game.** The mod was still changing world shaders that only end like the HUD: dust and particle clouds, sky reflections, the scene seen through refraction, planets, and about 60 big shared 3D shaders that only needed the hologram patch for 3 of them. Every changed shader is rebuilt by 3DMigoto, so those are now left exactly as Elite made them: the HUD patch skips shaders with particle buffers, sprite arrays, cube maps, 3D textures, scene colour or planet data (none of EDHM's HUD shaders use any of them), and the hologram patch only goes into hologram shaders. Restart Elite once after updating so the old patches go away.
+- **HUD mod: the cockpit side panels' main lines take the theme**, as in EDHM: their glowing lines are recoloured only while the side panel's own line texture is drawn (EDHM's texture filter), so nothing else in the cockpit changes.
+- **Exobiology: the "not sold yet" search uses the species you pick.** Unlogged planets are ranked by how well they suit that species' preferred environment (planet type, atmosphere, gravity, temperature, pressure, volcanism): planets that suit it first, nearest first, then ones that miss on one thing, with what misses. The hint under the species list shows where it grows.
+
 ## 1.20.1
 - **Menus: the window's main colour is back.** 1.20.0 also recoloured flat shapes that Elite uses as layers and tints again when it builds a window, which left the main colour almost black. Those are left alone again.
 - **Menus: orange icons take the theme.** Icons and images drawn in strong HUD orange (mission board icons, faction logos, your ship's picture) now change with the theme. Portraits and photos aren't that saturated, so they keep their colours.

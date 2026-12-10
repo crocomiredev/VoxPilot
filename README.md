@@ -250,12 +250,14 @@ The **Exobiology** tile, for sampling alien life on foot (Odyssey). The **FIND S
 
 Find species leaves out bodies where you've already analysed that species (all three samples, from your journals). Other species on the same body still show.
 
+Tick **Only unlogged planets (bio data not sold yet) that suit this species** to look for planets with biological signals nobody has logged, ranked by how well they suit the species you picked: planet type, atmosphere, gravity, temperature, pressure and volcanism against where that species has been found. Planets that suit it come first, then ones that miss on one thing (it says which). It's a best guess from the planet, not a sighting.
+
 - **Biological signals** in the system you're in, from your FSS scans: each planet's signal count, its genuses once you map it with probes, how many species you've analysed there, and what that genus's species pay.
 - **Sampling:** the species you're sampling and how many of its three samples you have, with a live distance from your previous samples (from Elite's Status.json). It turns green when you're past the genus's colony range (500 m for Bacterium, 800 m for Osseus, and so on).
 - **Unsold data** and its value at Vista Genomics' standard rates (being the first to log a species pays up to five times more). Unsold data is lost if you die, so the page reminds you. It also shows what you've sold this session.
 - **FIND VISTA GENOMICS** and **FIND PIONEER SUPPLIES** search the nearest stations on the Stations page.
 
-Species payouts come from the EDMC-BioScan plugin's tables; colony ranges are the in-game Codex's. `tools\build_exobio.py` rebuilds the data.
+Species payouts come from the EDMC-BioScan plugin's tables; colony ranges are the in-game Codex's. `tools\build_exobio.py` rebuilds the data. Where each species grows (`exoenv.json`) is the Elite community's research (Canonn), from the same plugin's rulesets; `tools\build_exoenv.py` rebuilds it.
 
 ## Earnings
 

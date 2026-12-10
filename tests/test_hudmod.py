@@ -516,22 +516,30 @@ ret
 """
 
 
+# a shared shader with the hologram hull's structure (23-entry material buffer, exactly 7 textures)
+HULL_PS = HOLO_PS.replace("dcl_constantbuffer CB1[280], immediateIndexed\n",
+                          "dcl_constantbuffer CB1[280], immediateIndexed\ndcl_constantbuffer cb2[23], immediateIndexed\n"
+                          + "dcl_resource_texture2d (float,float,float,float) t0\n" * 7)
+
+
 def test_hologram_recoloured_only_where_hud_coloured():
     pytest.importorskip("numpy")
-    new, hit = hm.patch_groups(HOLO_PS)
+    assert hm.patch_groups(HOLO_PS)[1] == []          # other shared (world) shaders are never patched
+    new, hit = hm.patch_groups(HULL_PS)
     assert hit == ["VoxPilotHudHolo1"] and hm.patch_groups(new)[1] == []
+    HOLO_PS_ = HULL_PS
     red, orange, star = (0.7, 0.0, 0.0, 1), (1.0, 0.45, 0.0, 1), (1.0, 0.8, 0.5, 1)
     # not a hologram draw (x15 = 0: stars, lights, ships): nothing changes, whatever the colour
     for c in (red, orange, star):
-        assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, c) == c[:3]
+        assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, c) == c[:3]
     # mode 1, your hologram's hull: only HUD red goes through the matrix (the test matrix swaps red and blue)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, red, holo=1) == (0.0, 0.0, 0.7)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, orange, holo=1) == orange[:3]
+    assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, red, holo=1) == (0.0, 0.0, 0.7)
+    assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, orange, holo=1) == orange[:3]
     # mode 2, the target hologram: orange goes through, other colours don't
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, orange, holo=2) == (0.0, 0.45, 1.0)
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, star, holo=2) == star[:3]
+    assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, orange, holo=2) == (0.0, 0.45, 1.0)
+    assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, star, holo=2) == star[:3]
     # mode 3, the outline: everything
-    assert run_ui(HOLO_PS, (0, 0, 0, 0), 0, 0, star, holo=3) == (0.5, 0.8, 1.0)
+    assert run_ui(HOLO_PS_, (0, 0, 0, 0), 0, 0, star, holo=3) == (0.5, 0.8, 1.0)
     # the flat HUD shaders still recolour everything
     assert hm.patch_groups(HUD_PS)[1][0] == "VoxPilotHud1"
 
@@ -762,3 +770,43 @@ def test_orange_icons_inside_pictures_take_the_theme():
     # a portrait's skin and room colours: unchanged
     assert run_ui(UI_MAIN_PS, (0.8, 0.55, 0.4, 1), 1.0, 4, (1, 1, 1, 1)) == (0.8, 0.55, 0.4)
     assert run_ui(UI_MAIN_PS, (0.2, 0.3, 0.5, 1), 1.0, 4, (1, 1, 1, 1)) == (0.2, 0.3, 0.5)
+
+
+def test_world_effects_never_patched():
+    """Particles/dust, sky reflections, scene refraction and planets end like the HUD but are left alone."""
+    assert hm.patch_groups(HUD_PS)[1]
+    for extra in ("dcl_resource_structured t1, 96\n", "dcl_resource_texture2darray (float,float,float,float) t2\n",
+                  "dcl_resource_texturecube (float,float,float,float) t3\n",
+                  "dcl_resource_texture3d (float,float,float,float) t1\n"):
+        asm = HUD_PS.replace("dcl_input_ps linear v0.xyzw\n", extra + "dcl_input_ps linear v0.xyzw\n")
+        assert hm.patch_groups(asm)[1] == [], extra
+    for body in ("mul r0.xyz, r0.xyzx, cb1[90].zzzz\n", "mov r0.x, cb1[72].x\n"):
+        asm = HUD_PS.replace("mov o0.xyz, r0.xyzx", body + "mov o0.xyz, r0.xyzx")
+        assert hm.patch_groups(asm)[1] == [], body
+
+
+PANEL_LINES_PS = """ps_5_0
+dcl_globalFlags refactoringAllowed
+dcl_constantbuffer cb1[91], immediateIndexed
+dcl_constantbuffer cb2[62], immediateIndexed
+dcl_resource_texture2d (float,float,float,float) t2
+dcl_input_ps linear v0.xyzw
+dcl_output o0.xyzw
+dcl_output o3.xyzw
+dcl_temps 2
+mul r0.xyw, v0.xxxx, v0.xyxz
+mul o3.xyz, r0.xywx, cb1[90].yyyy
+mov o0.xyzw, l(0,0,0,0)
+ret
+"""
+
+
+def test_side_panel_lines_by_texture_like_edhm(tmp_path):
+    new, hit = hm.patch_groups(PANEL_LINES_PS)
+    assert hit == ["VoxPilotHudPanelLines"] and hm.patch_groups(new)[1] == []
+    assert "l(16, 0, 0, 0), t120" in new and "l(214.000000)" in new and "if_nz r903.w" in new
+    text = hm.config_text(hm.IDENTITY, [])
+    assert "[TextureOverrideVoxPilot-7dc8b228]\r\nhash = 7dc8b228\r\nfilter_index = 214" in text
+    sec = text.split("[ShaderRegexVoxPilotHudPanelLines]")[1].split("[ShaderRegexVoxPilotHudPanelLines.Pattern]")[0]
+    assert "x16 = ps-t2" in sec and "post x16 = 0" in sec
+    assert "TextureOverrideVoxPilot" not in hm.config_text(hm.IDENTITY, [], parts=["holo", "panels"])

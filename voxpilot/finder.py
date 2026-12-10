@@ -1334,33 +1334,66 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
 
 
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
-                        skip=None) -> tuple[list, str]:
+                        skip=None, species: str = "") -> tuple[list, str]:
     """Nearest planets with biological signals where nobody has logged any of the biology yet (no exobiology
     Codex entries in players' shared data), so its bio data has never been sold as far as that data shows:
     the first-logged bonus is likely still there. organic: species names (to tell exobiology landmarks from
-    other Codex sites). `skip(row)` -> True leaves one out (e.g. a planet you've analysed something on)."""
-    rows, err = _spansh_search(BODIES_URL, EXPLORE_SEARCHES["Planets with biological signals"], ref_system, size,
-                               post)
+    other Codex sites). `skip(row)` -> True leaves one out (e.g. a planet you've analysed something on).
+    species: rank by how well each planet suits that species' preferred environment (planet type, atmosphere,
+    gravity, temperature, pressure, volcanism): planets that suit it first, then ones that miss on one thing."""
+    from . import exoenv
+    bio = EXPLORE_SEARCHES["Planets with biological signals"]
+    envs = exoenv.environments(species) if species else []
+    rows = None
+    if envs:
+        atms = exoenv.spansh_atmospheres(species)
+        if atms:                    # ask Spansh for the right atmospheres first: far more candidates per search
+            rows, err = _spansh_search(BODIES_URL, dict(bio, atmosphere={"value": atms}), ref_system,
+                                       max(size, 200), post)
+        if not rows:                # that filter failed or found nothing: rank the plain search instead
+            rows, err = _spansh_search(BODIES_URL, bio, ref_system, max(size, 200), post)
+    else:
+        rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post)
     if rows is None:
         return [], err
     names = {str(n).lower() for n in organic}
-    out = _PlaceList()
+    out, close = _PlaceList(), []
     for r in rows:
         logged = [m for m in (r.get("landmarks") or []) if str(m.get("subtype", "")).lower() in names]
         if logged or (skip and skip(r)):
             out.hidden += 1
             continue
         n = sum(int(x.get("count", 0) or 0) for x in (r.get("signals") or []) if x.get("name") == "Biological")
-        out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
-                         f"{n} biological signal{'s' if n != 1 else ''}",
-                         "nobody has logged its biology yet" + (f"  ·  {r.get('subtype')}" if r.get("subtype") else ""),
-                         r.get("distance_to_arrival")))
+        signals = f"{n} biological signal{'s' if n != 1 else ''}"
+        if not envs:
+            out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                             signals, "nobody has logged its biology yet" +
+                             (f"  ·  {r.get('subtype')}" if r.get("subtype") else ""), r.get("distance_to_arrival")))
+            continue
+        nfail, fails, _env = exoenv.best_match(r, species)
+        if nfail > 1:
+            continue
+        place = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                      f"suits {species}" if not nfail else f"nearly suits {species}",
+                      signals + "  ·  " + ("matches its environment" if not nfail else "except " + fails[0]) +
+                      (f"  ·  {r.get('subtype')}" if r.get("subtype") else ""), r.get("distance_to_arrival"))
+        (out if not nfail else close).append(place)
+    if envs:
+        out.matched = len(out)
+        out.extend(close)
+        del out[max(size, 60):]
+        if not out:
+            return out, (f"None of the unlogged planets with biological signals near {ref_system or 'Sol'} suit "
+                         f"{species} (it needs {exoenv.describe(species)}). Try another species, or search from "
+                         "somewhere else.")
+        return out, ""
     return out, ("" if out else f"Every planet with biological signals near {ref_system or 'Sol'} already has its "
                                 "biology logged. Try again from somewhere further out.")
 
 
 class _PlaceList(list):
     hidden = 0
+    matched = 0
 
 
 def result_to_dict(res: SearchResult) -> dict:
