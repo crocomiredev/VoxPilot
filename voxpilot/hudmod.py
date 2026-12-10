@@ -103,12 +103,13 @@ def holo_mode(asm: str) -> int:
 
 def holo_shaders() -> dict:
     """The known hologram shaders plus the ones shader checks found on this PC."""
-    out = dict(HOLO_SHADERS)
+    out = {}
     try:
         learned = json.loads(_read(HOLO_LEARNED) or "{}")
         out.update({h: int(m) for h, m in learned.items() if re.fullmatch(r"[0-9a-f]{16}", h) and int(m) in (1, 2, 3)})
     except (ValueError, AttributeError):
         pass
+    out.update(HOLO_SHADERS)          # the built-in list wins: it's updated with what's been tried in game
     return out
 # Shaders that read a 3D texture are never HUD: the nebulae are drawn by stepping through one (and end with the
 # same "* cb1[90].y" as the HUD, which once made them recoloured and blocky). The anchor refuses them by looking

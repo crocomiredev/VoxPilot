@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.5
+- Hologram shaders a shader check learned on your PC no longer override VoxPilot's own settings for the same shaders (so the 1.19.4 hologram fix applies everywhere).
+
 ## 1.19.4
 - **HUD mod: in-cockpit holograms.** The hologram hull shaders now take the theme for all they draw (they only draw holograms, in the HUD's colours, as Elite's own colour setting treats them), not just their pure-red parts.
 - **Shader check keeps more:** copies of menu shaders the mod doesn't recognise yet, HUD-like ones it misses, and cockpit-lighting candidates, to extend the mod to the main menu, starport services and the light the HUD casts in the cockpit.
