@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.4
+- **HUD mod: in-cockpit holograms.** The hologram hull shaders now take the theme for all they draw (they only draw holograms, in the HUD's colours, as Elite's own colour setting treats them), not just their pure-red parts.
+- **Shader check keeps more:** copies of menu shaders the mod doesn't recognise yet, HUD-like ones it misses, and cockpit-lighting candidates, to extend the mod to the main menu, starport services and the light the HUD casts in the cockpit.
+
 ## 1.19.3
 - **HUD mod: blocky nebulae fixed.** A shader check showed the nebulae are drawn by a shader that ends exactly like a HUD shader, so the HUD part recoloured it and rebuilt it, which made the nebulae blocky. Shaders that read a 3D texture (as nebulae do) are now never patched; no HUD shader uses one. With every part of the mod back on, the nebulae should look as they do without it.
 

@@ -655,7 +655,7 @@ def test_hologram_shaders_recognised_and_learned(tmp_path, monkeypatch):
                            "dcl_immediateConstantBuffer { { 1.000000, 0, 0, 0} }\\ndcl_constantbuffer cb1[279], "
                            "immediateIndexed\\ndcl_constantbuffer cb2[23], immediateIndexed\\n"
                            + "dcl_resource_texture2d (float,float,float,float) t0\\n" * 7)
-    assert hm.holo_mode(hull) == 1
+    assert hm.holo_mode(hull) == 3
     g = make_game(tmp_path)
     hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
     (g / "ShaderCache").mkdir(exist_ok=True)

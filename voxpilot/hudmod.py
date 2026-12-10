@@ -77,8 +77,9 @@ IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 # A game update that changes a hologram shader's hash only stops that hologram recolouring.
 HOLO = 15
 HOLO_SHADERS = {
-    # December 2026 game update (from a shader check)
-    "b8091a679addbe1b": 1, "c99fe0e26fb7d976": 1, "96734f22312d1645": 3,
+    # December 2026 game update (from a shader check). The hull shaders draw only holograms, in the colours
+    # the HUD uses, so all of it goes through the theme (as Elite's own colour setting does)
+    "b8091a679addbe1b": 3, "c99fe0e26fb7d976": 3, "96734f22312d1645": 3,
     # before it (EDHM's shader set)
     "c4f04894e3f6ae79": 1, "29cb4ffbc78ebdfe": 1, "9798f7cba8194a6c": 2, "9c8893e01f362425": 3,
 }
@@ -96,7 +97,7 @@ def holo_mode(asm: str) -> int:
         return 3
     if ("dcl_constantbuffer cb2[23]," in low and "dcl_immediateconstantbuffer" in low
             and low.count("dcl_resource_texture2d") == 7):
-        return 1
+        return 3
     return 0
 
 
@@ -943,8 +944,21 @@ _reload_lock = threading.Lock()
 # for one game session: when Elite closes, VoxPilot saves the results and turns the export off.
 CHECK_REPORT = DATA_DIR / "hudmod" / "shader-check.txt"
 CHECK_SUMMARY = DATA_DIR / "hudmod" / "shader-check.json"
-CHECK_KEEP = DATA_DIR / "hudmod" / "check-shaders"      # copies of the hologram candidates, kept after a check
+CHECK_KEEP = DATA_DIR / "hudmod" / "check-shaders"
+_UI_TINT = re.compile(r"mad r\d+\.xyzw, r\d+\.xyzw, v\d\.xyzw, v\d\.xyzw")   # 2D UI: colour * tint + offset      # copies of the hologram candidates, kept after a check
 _SHARED_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\]", re.I)
+
+
+def light_candidates(game_dir) -> list[str]:
+    """Hashes of exported shaders that could be the cockpit's ambient (cabin) lighting: a lighting pass with
+    a 47-entry material buffer writing a colour and a single brightness value (as EDHM's cabin-light shader)."""
+    folder = Path(game_dir) / "ShaderCache"
+    out = []
+    for p in sorted(folder.glob("*-ps.txt")) if folder.is_dir() else []:
+        low = _read(p).lower()
+        if "dcl_output o1.x\n" in low and re.search(r"dcl_constantbuffer cb2\[4\d\]", low):
+            out.append(p.name[:16])
+    return out
 
 
 def holo_candidates(game_dir) -> list[str]:
@@ -973,7 +987,9 @@ def save_check(game_dir, res: dict):
         res = dict(res, holo=cands, learned=learn_holograms(game_dir, cands))
         # keep copies of the hologram candidates and of every shader the mod patches (a hundred or so, small):
         # the rest of the export is deleted when the check stops, and these show what the mod touched
-        keep = list(dict.fromkeys(cands + list(res.get("patched", [])) + list(res.get("ui_patched", []))))
+        keep = list(dict.fromkeys(cands + light_candidates(game_dir)
+                                  + list(res.get("patched", [])) + list(res.get("ui_patched", []))
+                                  + list(res.get("missed", [])) + list(res.get("ui_missed", []))))[:600]
         if keep:
             CHECK_KEEP.mkdir(parents=True, exist_ok=True)
             for old in CHECK_KEEP.glob("*-ps.txt"):
@@ -1037,7 +1053,8 @@ def check_shaders(game_dir) -> dict:
         asm = _read(p)
         res["total"] += 1
         low = asm.lower()
-        hud, ui = bool(_DCL_RE.search(asm)) and "cb1[90]" in low, "cb2[2].xxxx, l(" in low
+        hud = bool(_DCL_RE.search(asm)) and "cb1[90]" in low
+        ui = "cb2[2].xxxx, l(" in low or bool(_UI_TINT.search(low))
         if not (hud or ui):
             continue
         _new, hit = patch_groups(asm)
