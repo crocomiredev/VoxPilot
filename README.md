@@ -273,7 +273,7 @@ The **Colonisation** tile tracks construction sites you've docked at: progress, 
 
 ## Ship HUD colour
 
-The **Ship HUD colour** tile has two tabs, sharing your themes and per-ship choices. A third tab, **Skybox detail**, sharpens the background (see below).
+The **Ship HUD colour** tile has two tabs, sharing your themes (per-ship themes are on the mod tab only). A third tab, **Skybox detail**, sharpens the background (see below).
 
 **VOXPILOT MOD · LIVE** (the main way) is VoxPilot's own HUD mod, written from scratch. Colours change in game straight away, and switching ships fades the HUD to that ship's theme.
 
@@ -292,7 +292,7 @@ Both tabs have:
 
 - **Themes:** 16 premade themes (ice blue, blue with red enemies and green friends, purple, gold, military green, night amber and more), **Pick a colour…**, **Save as theme…** for your own, and **Reset to default** for standard orange.
 - **Preview:** a cockpit mock laid out like Elite's HUD, or **My screenshot**. Take a screenshot in Elite (F10), and VoxPilot recolours the HUD in it with the same maths Elite uses, so you see your real cockpit in the new colours. You can also **Choose screenshot…** with one saved from the web, such as a Sidewinder cockpit. Set **taken with** to the colours that screenshot shows. VoxPilot picks "Standard orange" for pictures from outside Elite's screenshot folder.
-- **Per ship:** the Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships.
+- **Per ship (mod only):** the mod's Ships tab lists ships from your journal. Give each one a theme, and VoxPilot detects when you switch ships. The Classic tab has one colour for every ship and never changes it on a ship switch.
 
 ### Skybox detail
 

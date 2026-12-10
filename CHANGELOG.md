@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.2
+- **Classic HUD colour: no more per-ship themes.** The Classic tab now sets one colour for every ship, and VoxPilot never changes Elite's own colour setting when you switch ships. Per-ship themes stay on the VoxPilot mod tab.
+- **Elite's own colour setting goes back to standard orange** (once, the next time VoxPilot starts while Elite is closed). Earlier versions changed it per ship, and it mixes with the mod's colours. The old file is backed up, and the Classic tab can still set a colour on purpose.
+
 ## 1.19.1
 - Shader check keeps copies of every shader the mod would patch (as well as the hologram candidates) in `data\hudmod\check-shaders`, to track down shaders the HUD patterns catch by mistake (such as the blocky nebulae).
 

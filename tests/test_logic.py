@@ -2265,7 +2265,8 @@ def test_hud_theme_saved_again_after_elite_closes(monkeypatch):
     def apply(s, startup=False):
         applied.append((s, startup))
         done.set()
-    fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply, _finish_hud_check=lambda: None)
+    fake = types.SimpleNamespace(current_ship=lambda: ship, apply_ship_hud=apply, _finish_hud_check=lambda: None,
+                                 _reset_classic_once=lambda: None)
     controller.Controller._hud_after_exit(fake)
     assert done.wait(5) and applied == [(ship, True)]
 
@@ -2592,3 +2593,20 @@ def test_nav_bar_tabs_are_customisable():
     assert tabs[0] == ("exobio", "EXOBIOLOGY")
     many = hub.nav_tabs([n for n, _l in hub.PAGES])
     assert len(many) == hub.MAX_NAV and many[-1][0] == "settings"
+
+
+def test_classic_resets_to_orange_once_and_has_no_per_ship(tmp_path, monkeypatch):
+    import types
+    from voxpilot import controller, hudcolor as hc
+    p = tmp_path / "GraphicsConfigurationOverride.xml"
+    monkeypatch.setattr(hc, "override_path", lambda: p)
+    monkeypatch.setattr(hc, "DATA_DIR", tmp_path)            # backups land here too
+    monkeypatch.setattr(hc.ThemeStore.__init__, "__defaults__", (tmp_path / "themes.json",))
+    hc.write_matrix(hc.PRESETS["Ice blue"], path=p, backup_dir=tmp_path / "bk")
+    logs = []
+    fake = types.SimpleNamespace(log=lambda m, k="": logs.append(m))
+    controller.Controller._reset_classic_once(fake)
+    assert hc.preset_name(hc.read_matrix(p)) == hc.DEFAULT_THEME and logs
+    hc.write_matrix(hc.PRESETS["Ice blue"], path=p, backup_dir=tmp_path / "bk")   # chosen later on purpose
+    controller.Controller._reset_classic_once(fake)
+    assert hc.read_matrix(p) == hc.PRESETS["Ice blue"]                            # only ever once

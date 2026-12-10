@@ -549,6 +549,7 @@ class Controller:
                     if not elite_running():
                         self.apply_ship_hud(self.journal.current, startup=True)
                         self._finish_hud_check()
+                        self._reset_classic_once()
                 return
             self._poll_status()
             for kind, data in self.journal.poll():
@@ -612,6 +613,23 @@ class Controller:
         from .finder import Whereabouts
         return Whereabouts()
 
+    def _reset_classic_once(self):
+        """Once (1.19.2): put Elite's own HUD colour setting back to standard orange. Earlier versions changed it
+        per ship, and it mixes with the mod's colours. Backed up first; the Classic tab can still set it."""
+        from . import hudcolor as hc
+        try:
+            store = hc.ThemeStore()
+            if store.data.get("classic_reset_1192"):
+                return
+            if hc.preset_name(hc.read_matrix()) != hc.DEFAULT_THEME:
+                hc.write_matrix(hc.IDENTITY)
+                self.log("Elite's own HUD colour setting is back to standard orange (it was set by the Classic "
+                         "method and mixes with the mod's colours). The old one is backed up.", "good")
+            store.data["classic_reset_1192"] = True
+            store.save()
+        except Exception:
+            pass
+
     def _finish_hud_check(self):
         """A shader check runs for one game session: once Elite has closed, keep its results and turn the
         shader export off again (it slows loading and can cause stutters)."""
@@ -639,12 +657,13 @@ class Controller:
                 if not elite_running():
                     self.apply_ship_hud(ship, startup=True)
                     self._finish_hud_check()
+                    self._reset_classic_once()
                     return
         threading.Thread(target=work, daemon=True, name="hud-after-exit").start()
 
     def apply_ship_hud(self, ship, startup: bool = False):
-        """Apply the HUD theme for this ship: live through VoxPilot's HUD mod if it's installed (fades in
-        straight away), else in Elite's own colour file (Elite shows it next time it starts)."""
+        """Apply the HUD theme for this ship through VoxPilot's HUD mod (fades in straight away). Without the
+        mod nothing happens: the Classic method has one colour for every ship."""
         from . import hudmod
         from . import hudcolor as hc
         store = hc.ThemeStore()
@@ -659,25 +678,8 @@ class Controller:
             store.save()
         if game is not None:
             self._apply_ship_hud_mod(store, game, ship, name, startup)
-            return
-        m = store.theme(name)
-        if not m:
-            return
-        cur = hc.read_matrix()
-        if all(abs(a - b) < 1e-6 for ra, rb in zip(cur, m) for a, b in zip(ra, rb)):
-            return
-        try:
-            hc.write_matrix(m)
-        except Exception as e:
-            self.log(f"Couldn't save the HUD theme for your {ship.type_name}: {e}", "warn")
-            return
-        store.data["applied"] = name
-        store.save()
-        when = ("It's ready for when you start Elite." if startup else
-                "Elite only reads its HUD colours when the game starts, so you'll see it after you restart Elite.")
-        self.log(f'🎨 HUD theme "{name}" saved for your {ship.label}. {when}', "good")
-        if not startup:
-            self.ui_events.append(("hud_pending", {"theme": name, "ship": ship.label}))
+        # per-ship themes only work through the mod: the Classic method (Elite's own colour file) keeps one
+        # colour for every ship and is never changed on a ship switch
 
     def _apply_ship_hud_mod(self, store, game, ship, name, startup):
         """Per-ship theme through VoxPilot's HUD mod: a preset key fades it in with no reload; anything else

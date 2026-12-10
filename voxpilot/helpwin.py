@@ -343,8 +343,9 @@ HELP["hud"] = {
                         "SCREENSHOT). SAVE AS THEME keeps your own."),
         ("APPLY", "APPLY NOW (mod) or APPLY TO ELITE (Classic). RESET TO DEFAULT puts Elite's orange back; UNDO "
                   "CHANGES goes back to what you had."),
-        ("PER SHIP", "On the Ships tab, give each ship its own theme and turn on switching automatically. With the "
-                     "mod, the HUD fades to the new ship's theme as you switch. The themes your ships use (up to "
+        ("PER SHIP", "On the mod's Ships tab, give each ship its own theme and turn on switching automatically: the "
+                     "HUD fades to the new ship's theme as you switch. (The Classic tab has one colour for every "
+                     "ship.) The themes your ships use (up to "
                      "10) sit on instant keys; others load with a quick settings reload."),
         ("PANELS AND MENUS", "RECOLOUR PANELS AND MENUS TOO also themes starport services, ship panels and other "
                              "menus: the window takes the theme's colour and text in Elite's orange takes the "

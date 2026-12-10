@@ -147,8 +147,8 @@ def draw_preview(cv, matrix, w: float, h: float, font=lambda size, bold=False: (
 
 
 class HudPage(ttk.Frame):
-    """The Ship HUD colour page: the VoxPilot mod tab (live, the main way) and a Classic tab (Elite's own colour
-    file, shows after a restart) as the fallback. Both share your themes and per-ship choices."""
+    """The Ship HUD colour page: the VoxPilot mod tab (live, the main way, with per-ship themes) and a Classic
+    tab (Elite's own colour file, shows after a restart) as the fallback. Both share your themes."""
 
     def __init__(self, master, log=None, store: "hc.ThemeStore | None" = None, current_ship=None):
         super().__init__(master)
@@ -327,7 +327,8 @@ class HudPanel(ttk.Frame):
                      "a few instructions to the HUD's shaders, so it's light on frame rate.")
         else:
             intro = ("Fallback: uses Elite's own colour setting. No mods, nothing running in the game, so your "
-                     "frame rate isn't affected, but Elite only reads it when the game starts.")
+                     "frame rate isn't affected, but Elite only reads it when the game starts. One colour for "
+                     "every ship (per-ship themes are on the VoxPilot mod tab).")
         ttk.Label(side, text=intro, style="Good.TLabel", wraplength=380, justify="left").pack(anchor="w", pady=(2, 8))
         nb = ttk.Notebook(side)
         nb.pack(fill="both", expand=True)
@@ -335,7 +336,8 @@ class HudPanel(ttk.Frame):
         if self.is_mod:
             self._mod_tab(nb)
         self._themes_tab(nb)
-        self._ships_tab(nb)
+        if self.is_mod:                   # per-ship themes are a mod feature (the Classic tab has none)
+            self._ships_tab(nb)
         self._advanced_tab(nb)
         if self.is_mod and hudmod.installed(self.game):
             nb.select(1)                  # set up already: straight to the themes
@@ -832,8 +834,9 @@ class HudPanel(ttk.Frame):
             self.themes.insert("end", "   ★ " + n)
             self._names.append(n)
         names = list(self.store.all_themes())
-        self.ship_combo.configure(values=names)
-        self.fb_combo.configure(values=["(leave as is)"] + names)
+        if self.is_mod:
+            self.ship_combo.configure(values=names)
+            self.fb_combo.configure(values=["(leave as is)"] + names)
         self._select_theme()
 
     def _theme_name(self, m=None):
@@ -924,6 +927,8 @@ class HudPanel(ttk.Frame):
         return out
 
     def fill_ships(self):
+        if not self.is_mod:
+            return
         cur = self.current_ship()
         self.ship_now.configure(text=f"Flying now: {cur.label}" if cur else
                                 "Flying now: unknown (start Elite, or check the journal folder)")
@@ -1109,8 +1114,8 @@ class HudPanel(ttk.Frame):
 
     def on_show(self):
         """Called when you switch to this page: pick up a ship change."""
-        self.auto.set(bool(self.store.data.get("auto", True)))
         if self.is_mod:
+            self.auto.set(bool(self.store.data.get("auto", True)))
             self.saved = self._read_saved()
             self._mod_refresh()
             self._status_text()
