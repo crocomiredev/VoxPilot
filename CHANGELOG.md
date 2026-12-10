@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.1
+- **Menus: the window's main colour is back.** 1.20.0 also recoloured flat shapes that Elite uses as layers and tints again when it builds a window, which left the main colour almost black. Those are left alone again.
+- **Menus: orange icons take the theme.** Icons and images drawn in strong HUD orange (mission board icons, faction logos, your ship's picture) now change with the theme. Portraits and photos aren't that saturated, so they keep their colours.
+- **Cockpit light:** every light right by you now goes through the theme (as EDHM's "XML" cabin lighting does), not just orange ones, so ships whose cabin glow isn't the classic orange (such as the Mandalay) change too.
+- Everything the mod changes takes its colours from the selected theme, so switching theme or ship changes all of it together.
+
 ## 1.20.0
 - **HUD mod: the cockpit light matches the HUD.** The orange light the HUD casts around your cockpit now takes the theme's colour. Like EDHM, only lights right by you (your cockpit) that are HUD orange change, so white cabin lights and lights outside stay as they are.
 - **Menus: flat panels and highlights take the theme.** The main menu's highlighted buttons, panel backgrounds and bars in starport services and other menus are drawn by a flat-colour shader the mod didn't recognise. It now does (with Panels and menus on), so every menu follows the current ship's theme.

@@ -739,14 +739,9 @@ ret
 """
 
 
-def test_flat_panels_and_highlights_take_the_theme():
-    pytest.importorskip("numpy")
-    # an orange highlight bar (vertex colour, flag 0): through the matrix (red and blue swapped)
-    out = run_ui(FLAT_PS, (0, 0, 0, 0), 0, 0, (0, 0, 0, 0), v2=(1.0, 0.45, 0.0, 1), v0=(1, 1, 1, 1))
-    assert out == (0.0, 0.45, 1.0)
-    # with panels and menus off, it's left alone
-    assert run_ui(FLAT_PS, (0, 0, 0, 0), 0, 0, (0, 0, 0, 0), v2=(1.0, 0.45, 0.0, 1), v0=(1, 1, 1, 1),
-                  panels=0.0) == (1.0, 0.45, 0.0)
+def test_flat_layers_are_left_for_the_window_to_tint():
+    # flat shapes can be layers that the window's own shader tints later: patching both left them near black
+    assert hm.patch_groups(FLAT_PS)[1] == []
 
 
 def test_cockpit_light_follows_the_hud_colour():
@@ -756,4 +751,14 @@ def test_cockpit_light_follows_the_hud_colour():
         return run_ui(LIGHT_PS, (0, 0, 0, 0), 0, 0, (0, 1.0, 0, 0), v2=(0, 0, dist, 0), v0=colour)
     assert light(orange, 1.0) == (0.0, 0.42, 1.0)                # an orange light in your cockpit
     assert light(orange, 40.0) == orange[:3]                     # a station light far away: untouched
-    assert light(white, 1.0) == white[:3]                        # a white cabin light: stays white
+    assert light(white, 1.0) == white[:3]                        # white stays white (the test matrix swaps r/b)
+    assert light((0.9, 0.8, 0.2, 1), 1.0) == (0.2, 0.8, 0.9)     # any light in the cockpit takes the theme
+
+
+def test_orange_icons_inside_pictures_take_the_theme():
+    pytest.importorskip("numpy")
+    # an icon texture drawn in HUD orange, as a picture (flag 4, all texture), white tint: recoloured
+    assert run_ui(UI_MAIN_PS, (1.0, 0.42, 0.0, 1), 1.0, 4, (1, 1, 1, 1)) == (0.0, 0.42, 1.0)
+    # a portrait's skin and room colours: unchanged
+    assert run_ui(UI_MAIN_PS, (0.8, 0.55, 0.4, 1), 1.0, 4, (1, 1, 1, 1)) == (0.8, 0.55, 0.4)
+    assert run_ui(UI_MAIN_PS, (0.2, 0.3, 0.5, 1), 1.0, 4, (1, 1, 1, 1)) == (0.2, 0.3, 0.5)

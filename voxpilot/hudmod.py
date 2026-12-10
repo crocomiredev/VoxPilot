@@ -191,21 +191,22 @@ REPLACE_SHARED_REG = _KEEP + _matrix_code("${reg}", "${reg}", gated=True)
 REPLACE_SHARED_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
                        "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0", gated=True))
 # The light the HUD casts in the cockpit: Elite's light shader unpacks each light's colour (10 bits per channel in
-# v1.x) and scales it by its intensity. Like EDHM, only lights right by the camera (v2.z under 2.6: your cockpit)
-# are changed, and of those only orange (HUD-coloured) ones, so white cabin lights stay white.
+# v1.x) and scales it by its intensity. Like EDHM ("XML" cabin lighting), every light right by the camera (v2.z
+# under 2.6: your cockpit) goes through the theme's matrix; lights further away are left alone.
 PATTERN_LIGHT = (r"(?P<pre>ubfe r\d+\.xy, l\(10, 10, 0, 0\), l\(10, 20, 0, 0\), v1\.xxxx\n(?:[^\n]*\n){1,4}?)"
                  r"(?P<line>mul (?P<k>r\d+)\.w, v1\.y, cb2\[46\]\.z\nmul (?P<c>r\d+)\.xyz, (?P=k)\.wwww, "
                  r"(?P=c)\.xyzx\n)(?!// voxpilot-light)")
 
 
-def _orangeness(c: str, out: str = "${vpP}.w") -> list[str]:
-    """Asm: how much colour ${c} looks like Elite's HUD orange (0..1) into `out`: saturated, red the brightest,
-    green part-way to red. Uses vpP.xyz and vpT.yz."""
+def _orangeness(c: str, out: str = "${vpP}.w", sat=(0.4, 0.65)) -> list[str]:
+    """Asm: how much colour ${c} looks like Elite's HUD orange (0..1) into `out`: saturated (from sat[0], fully
+    at sat[1]), red the brightest, green part-way to red. Uses vpP.xyz and vpT.yz."""
+    k = 1.0 / (sat[1] - sat[0])
     return ["max ${vpP}.x, %s.y, %s.x\\n" % (c, c), "max ${vpP}.x, ${vpP}.x, %s.z\\n" % c,
             "min ${vpP}.y, %s.y, %s.x\\n" % (c, c), "min ${vpP}.y, ${vpP}.y, %s.z\\n" % c,
             "add ${vpP}.z, ${vpP}.x, -${vpP}.y\\n",
             "max ${vpT}.z, ${vpP}.x, l(0.000100)\\n", f"div {out}, ${{vpP}}.z, ${{vpT}}.z\\n",
-            f"mad_sat {out}, {out}, l(4.000000), l(-1.600000)\\n",
+            f"mad_sat {out}, {out}, l({k:.6f}), l({-sat[0] * k:.6f})\\n",
             "add ${vpT}.y, %s.y, -${vpP}.y\\n" % c, "max ${vpT}.z, ${vpP}.z, l(0.000100)\\n",
             "div ${vpT}.y, ${vpT}.y, ${vpT}.z\\n", "add ${vpT}.y, ${vpT}.y, l(-0.420000)\\n",
             "mad_sat ${vpT}.y, -|${vpT}.y|, l(3.300000), l(1.000000)\\n",
@@ -213,8 +214,8 @@ def _orangeness(c: str, out: str = "${vpP}.w") -> list[str]:
             f"mul {out}, {out}, ${{vpT}}.y\\n"]
 
 
-REPLACE_LIGHT = (["${pre}${line}", "// voxpilot-light\\n"] + _orangeness("${c}") +
-                 ["lt ${vpT}.x, v2.z, l(2.600000)\\n", "and ${vpP}.w, ${vpT}.x, ${vpP}.w\\n"] +
+REPLACE_LIGHT = (["${pre}${line}", "// voxpilot-light\\n",
+                  "lt ${vpT}.x, v2.z, l(2.600000)\\n", "and ${vpP}.w, ${vpT}.x, l(1.000000)\\n"] +
                  _matrix_code("${c}", "${vpC}") +
                  ["add ${vpC}.xyz, ${vpC}.xyzx, -${c}.xyzx\\n", "mad ${c}.xyz, ${vpP}.wwww, ${vpC}.xyzx, ${c}.xyzx\\n"])
 HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTERN_REG, REPLACE_REG),
@@ -251,7 +252,8 @@ PATTERN_UI_FILL = (r"(?P<pre>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0
 
 
 def _ui_recolour(keep_lines: list | None, accent: bool = False) -> list[str]:
-    """Asm run on the tinted colour ${c}: amount = x13 · max(not-a-picture, tint is a HUD colour), then
+    """Asm run on the tinted colour ${c}: amount = x13 · max(not-a-picture, tint is a HUD colour, the pixel
+    itself is strong HUD orange), then
     ${c}.rgb = lerp(${c}.rgb, new, amount), where new = matrix · colour, or for text in Elite's orange
     (`accent`) the theme's accent colour at the text's brightness. `keep_lines` set ${vpP}.y = how much of
     the colour is NOT a picture (None: always 1)."""
@@ -268,6 +270,9 @@ def _ui_recolour(keep_lines: list | None, accent: bool = False) -> list[str]:
             "div ${vpT}.x, ${vpT}.y, ${vpT}.x\\n",
             "mad_sat ${vpT}.x, ${vpT}.x, l(5.000000), l(-0.750000)\\n",
             "max ${vpT}.x, ${vpT}.x, ${vpP}.y\\n"]
+        # pictures that are themselves drawn in strong HUD orange (icons, the ship image): those pixels too.
+        # Photos and portraits aren't that saturated (skin, rooms), so they keep their colours.
+        code += _orangeness("${c}", sat=(0.7, 0.9)) + ["max ${vpT}.x, ${vpT}.x, ${vpP}.w\\n"]
     code += ["ld_indexable(texture1d)(float,float,float,float) ${vpA}.x, l(%d, 0, 0, 0), t120.xyzw\\n" % PANELS,
              "mul ${vpT}.x, ${vpT}.x, ${vpA}.x\\n",
              ld % ROWS[0], "mul ${vpB}.xyz, ${vpA}.xyzx, ${c}.xxxx\\n",
@@ -311,8 +316,9 @@ REPLACE_UI_FILL = (["${pre}${cx}"] +
 PATTERN_UI_FLAT = (r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0x00010000, 0x00020000\)\n[\s\S]*?)"
                    r"(?P<cx>mad (?P<c>r\d+)\.xyzw, r\d+\.xyzw, v0\.xyzw, v1\.xyzw\n)(?!// voxpilot-ui)")
 REPLACE_UI_FLAT = ["${pre}${cx}"] + _ui_recolour(None)
+# Not patched (1.20.1): some of its shapes are layers Elite tints again when it puts a window together, so
+# recolouring them here and again there left the window's main colour almost black.
 UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
-             ("VoxPilotUiFlat", PATTERN_UI_FLAT, REPLACE_UI_FLAT),
              ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
              ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
 REGEX_GROUPS = HUD_GROUPS + UI_GROUPS
