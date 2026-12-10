@@ -2825,3 +2825,13 @@ def test_first_footfall_search_uses_the_template():
     assert "nobody's reported it since 2019-03-01" in places[0].extra and "except temperature" in places[1].extra
     places, err = f.search_footfall("Stratum Tectonicas", "Sol", post=lambda b: {"results": []}, max_ly=300)
     assert not places and "within 300 ly of Sol" in err
+
+
+def test_journals_know_scanned_bodies():
+    from voxpilot import commander as C
+    h = C.BioHistory()
+    h.feed({"event": "Scan", "ScanType": "Detailed", "SystemAddress": 5, "BodyID": 2, "BodyName": "Bar 2"})
+    h.feed({"event": "SAAScanComplete", "SystemAddress": 5, "BodyID": 3, "BodyName": "Bar 3"})
+    assert h.has_scanned("", 5, 2) and h.has_scanned("Bar 3") and not h.has_scanned("", 5, 4)
+    assert C.BioHistory.from_dict(h.to_dict()).scanned == h.scanned
+    assert C.BioHistory.from_dict({"v": 2, "files": {"J.log": [1, 2]}}).files == {}   # read again for scans

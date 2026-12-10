@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28.1
+- **Exobiology: the first footfall search leaves out planets you've already scanned** (with the FSS, probes or a nav beacon, from your journals), and the result line says how many. Your journals are read once more on the first search after updating, to learn which planets you've scanned.
+
 ## 1.28.0
 - **Community data: VoxPilot sends your exploration and station data to EDDN while it's running**, like ED Market Connector, so Spansh, EDSM, Inara and the rest get your discoveries. Jumps, FSS and probe scans, body signals, Codex entries, settlements and dockings go from the journal lines Elite writes from then on, following EDDN's rules: what it forbids is taken out (fines, fuel, your position on a planet, anything "_Localised"), a line about a different system than the one you're in is dropped, nothing goes from the legacy galaxy, refused messages are never resent and unreachable ones wait at least a minute. Your commander name goes as the uploader ID (EDDN hides it). Never your voice or anything you say. **Settings > Community data** switches it off and shows how many messages have gone. If you also run ED Market Connector or EDDiscovery with EDDN on, turn one of them off so nothing is sent twice.
 

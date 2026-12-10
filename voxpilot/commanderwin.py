@@ -1150,9 +1150,19 @@ class ExobioPanel(EDPage):
             return hist.analysed(species, *ids(row))
         if self.unsold_only.get():
             # planets of the species' types and atmospheres that nobody has reported since before Odyssey
-            places, err = finder.search_footfall(
-                species, ref, max_ly=radius,
-                skip=lambda r: hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r)))
+            yours = set()
+
+            def skip(r):
+                # you've scanned it yourself (so it's not untouched any more), set foot on it, or analysed there
+                if hist.has_scanned(*ids(r)):
+                    yours.add(ids(r))
+                    return True
+                return hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r))
+            places, err = finder.search_footfall(species, ref, max_ly=radius, skip=skip)
+            mine = (f" {len(yours)} planet{'s' if len(yours) != 1 else ''} you've already scanned "
+                    f"{'was' if len(yours) == 1 else 'were'} left out." if yours else "")
+            if not places:
+                err = (err or "") + mine
             if places:
                 m = places.matched
                 where = f"within {radius:g} ly of {ref}" if radius else f"within 2000 ly of {ref}"
@@ -1160,7 +1170,7 @@ class ExobioPanel(EDPage):
                        f"suit{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
                        + f" (from {places.checked} planet{'s' if places.checked != 1 else ''} of its types and "
-                         "atmospheres Spansh found). Nobody has sent in data on them since Odyssey brought "
+                         "atmospheres Spansh found)." + mine + " Nobody has sent in data on them since Odyssey brought "
                          "footfall, so the first footfall should still be free; someone who shares no data could "
                          "still have been there. The species is a best guess from the planet."
                        + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")

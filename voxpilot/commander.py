@@ -790,8 +790,9 @@ class BioHistory:
     ScanOrganic only gives the body's number, so its name comes from Touchdown/ApproachBody/Disembark.
     Old journals don't change, so each file is read once (the result is saved with the other VoxPilot data)."""
 
-    EVENTS = ("ScanOrganic", "Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark", "Scan")
-    VERSION = 2                       # 2: also first footfall (Scan's WasFootfalled, and where you walked)
+    EVENTS = ("ScanOrganic", "Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark", "Scan",
+              "SAAScanComplete")
+    VERSION = 3                       # 2: first footfall (Scan's WasFootfalled, where you walked); 3: every body scanned
 
     def __init__(self):
         self.done: set = set()        # (system address, body id, species lower)
@@ -799,13 +800,16 @@ class BioHistory:
         self.files: dict = {}         # journal file name -> [size, modified time]
         self.footfall: set = set()    # (system address, body id): someone (maybe you) has set foot there
         self.no_footfall: set = set() # (system address, body id): nobody had when you scanned it
+        self.scanned: set = set()     # (system address, body id): bodies you've scanned (FSS, probes, nav beacon...)
 
     def feed(self, ev: dict):
         e = ev.get("event")
         addr, bid = ev.get("SystemAddress"), ev.get("BodyID")
-        if e == "Scan" and addr is not None and bid is not None and "WasFootfalled" in ev:
+        if e in ("Scan", "SAAScanComplete") and addr is not None and bid is not None:
+            self.scanned.add((addr, bid))
             if ev.get("BodyName"):
                 self.names.setdefault((addr, bid), str(ev["BodyName"]))
+        if e == "Scan" and addr is not None and bid is not None and "WasFootfalled" in ev:
             if ev.get("WasFootfalled"):
                 self.footfall.add((addr, bid))
                 self.no_footfall.discard((addr, bid))
@@ -877,6 +881,11 @@ class BioHistory:
         k = self._ids(body_name, system_address, body_id)
         return k in self.footfall if k else False
 
+    def has_scanned(self, body_name: str = "", system_address=None, body_id=None) -> bool:
+        """Have you scanned this body yourself (FSS, probes, nav beacon), as far as your journals know?"""
+        k = self._ids(body_name, system_address, body_id)
+        return k in self.scanned if k else False
+
     def unfooted(self, body_name: str = "", system_address=None, body_id=None) -> bool:
         """Did your own scan of this body say nobody had set foot on it yet?"""
         k = self._ids(body_name, system_address, body_id)
@@ -886,7 +895,8 @@ class BioHistory:
         return {"v": self.VERSION, "files": self.files, "done": sorted(list(x) for x in self.done),
                 "names": [[a, b, n] for (a, b), n in self.names.items()],
                 "footfall": sorted(list(x) for x in self.footfall),
-                "no_footfall": sorted(list(x) for x in self.no_footfall)}
+                "no_footfall": sorted(list(x) for x in self.no_footfall),
+                "scanned": sorted(list(x) for x in self.scanned)}
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "BioHistory":
@@ -898,6 +908,7 @@ class BioHistory:
             h.names = {(a, b): n for a, b, n in d.get("names") or []}
             h.footfall = {(a, b) for a, b in d.get("footfall") or []}
             h.no_footfall = {(a, b) for a, b in d.get("no_footfall") or []} - h.footfall
+            h.scanned = {(a, b) for a, b in d.get("scanned") or []}
         return h
 
 

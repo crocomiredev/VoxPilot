@@ -192,8 +192,8 @@ HELP["exobio"] = {
                            "LY), nearest first. Only the planet types and atmospheres change, to the ones the species "
                            "picked grows on. Each planet is then checked against the species' full environment "
                            "(gravity, temperature, pressure, volcanism): ones that suit it come first, then ones that "
-                           "miss on one thing (it says which). Planets your journals say someone has set foot on are "
-                           "left out. Someone who shares no data could still have been there."),
+                           "miss on one thing (it says which). Planets you've already scanned yourself, and ones your "
+                           "journals say someone has set foot on, are left out. Someone who shares no data could still have been there."),
         ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
                     "suits) open on the Stations page."),
     ],
