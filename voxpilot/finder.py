@@ -1410,14 +1410,30 @@ def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), 
     return rows, ""
 
 
+ODYSSEY_RELEASE = "2021-05-19"        # first footfall (on foot) came with Odyssey
+
+
+def footfall_hint(row: dict) -> tuple[int, str]:
+    """How sure we are nobody has set foot on a body, from what's shared (no game data says footfall directly:
+    the journal's WasFootfalled never reaches EDDN or Spansh). (0 best .. 2, why)."""
+    up = str(row.get("updated_at") or row.get("updatedAt") or "")[:10]
+    if up and up < ODYSSEY_RELEASE:
+        return 0, "nobody's reported it since Odyssey: first footfall very likely free"
+    return 1, "no one has logged biology here: first footfall likely free"
+
+
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
-                        skip=None, species: str = "", max_ly: float | None = None) -> tuple[list, str]:
-    """Nearest planets with biological signals where nobody has logged any of the biology yet (no exobiology
-    Codex entries in players' shared data), so its bio data has never been sold as far as that data shows:
-    the first-logged bonus is likely still there. organic: species names (to tell exobiology landmarks from
-    other Codex sites). `skip(row)` -> True leaves one out (e.g. a planet you've analysed something on).
+                        skip=None, species: str = "", max_ly: float | None = None, unfooted=None
+                        ) -> tuple[list, str]:
+    """Nearest planets with biological signals where the first footfall is most likely still free. Nothing
+    shared says so outright (Elite only writes footfall in your own journal), so it goes by what does show it:
+    nobody has logged any of its biology in the Codex (sampling means walking there), no shared report of the
+    body since Odyssey brought footfall (best), and your journals (`skip(row)` -> True leaves out a body you
+    know has a footfall or where you've analysed something; `unfooted(row)` -> True: your own scan said nobody
+    had landed). organic: species names (to tell exobiology landmarks from other Codex sites).
     species: rank by how well each planet suits that species' preferred environment (planet type, atmosphere,
-    gravity, temperature, pressure, volcanism): planets that suit it first, then ones that miss on one thing."""
+    gravity, temperature, pressure, volcanism): planets that suit it first, then ones that miss on one thing.
+    Within each, the surest footfalls come first, then nearest."""
     from . import exoenv
     bio = EXPLORE_SEARCHES["Planets with biological signals"]
     envs = exoenv.environments(species) if species else []
@@ -1436,31 +1452,38 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
             continue
         n = sum(int(x.get("count", 0) or 0) for x in (r.get("signals") or []) if x.get("name") == "Biological")
         signals = f"{n} biological signal{'s' if n != 1 else ''}"
+        tier, why = (0, "your scan said nobody had landed: first footfall free") if unfooted and unfooted(r) \
+            else footfall_hint(r)
+        sub = f"  ·  {r.get('subtype')}" if r.get("subtype") else ""
         if not envs:
-            out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
-                             signals, "nobody has logged its biology yet" +
-                             (f"  ·  {r.get('subtype')}" if r.get("subtype") else ""), r.get("distance_to_arrival")))
+            p = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                      signals, why + sub, r.get("distance_to_arrival"))
+            out.append((tier, p))
             continue
         nfail, fails, _env = exoenv.best_match(r, species)
         if nfail > 1:
             continue
         place = Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
                       f"suits {species}" if not nfail else f"nearly suits {species}",
-                      signals + "  ·  " + ("matches its environment" if not nfail else "except " + fails[0]) +
-                      (f"  ·  {r.get('subtype')}" if r.get("subtype") else ""), r.get("distance_to_arrival"))
-        (out if not nfail else close).append(place)
+                      ("matches its environment" if not nfail else "except " + fails[0]) + "  ·  " + why
+                      + "  ·  " + signals + sub, r.get("distance_to_arrival"))
+        (out if not nfail else close).append((tier, place))
+    order = lambda tp: (tp[0], tp[1].distance)          # surest first footfall first, then nearest
+    exact = [p for _t, p in sorted(out, key=order)]
+    out[:] = exact
+    out.sure = sum(1 for p in out if "very likely" in p.extra or "your scan said" in p.extra)
     if envs:
         out.matched = len(out)
         out.checked = len(rows)
-        out.extend(close)
+        out.extend(p for _t, p in sorted(close, key=order))
         del out[max(size, 60):]
         if not out:
-            return out, (f"None of the unlogged planets with biological signals {_within(ref_system, max_ly)} suit "
-                         f"{species} (it needs {exoenv.describe(species)}). Try another species, or search from "
-                         "somewhere else.")
+            return out, (f"None of the planets with biological signals {_within(ref_system, max_ly)} that look "
+                         f"footfall-free suit {species} (it needs {exoenv.describe(species)}). Try another species, "
+                         "a bigger radius, or search from somewhere else.")
         return out, ""
-    return out, ("" if out else f"Every planet with biological signals {_within(ref_system, max_ly)} already has its "
-                                "biology logged. Try a bigger radius, or search from somewhere further out.")
+    return out, ("" if out else f"Every planet with biological signals {_within(ref_system, max_ly)} looks like "
+                                "someone has set foot on it. Try a bigger radius, or search from somewhere further out.")
 
 
 def _within(ref_system, max_ly) -> str:
@@ -1469,6 +1492,7 @@ def _within(ref_system, max_ly) -> str:
 
 class _PlaceList(list):
     hidden = 0
+    sure = 0
     matched = 0
     checked = 0
 

@@ -2581,7 +2581,7 @@ def test_exobio_unsold_planets():
                                         skip=lambda r: h.analysed_any(r["name"], r["system_id64"], r["body_id"]))
     assert sent["filters"]["signals"][0]["name"] == "Biological"
     assert [p.system for p in places] == ["B"] and places.hidden == 2
-    assert places[0].detail == "2 biological signals" and "nobody has logged" in places[0].extra
+    assert places[0].detail == "2 biological signals" and "first footfall likely free" in places[0].extra
     assert h.analysed_any("", 7, 1) and not h.analysed_any("", 2, 4)
 
 
@@ -2736,3 +2736,34 @@ def test_exobio_search_radius():
     assert "distance" not in sent[-1]["filters"] and len(places) == 2
     places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": []}, organic=names, max_ly=25)
     assert "within 25 ly of Sol" in err
+
+
+def test_first_footfall_search():
+    from voxpilot import finder as f, commander as C
+    h = C.BioHistory()
+    h.feed({"event": "Scan", "SystemAddress": 1, "BodyID": 2, "BodyName": "Foo 2", "WasFootfalled": True})
+    h.feed({"event": "Scan", "SystemAddress": 1, "BodyID": 3, "BodyName": "Foo 3", "WasFootfalled": False})
+    h.feed({"event": "Scan", "SystemAddress": 1, "BodyID": 4, "BodyName": "Foo 4", "WasFootfalled": False})
+    h.feed({"event": "Disembark", "SystemAddress": 1, "BodyID": 4, "Body": "Foo 4", "OnPlanet": True})
+    assert h.footfalled("", 1, 2) and h.footfalled("Foo 4") and not h.footfalled("", 1, 3)
+    assert h.unfooted("Foo 3") and not h.unfooted("", 1, 4)
+    h2 = C.BioHistory.from_dict(h.to_dict())
+    assert h2.footfall == h.footfall and h2.no_footfall == h.no_footfall and h2.files == h.files
+    old = C.BioHistory.from_dict({"files": {"Journal.1.log": [1, 2]}, "done": []})   # saved before footfall
+    assert old.files == {}                                                          # so journals are read again
+
+    sig = [{"name": "Biological", "count": 1}]
+    rows = [{"name": "Foo 2", "system_name": "Foo", "distance": 1.0, "system_id64": 1, "body_id": 2, "signals": sig},
+            {"name": "New 1", "system_name": "New", "distance": 2.0, "system_id64": 5, "body_id": 1, "signals": sig,
+             "updated_at": "2025-03-01 10:00:00+00"},
+            {"name": "Old 1", "system_name": "Old", "distance": 9.0, "system_id64": 6, "body_id": 1, "signals": sig,
+             "updated_at": "2019-07-01 10:00:00+00"},
+            {"name": "Foo 3", "system_name": "Foo", "distance": 1.0, "system_id64": 1, "body_id": 3, "signals": sig,
+             "updated_at": "2026-01-01"}]
+
+    def ids(r):
+        return r["name"], r["system_id64"], r["body_id"]
+    places, err = f.search_unlogged_bio("Sol", post=lambda b: {"results": rows}, organic={"Tussock Pennata"},
+                                        skip=lambda r: h.footfalled(*ids(r)), unfooted=lambda r: h.unfooted(*ids(r)))
+    assert [p.name for p in places] == ["Foo 3", "Old 1", "New 1"] and places.hidden == 1 and places.sure == 2
+    assert "your scan said nobody had landed" in places[0].extra and "since Odyssey" in places[1].extra

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.24.0
+- **Exobiology: search for planets without a first footfall** (instead of "unlogged"). No shared data records footfall itself (Elite only writes it in your journal; it never reaches EDDN or Spansh), so VoxPilot uses what does show it: nobody has logged biology there in the Codex, the planet hasn't been reported since Odyssey (surest, listed first), and your own journals: planets a scan of yours said had a footfall, or where you've walked, are left out, and ones your scan said nobody had landed on come first. Still ranked by how well each suits the species you picked. Your journals are read once more on the first search after updating, to learn the footfalls.
+
 ## 1.23.1
 - **Exobiology: far more exact matches for unlogged planets.** The search used to take the nearest 200 planets with biological signals and the right atmosphere, then check the rest itself, so a picky species (Fonticulua Fluctus needs an icy planet with thin oxygen, 0.23–0.28 g and 143–200 K) could end up with one match in 1000 ly. It now asks Spansh for each of the species' environments directly (planet type, atmosphere, gravity, temperature, and no volcanism where it needs none) and reads several pages deep. If Spansh won't take a filter, or there still aren't enough, it loosens to atmosphere only, then to any planet with biological signals, for near misses. The result line says how many candidates were checked.
 

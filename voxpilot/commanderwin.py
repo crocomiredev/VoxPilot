@@ -1089,7 +1089,7 @@ class ExobioPanel(EDPage):
                            "list), leaving out bodies where you've already analysed it. Data: Spansh, from players' "
                            "Codex entries.")
         self.unsold_only = tk.BooleanVar(value=False)
-        tk.Checkbutton(loc["row"], text="Only unlogged planets (bio data not sold yet) that suit this species", variable=self.unsold_only,
+        tk.Checkbutton(loc["row"], text="Only planets without a first footfall that suit this species", variable=self.unsold_only,
                        bg=ED["bg"], fg=ED["orange"], selectcolor=ED["panel"], activebackground=ED["bg"],
                        activeforeground=ED["bright"], font=self.f(10)).pack(side="left", padx=(4, 0))
         # how far to look (light years from where you are; blank = no limit), remembered between sessions
@@ -1148,25 +1148,32 @@ class ExobioPanel(EDPage):
         def done(row):
             return hist.analysed(species, *ids(row))
         if self.unsold_only.get():
-            # planets nobody has logged (so nobody has sold) the biology of, and you haven't analysed anything on,
-            # ranked by how well they suit the species picked above
+            # planets whose first footfall still looks free (nobody's logged biology there, ideally no report since
+            # Odyssey, and your journals don't say otherwise), ranked by how well they suit the species picked
             organic = {v["name"] for v in C.exo_data()["species"].values()}
-            places, err = finder.search_unlogged_bio(ref, organic=organic, skip=lambda r: hist.analysed_any(*ids(r)),
-                                                     species=species, max_ly=radius)
+            places, err = finder.search_unlogged_bio(
+                ref, organic=organic, species=species, max_ly=radius,
+                skip=lambda r: hist.analysed_any(*ids(r)) or hist.footfalled(*ids(r)),
+                unfooted=lambda r: hist.unfooted(*ids(r)))
+            sure = getattr(places, "sure", 0)
+            surest = (f" {sure} of them look{'s' if sure == 1 else ''} untouched since Odyssey (or your own scan "
+                      "said nobody had landed), so they come first." if sure else "")
             if places and exoenv.environments(species):
                 m = getattr(places, "matched", 0)
-                err = (f"{m} unlogged planet{'s' if m != 1 else ''} {near} suit{'s' if m == 1 else ''} {species} "
-                       f"({exoenv.describe(species)}), nearest first"
+                err = (f"{m} planet{'s' if m != 1 else ''} {near} without a known first footfall suit"
+                       f"{'s' if m == 1 else ''} {species} ({exoenv.describe(species)})"
                        + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
-                       + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)" if getattr(places, "checked", 0) else "")
-                       + ". "
-                       "Nobody has logged their biology, so it's a best guess from the planet, not a sighting."
-                       + (" This species also depends on where in the galaxy it is."
-                          if exoenv.needs_place(species) else "") + " Double-click one to plot a course.")
+                       + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)"
+                          if getattr(places, "checked", 0) else "") + "." + surest +
+                       " No shared data records footfall itself, so this goes by what does show it: nobody has "
+                       "logged biology there, and when the planet was last reported. The species is a best guess "
+                       "from the planet."
+                       + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")
+                       + " Double-click one to plot a course.")
             elif places:
-                err = (f"{len(places)} planets {near} with biological signals whose bio data nobody has sold yet "
-                       f"(no one has logged any of it), nearest first. There's no environment data for {species}, "
-                       "so they aren't ranked. Double-click one to plot a course.")
+                err = (f"{len(places)} planets {near} with biological signals and no known first footfall." + surest +
+                       f" There's no environment data for {species}, so they aren't ranked by it. Double-click one to "
+                       "plot a course.")
             return places, err
         places, err = finder.search_species(species, ref, size=60, skip=done, max_ly=radius)
         hidden = getattr(places, "hidden", 0)

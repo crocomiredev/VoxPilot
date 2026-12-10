@@ -729,16 +729,32 @@ class BioHistory:
     ScanOrganic only gives the body's number, so its name comes from Touchdown/ApproachBody/Disembark.
     Old journals don't change, so each file is read once (the result is saved with the other VoxPilot data)."""
 
-    EVENTS = ("ScanOrganic", "Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark")
+    EVENTS = ("ScanOrganic", "Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark", "Scan")
+    VERSION = 2                       # 2: also first footfall (Scan's WasFootfalled, and where you walked)
 
     def __init__(self):
         self.done: set = set()        # (system address, body id, species lower)
         self.names: dict = {}         # (system address, body id) -> body name
         self.files: dict = {}         # journal file name -> [size, modified time]
+        self.footfall: set = set()    # (system address, body id): someone (maybe you) has set foot there
+        self.no_footfall: set = set() # (system address, body id): nobody had when you scanned it
 
     def feed(self, ev: dict):
         e = ev.get("event")
         addr, bid = ev.get("SystemAddress"), ev.get("BodyID")
+        if e == "Scan" and addr is not None and bid is not None and "WasFootfalled" in ev:
+            if ev.get("BodyName"):
+                self.names.setdefault((addr, bid), str(ev["BodyName"]))
+            if ev.get("WasFootfalled"):
+                self.footfall.add((addr, bid))
+                self.no_footfall.discard((addr, bid))
+            elif (addr, bid) not in self.footfall:
+                self.no_footfall.add((addr, bid))
+            return
+        if e == "Disembark" and ev.get("OnPlanet") and not ev.get("OnStation") and addr is not None \
+                and bid is not None:
+            self.footfall.add((addr, bid))           # you've walked there: the first footfall is taken
+            self.no_footfall.discard((addr, bid))
         if e in ("Touchdown", "ApproachBody", "Disembark", "Liftoff", "Embark") and addr is not None \
                 and bid is not None and ev.get("Body"):
             self.names[(addr, bid)] = str(ev["Body"])
@@ -787,17 +803,40 @@ class BioHistory:
             return any(self.names.get((a, b), "").lower() == bn for a, b, _s in self.done)
         return False
 
+    def _ids(self, body_name="", system_address=None, body_id=None):
+        if system_address is not None and body_id is not None:
+            return (system_address, body_id)
+        if body_name:
+            bn = body_name.lower()
+            return next((k for k, n in self.names.items() if n.lower() == bn), None)
+        return None
+
+    def footfalled(self, body_name: str = "", system_address=None, body_id=None) -> bool:
+        """Has anyone set foot on this body, as far as your journals know (a scan said so, or you walked there)?"""
+        k = self._ids(body_name, system_address, body_id)
+        return k in self.footfall if k else False
+
+    def unfooted(self, body_name: str = "", system_address=None, body_id=None) -> bool:
+        """Did your own scan of this body say nobody had set foot on it yet?"""
+        k = self._ids(body_name, system_address, body_id)
+        return k in self.no_footfall if k else False
+
     def to_dict(self) -> dict:
-        return {"files": self.files, "done": sorted(list(x) for x in self.done),
-                "names": [[a, b, n] for (a, b), n in self.names.items()]}
+        return {"v": self.VERSION, "files": self.files, "done": sorted(list(x) for x in self.done),
+                "names": [[a, b, n] for (a, b), n in self.names.items()],
+                "footfall": sorted(list(x) for x in self.footfall),
+                "no_footfall": sorted(list(x) for x in self.no_footfall)}
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "BioHistory":
         h = cls()
         if d:
-            h.files = {k: list(v) for k, v in (d.get("files") or {}).items()}
+            # an older save didn't read Scan events: read every journal once more to learn first footfalls
+            h.files = {k: list(v) for k, v in (d.get("files") or {}).items()} if d.get("v") == cls.VERSION else {}
             h.done = {(a, b, s) for a, b, s in d.get("done") or []}
             h.names = {(a, b): n for a, b, n in d.get("names") or []}
+            h.footfall = {(a, b) for a, b in d.get("footfall") or []}
+            h.no_footfall = {(a, b) for a, b in d.get("no_footfall") or []} - h.footfall
         return h
 
 

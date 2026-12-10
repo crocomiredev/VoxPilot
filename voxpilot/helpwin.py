@@ -183,15 +183,17 @@ HELP["exobio"] = {
                          "it, leaving out bodies where you've already analysed that species (from your journals). "
                          "Type a number in WITHIN … LY to only search that far from where you are (blank: any "
                          "distance); it's remembered and applies to both searches. Double-click to plot a course."),
-        ("NOT SOLD YET", "Tick ONLY UNLOGGED PLANETS (BIO DATA NOT SOLD YET) THAT SUIT THIS SPECIES to find planets "
-                         "with biological signals where nobody has logged any of the biology, so nobody has sold it "
-                         "(the first-logged bonus should still be there), and you haven't analysed anything. They're "
-                         "ranked by how well each planet suits the species picked: its planet type, atmosphere, "
-                         "gravity, temperature, pressure and volcanism against where that species has been found "
-                         "(the hint under the list shows them). Planets that suit it come first, nearest first, then "
-                         "ones that miss on one thing (it says which). It's a best guess from the planet, not a "
-                         "sighting, and some species also depend on where in the galaxy you are. This goes by the "
-                         "data players share (Spansh): someone who shares nothing could have been there."),
+        ("FIRST FOOTFALL", "Tick ONLY PLANETS WITHOUT A FIRST FOOTFALL THAT SUIT THIS SPECIES to find planets "
+                           "with biological signals where nobody seems to have set foot yet, so the first footfall "
+                           "(and the first-logged bonus for its biology) should still be yours. No shared data records "
+                           "footfall itself (Elite only writes it in your own journal), so VoxPilot goes by what does "
+                           "show it: nobody has logged any biology there in the Codex (sampling means walking there), "
+                           "the planet hasn't been reported since Odyssey brought footfall (surest, listed first), and "
+                           "your journals (planets a scan of yours said had a footfall, or where you've walked, are left "
+                           "out; ones your scan said nobody had landed on come first). They're ranked by how well each "
+                           "planet suits the species picked: planet type, atmosphere, gravity, temperature, pressure "
+                           "and volcanism against where it has been found. Then come ones that miss on one thing (it "
+                           "says which). Someone who shares no data could still have been there."),
         ("BUTTONS", "FIND VISTA GENOMICS (where to sell) and FIND PIONEER SUPPLIES (where to buy the sampler and "
                     "suits) open on the Stations page."),
     ],
