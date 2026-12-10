@@ -182,7 +182,20 @@ class KeyboardBackend:
             self.up(m)
 
 
+_SENDINPUT = None
+
+
 def _make_sendinput():
+    """(send, mouse), made once per process. ctypes shares windll.user32.SendInput between callers, so making a
+    second set re-declared its argument type with a new INPUT class and broke every earlier sender ("expected
+    LP_INPUT instance instead of pointer to INPUT"). One set, on VoxPilot's own handle to user32, avoids that."""
+    global _SENDINPUT
+    if _SENDINPUT is None:
+        _SENDINPUT = _build_sendinput()
+    return _SENDINPUT
+
+
+def _build_sendinput():
     import ctypes
     from ctypes import wintypes
 
@@ -205,7 +218,7 @@ def _make_sendinput():
         _anonymous_ = ("u",)
         _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
-    SendInput = ctypes.windll.user32.SendInput
+    SendInput = ctypes.WinDLL("user32").SendInput       # our own function object: nobody else's argtypes
     SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
     SendInput.restype = wintypes.UINT
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x1, 0x2, 0x8

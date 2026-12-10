@@ -2649,3 +2649,12 @@ def test_species_environment_ranks_unlogged_planets():
     places, err = f.search_unlogged_bio("Sol", post=lambda b: (calls.append(b), {"results": [] if len(calls) == 1
                                         else post(b)["results"]})[1], organic=names, species=arcus)
     assert len(calls) == 2 and "atmosphere" not in calls[1]["filters"] and places.matched == 1
+
+
+def test_sendinput_made_once(monkeypatch):
+    """A second keyboard backend (the HUD mod's theme keys) used to re-declare SendInput and break the first."""
+    from voxpilot import keys
+    made = []
+    monkeypatch.setattr(keys, "_SENDINPUT", None)
+    monkeypatch.setattr(keys, "_build_sendinput", lambda: made.append(1) or ("send", "mouse"))
+    assert keys._make_sendinput() == keys._make_sendinput() == ("send", "mouse") and made == [1]

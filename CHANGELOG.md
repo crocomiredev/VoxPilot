@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.21.1
+- **Fixed: voice commands stopped pressing keys** ("Action failed ... expected LP_INPUT instance instead of pointer to INPUT"). The HUD mod's theme keys made a second key sender, which re-declared Windows' SendInput and broke the first one. VoxPilot now makes one sender, on its own handle to Windows, and shares it.
+
 ## 1.21.0
 - **HUD mod: square nebulae fixed for good, and less work for the game.** The mod was still changing world shaders that only end like the HUD: dust and particle clouds, sky reflections, the scene seen through refraction, planets, and about 60 big shared 3D shaders that only needed the hologram patch for 3 of them. Every changed shader is rebuilt by 3DMigoto, so those are now left exactly as Elite made them: the HUD patch skips shaders with particle buffers, sprite arrays, cube maps, 3D textures, scene colour or planet data (none of EDHM's HUD shaders use any of them), and the hologram patch only goes into hologram shaders. Restart Elite once after updating so the old patches go away.
 - **HUD mod: the cockpit side panels' main lines take the theme**, as in EDHM: their glowing lines are recoloured only while the side panel's own line texture is drawn (EDHM's texture filter), so nothing else in the cockpit changes.
