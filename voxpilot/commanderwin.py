@@ -1157,7 +1157,9 @@ class ExobioPanel(EDPage):
                 m = getattr(places, "matched", 0)
                 err = (f"{m} unlogged planet{'s' if m != 1 else ''} {near} suit{'s' if m == 1 else ''} {species} "
                        f"({exoenv.describe(species)}), nearest first"
-                       + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "") + ". "
+                       + (f"; then {len(places) - m} that miss on one thing" if len(places) > m else "")
+                       + (f" (from {places.checked} candidate{'s' if places.checked != 1 else ''} Spansh found)" if getattr(places, "checked", 0) else "")
+                       + ". "
                        "Nobody has logged their biology, so it's a best guess from the planet, not a sighting."
                        + (" This species also depends on where in the galaxy it is."
                           if exoenv.needs_place(species) else "") + " Double-click one to plot a course.")

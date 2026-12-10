@@ -1263,13 +1263,13 @@ EXPLORE_SEARCHES = {
 
 
 def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, post=None,
-                   max_ly: float | None = None):
+                   max_ly: float | None = None, page: int = 0):
     """Spansh search, nearest first. max_ly: only results within that many light years of the reference (asked
     of Spansh, and checked again here)."""
     if max_ly:
         filters = dict(filters, distance={"min": "0", "max": str(float(max_ly))})
     body = {"filters": filters, "reference_system": ref_system or "Sol",
-            "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": 0}
+            "sort": [{"distance": {"direction": "asc"}}], "size": size, "page": int(page)}
     try:
         data = (post or (lambda b: _post(b, url=url)))(body)
     except urllib.error.HTTPError as e:
@@ -1342,6 +1342,74 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
     return out, ("" if out else f"No logged {species} found {_within(ref_system, max_ly)}.")
 
 
+# how hard to look for planets that suit a species: pages of results per query, and Spansh requests in all
+ENV_PAGE, ENV_PAGES, ENV_REQUESTS = 100, 4, 14
+
+
+def _environment_rows(species, bio, ref_system, want, post, max_ly, organic=(), skip=None):
+    """Candidate planets for a species, asking Spansh for its environments directly so most results already
+    match: for each environment, its planet types, atmospheres, gravity and temperature (pressure and volcanism
+    are checked here), several pages deep. If Spansh won't take a filter, or there still aren't enough exact
+    matches, it loosens (atmosphere only, then any planet with biological signals) to fill up with near misses.
+    Returns (rows without repeats, nearest first; error) like _spansh_search."""
+    from . import exoenv
+    names = {str(n).lower() for n in organic}
+    seen, rows, err, budget = set(), [], "", [ENV_REQUESTS]
+
+    def key(r):
+        return (r.get("system_id64") or r.get("system_name"), r.get("body_id") if r.get("body_id") is not None
+                else r.get("name"))
+
+    def exact_count():
+        n = 0
+        for r in rows:
+            if any(str(m.get("subtype", "")).lower() in names for m in (r.get("landmarks") or [])):
+                continue
+            if skip and skip(r):
+                continue
+            if exoenv.best_match(r, species)[0] == 0:
+                n += 1
+        return n
+
+    def run(filters, pages):
+        nonlocal err
+        got_any = False
+        for page in range(pages):
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+            got, e = _spansh_search(BODIES_URL, filters, ref_system, ENV_PAGE, post, max_ly, page)
+            if got is None:
+                err = err or e
+                return None                  # Spansh refused this filter (or couldn't be reached)
+            got_any = True
+            for r in got:
+                k = key(r)
+                if k not in seen:
+                    seen.add(k)
+                    rows.append(r)
+            if len(got) < ENV_PAGE or exact_count() >= want:
+                break
+        return got_any
+
+    strict_ok = False
+    for f in exoenv.spansh_filters(species):
+        if exact_count() >= want:
+            break
+        if run(dict(bio, **f), ENV_PAGES):
+            strict_ok = True
+    if exact_count() < want:
+        atms = exoenv.spansh_atmospheres(species)
+        if atms:
+            run(dict(bio, atmosphere={"value": atms}), 2 if strict_ok else ENV_PAGES)
+    if not rows:
+        run(bio, 2)
+    if not rows and err:
+        return None, err
+    rows.sort(key=lambda r: float(r.get("distance", 0) or 0))
+    return rows, ""
+
+
 def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=None, organic=(),
                         skip=None, species: str = "", max_ly: float | None = None) -> tuple[list, str]:
     """Nearest planets with biological signals where nobody has logged any of the biology yet (no exobiology
@@ -1353,14 +1421,8 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
     from . import exoenv
     bio = EXPLORE_SEARCHES["Planets with biological signals"]
     envs = exoenv.environments(species) if species else []
-    rows = None
     if envs:
-        atms = exoenv.spansh_atmospheres(species)
-        if atms:                    # ask Spansh for the right atmospheres first: far more candidates per search
-            rows, err = _spansh_search(BODIES_URL, dict(bio, atmosphere={"value": atms}), ref_system,
-                                       max(size, 200), post, max_ly)
-        if not rows:                # that filter failed or found nothing: rank the plain search instead
-            rows, err = _spansh_search(BODIES_URL, bio, ref_system, max(size, 200), post, max_ly)
+        rows, err = _environment_rows(species, bio, ref_system, max(size, 60), post, max_ly, organic, skip)
     else:
         rows, err = _spansh_search(BODIES_URL, bio, ref_system, size, post, max_ly)
     if rows is None:
@@ -1389,6 +1451,7 @@ def search_unlogged_bio(ref_system: str | None = None, size: int = 100, post=Non
         (out if not nfail else close).append(place)
     if envs:
         out.matched = len(out)
+        out.checked = len(rows)
         out.extend(close)
         del out[max(size, 60):]
         if not out:
@@ -1407,6 +1470,7 @@ def _within(ref_system, max_ly) -> str:
 class _PlaceList(list):
     hidden = 0
     matched = 0
+    checked = 0
 
 
 def result_to_dict(res: SearchResult) -> dict:

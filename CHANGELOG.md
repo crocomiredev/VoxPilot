@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.23.1
+- **Exobiology: far more exact matches for unlogged planets.** The search used to take the nearest 200 planets with biological signals and the right atmosphere, then check the rest itself, so a picky species (Fonticulua Fluctus needs an icy planet with thin oxygen, 0.23–0.28 g and 143–200 K) could end up with one match in 1000 ly. It now asks Spansh for each of the species' environments directly (planet type, atmosphere, gravity, temperature, and no volcanism where it needs none) and reads several pages deep. If Spansh won't take a filter, or there still aren't enough, it loosens to atmosphere only, then to any planet with biological signals, for near misses. The result line says how many candidates were checked.
+
 ## 1.23.0
 - **Exobiology: search radius.** Type how many light years from where you are to search in **Within … ly** next to the species (blank means any distance). It's remembered, and applies to both the logged-species search and the unlogged-planets search.
 

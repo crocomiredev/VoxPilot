@@ -182,6 +182,37 @@ def spansh_atmospheres(species: str) -> list[str]:
     return sorted(out)
 
 
+SPANSH_BODY = {"rocky": "Rocky body", "highmetalcontent": "High metal content world", "icy": "Icy body",
+               "rockyice": "Rocky Ice world", "metalrich": "Metal-rich body"}
+
+
+def spansh_filters(species: str) -> list[dict]:
+    """Spansh body-search filters for each of the species' environments (planet types, atmospheres, gravity,
+    surface temperature; no-volcanism where it needs none). Pressure and the volcanism types are checked
+    locally (best_match). Environments that ask for the same filters are only listed once."""
+    out = []
+    for e in environments(species):
+        f = {}
+        if "body" in e:
+            f["subtype"] = {"value": sorted({SPANSH_BODY.get(_body_key(b), b) for b in e["body"]})}
+        if "atm" in e:
+            f["atmosphere"] = {"value": sorted({SPANSH_ATM.get(a, a) for a in e["atm"]})}
+        for k, name in (("g", "gravity"), ("t", "surface_temperature")):
+            if k in e:
+                lo, hi = e[k]
+                rng = {}
+                if lo is not None:
+                    rng["min"] = str(lo)
+                if hi is not None:
+                    rng["max"] = str(hi)
+                f[name] = rng
+        if e.get("volc") == "None":
+            f["volcanism_type"] = {"value": ["No volcanism"]}
+        if f and f not in out:
+            out.append(f)
+    return out
+
+
 def needs_place(species: str) -> bool:
     """True when every environment also depends on where in the galaxy the planet is (region, nebula, Guardian
     ruins, ...): environment alone can't place it."""
