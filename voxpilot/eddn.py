@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from . import net
 
 UPLOAD_URL = "https://eddn.edcd.io:4430/upload/"
 SOFTWARE = "VoxPilot"
@@ -194,7 +195,7 @@ def _upload(body: dict, timeout: float = 20) -> int:
                                  headers={"Content-Type": "application/json", "Content-Encoding": "gzip",
                                           "User-Agent": f"{SOFTWARE}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with net.urlopen(req, timeout=timeout) as r:
             return r.status
     except urllib.error.HTTPError as e:
         return e.code
@@ -253,7 +254,8 @@ class Sender:
         try:
             code = self.upload(body)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            self.last_error = f"couldn't reach EDDN ({e.__class__.__name__})"
+            self.last_error = (net.problem(e, "EDDN", host="eddn.edcd.io") if net.is_certificate_error(e)
+                               else f"couldn't reach EDDN ({e.__class__.__name__})")
             return False
         if code == 200:
             self.sent += 1

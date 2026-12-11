@@ -28,6 +28,7 @@ from pathlib import Path
 
 from . import GITHUB_REPO, __version__
 from .profiles import APP_DIR, DATA_DIR
+from . import net
 
 API = f"https://api.github.com/repos/{GITHUB_REPO}"
 KEEP = {"data", "models", ".venv", ".git", "__pycache__"}   # never overwritten
@@ -53,7 +54,7 @@ def is_newer(remote: str, local: str = __version__) -> bool:
 
 def _get(url: str, timeout: float = 10):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net.urlopen(req, timeout=timeout) as r:
         return r.read()
 
 
@@ -140,7 +141,7 @@ def download(info: UpdateInfo, progress=None) -> Path:
     fd, path = tempfile.mkstemp(prefix="voxpilot-update-", suffix=".zip")
     os.close(fd)
     req = urllib.request.Request(info.url, headers=UA)
-    with urllib.request.urlopen(req, timeout=30) as r, open(path, "wb") as f:
+    with net.urlopen(req, timeout=30) as r, open(path, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         while True:

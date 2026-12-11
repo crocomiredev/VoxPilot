@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28.2
+- **Fixed: "certificate has expired" when searching.** On PCs whose root certificates are out of date, secure connections to Spansh (and GitHub, ElevenLabs, EDDN) failed. VoxPilot now also trusts its own up-to-date certificate list (certifi, installed with the update). If a connection still fails over the certificate, the message says why: it checks whether the PC's clock is wrong (and says what to fix in Windows' Date & time settings), otherwise it points to antivirus HTTPS scanning, a firewall or a school/work network.
+
 ## 1.28.1
 - **Exobiology: the first footfall search leaves out planets you've already scanned** (with the FSS, probes or a nav beacon, from your journals), and the result line says how many. Your journals are read once more on the first search after updating, to learn which planets you've scanned.
 

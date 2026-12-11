@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 
 from .profiles import DATA_DIR
+from . import net
 
 API = "https://api.elevenlabs.io/v1"
 SAMPLE_RATE = 22050
@@ -99,7 +100,7 @@ class ElevenLabs:
                                      headers={"xi-api-key": self.key, "Content-Type": "application/json",
                                               "Accept": "*/*"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with net.urlopen(req, timeout=self.timeout) as r:
                 payload = r.read()
         except urllib.error.HTTPError as e:
             try:
@@ -111,7 +112,7 @@ class ElevenLabs:
                 msg = "The API key was rejected. Check it on elevenlabs.io → Developers → API Keys."
             raise ElevenLabsError(f"ElevenLabs error {e.code}: {msg}") from None
         except urllib.error.URLError as e:
-            raise ElevenLabsError(f"Couldn't reach ElevenLabs ({e.reason}).") from None
+            raise ElevenLabsError(net.problem(e, "ElevenLabs", host="elevenlabs.io")) from None
         return payload if raw else json.loads(payload.decode())
 
     def voices(self) -> list[dict]:

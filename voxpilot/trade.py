@@ -9,6 +9,7 @@ import urllib.error
 from dataclasses import asdict, dataclass, field
 
 from .riches import RouteError, SpanshClient
+from . import net
 
 TRADE_URL = "https://spansh.co.uk/api/trade/route"
 
@@ -128,7 +129,7 @@ def plan(settings: Settings, client: SpanshClient | None = None, wait: float = 3
     except urllib.error.HTTPError as e:
         return Route(settings, [], f"Spansh said: HTTP {e.code}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return Route(settings, [], f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet.")
+        return Route(settings, [], net.problem(e, "Spansh"))
     except ValueError:
         return Route(settings, [], "Spansh sent back something unexpected.")
     if str(data.get("status", "")).lower() == "error":

@@ -199,7 +199,7 @@ def test_privacy_no_audio_or_transcript_writing():
                 else:
                     imported.add((node.module or "").split(".")[0])
         net_ok = py.name in ("voicegen.py", "updater.py", "finder.py", "riches.py", "trade.py", "routes.py",
-                              "hudmod.py", "eddn.py")
+                              "hudmod.py", "eddn.py", "net.py")
         allowed = {"urllib"} if net_ok else set()
         assert not (banned_imports - allowed) & imported, f"{py.name} imports {imported & banned_imports}"
         if net_ok:
@@ -212,8 +212,8 @@ def test_privacy_no_audio_or_transcript_writing():
                     if isinstance(f, ast.Name) and f.id == "open":
                         raise AssertionError(f"{py.name} opens a file")
                     if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and \
-                            f.value.id in ("webbrowser", "Image"):
-                        continue   # opening a web page / reading an image you picked
+                            f.value.id in ("webbrowser", "Image", "url_opener"):
+                        continue   # opening a web page / reading an image you picked / a web request (net.py)
                     if isinstance(f, ast.Attribute) and f.attr in ("write_text", "write_bytes", "open"):
                         raise AssertionError(f"{py.name} writes a file ({f.attr})")
     # engines keep audio queues bounded and never log
@@ -2835,3 +2835,22 @@ def test_journals_know_scanned_bodies():
     assert h.has_scanned("", 5, 2) and h.has_scanned("Bar 3") and not h.has_scanned("", 5, 4)
     assert C.BioHistory.from_dict(h.to_dict()).scanned == h.scanned
     assert C.BioHistory.from_dict({"v": 2, "files": {"J.log": [1, 2]}}).files == {}   # read again for scans
+
+
+def test_certificate_problems_explained():
+    import ssl
+    import urllib.error
+    from voxpilot import net
+    assert net.ssl_context() is net.ssl_context()                     # made once
+    expired = urllib.error.URLError(ssl.SSLCertVerificationError(
+        1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1087)"))
+    assert net.is_certificate_error(expired)
+    wrong_clock = net.problem(expired, "Spansh", offset=lambda *a: -400 * 86400)   # PC a year behind
+    assert "this PC's clock says" in wrong_clock and "Date & time" in wrong_clock
+    clock_ok = net.problem(expired, "Spansh", offset=lambda *a: 3)
+    assert "looked expired" in clock_ok and "inspecting secure connections" in clock_ok
+    assert net.problem(expired, "Spansh", offset=lambda *a: None).startswith("Couldn't connect to Spansh securely")
+    offline = urllib.error.URLError(OSError("getaddrinfo failed"))
+    assert net.problem(offline, "Spansh") == "Couldn't reach Spansh (OSError). Check your internet connection."
+    assert net.problem(urllib.error.URLError("timed out"), "Spansh") == \
+        "Couldn't reach Spansh (timed out). Check your internet connection."

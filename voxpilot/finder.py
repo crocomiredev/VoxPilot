@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from . import net
 
 SPANSH_URL = "https://spansh.co.uk/api/stations/search"
 BODIES_URL = "https://spansh.co.uk/api/bodies/search"
@@ -945,7 +946,7 @@ def _post(body: dict, timeout: float = 20, url: str | None = None) -> dict:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url or SPANSH_URL, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -1090,7 +1091,7 @@ def search(q: Query, ref_system: str | None = None, ref_coords=None, need_pad: s
                 continue         # try the other filter layout
             break
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            last_err = f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+            last_err = net.problem(e, "Spansh")
             break
         except ValueError:
             last_err = "Spansh sent back something unexpected."
@@ -1127,7 +1128,7 @@ def search_build(items: list, label: str, ref_system: str | None = None, ref_coo
     except urllib.error.HTTPError as e:
         return SearchResult(q, [], ref, f"Spansh said: HTTP {e.code}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return SearchResult(q, [], ref, f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection.")
+        return SearchResult(q, [], ref, net.problem(e, "Spansh"))
     except ValueError:
         return SearchResult(q, [], ref, "Spansh sent back something unexpected.")
     if data.get("error"):
@@ -1197,7 +1198,7 @@ def search_hotspots(commodity: str, ref_system: str | None = None, ring_type: st
     except urllib.error.HTTPError as e:
         return [], f"Spansh said: HTTP {e.code}"
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return [], f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+        return [], net.problem(e, "Spansh")
     except ValueError:
         return [], "Spansh sent back something unexpected."
     if data.get("error"):
@@ -1275,7 +1276,7 @@ def _spansh_search(url: str, filters: dict, ref_system: str | None, size: int, p
     except urllib.error.HTTPError as e:
         return None, f"Spansh said: HTTP {e.code}"
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return None, f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet connection."
+        return None, net.problem(e, "Spansh")
     except ValueError:
         return None, "Spansh sent back something unexpected."
     if data.get("error"):
@@ -1421,7 +1422,7 @@ def search_footfall(species: str, ref_system: str | None = None, max_ly: float |
             err = f"Spansh said no (HTTP {e.code})."
             break
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
-            err = f"Couldn't reach Spansh ({e.__class__.__name__}). Check your internet connection."
+            err = net.problem(e, "Spansh")
             break
         if not isinstance(data, dict) or data.get("error"):
             err = str((data or {}).get("error") or "Spansh sent nothing back.") if isinstance(data, dict) \

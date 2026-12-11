@@ -1191,7 +1191,9 @@ class App:
                 info = updater.check()
                 self.ctl.ui_events.append(("update", {"info": info, "manual": manual}))
             except Exception as e:
-                self.ctl.ui_events.append(("update", {"error": str(e), "manual": manual}))
+                from . import net
+                err = net.problem(e, "GitHub", host="github.com") if net.is_certificate_error(e) else str(e)
+                self.ctl.ui_events.append(("update", {"error": err, "manual": manual}))
         import threading
         threading.Thread(target=work, daemon=True).start()
 

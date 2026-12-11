@@ -13,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
+from . import net
 
 ROUTE_URL = "https://spansh.co.uk/api/riches/route"
 RESULTS_URL = "https://spansh.co.uk/api/results/{job}"
@@ -129,7 +130,7 @@ class SpanshClient:
         req.add_header("Accept", "application/json")
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+        with net.urlopen(req, timeout=self.timeout) as r:
             for raw in r.headers.get_all("Set-Cookie") or []:
                 name, _, rest = raw.partition("=")
                 if name.strip() and rest:
@@ -231,7 +232,7 @@ def plan(settings: Settings, client: SpanshClient | None = None, wait: float = 1
     except urllib.error.HTTPError as e:
         return Route(settings, [], f"Spansh said: HTTP {e.code}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return Route(settings, [], f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet.")
+        return Route(settings, [], net.problem(e, "Spansh"))
     except ValueError:
         return Route(settings, [], "Spansh sent back something unexpected.")
     systems = parse_result(data)

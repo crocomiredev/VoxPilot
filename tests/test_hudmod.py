@@ -155,11 +155,11 @@ def test_download_checks_before_keeping(tmp_path, monkeypatch):
             pass
     seen = []
     monkeypatch.setattr(hm.urllib.request, "urlopen",
-                        lambda req, timeout=0: seen.append(req.full_url) or Resp(good))
+                        lambda req, timeout=0, **k: seen.append(req.full_url) or Resp(good))
     dest = hm.download_engine(tmp_path / "dl" / "engine.zip")
     assert dest.read_bytes() == good and seen == [hm.ENGINE_URL]
     assert hm.ENGINE_URL.startswith("https://github.com/bo3b/3Dmigoto/releases/download/")
-    monkeypatch.setattr(hm.urllib.request, "urlopen", lambda req, timeout=0: Resp(b"not a zip"))
+    monkeypatch.setattr(hm.urllib.request, "urlopen", lambda req, timeout=0, **k: Resp(b"not a zip"))
     with pytest.raises(Exception):
         hm.download_engine(tmp_path / "dl" / "bad.zip")
     assert not (tmp_path / "dl" / "bad.zip").exists()

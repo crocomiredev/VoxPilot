@@ -45,6 +45,7 @@ import zipfile
 from pathlib import Path
 
 from .profiles import DATA_DIR
+from . import net
 
 MARK = "; VoxPilot HUD mod"
 ENGINE_VERSION = "1.3.16"
@@ -564,7 +565,7 @@ def download_engine(dest: Path | None = None, progress=None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(ENGINE_URL, headers={"User-Agent": "VoxPilot"})
     buf = io.BytesIO()
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with net.urlopen(req, timeout=60) as r:
         total = int(r.headers.get("Content-Length") or 0)
         if total > MAX_ZIP:
             raise ValueError("the download is unexpectedly large")

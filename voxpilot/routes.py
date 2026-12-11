@@ -9,6 +9,7 @@ import urllib.error
 from dataclasses import asdict, dataclass, field
 
 from .riches import RouteError, SpanshClient
+from . import net
 
 NEUTRON_URL = "https://spansh.co.uk/api/route"
 
@@ -80,7 +81,7 @@ def plan_neutron(source: str, destination: str, jump_range: float, efficiency: i
         route.error = f"Spansh said: HTTP {e.code}"
         return route
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        route.error = f"Couldn't reach Spansh ({getattr(e, 'reason', e)}). Check your internet."
+        route.error = net.problem(e, "Spansh")
         return route
     except ValueError:
         route.error = "Spansh sent back something unexpected."
