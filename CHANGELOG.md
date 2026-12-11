@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.3
+- **Fixed: push-to-talk often did nothing.** With the Smart and Vosk engines, the speech recogniser closes a phrase at every pause, including the moment after you finish speaking but before you let go of the key, and that phrase was thrown away, so only what came after the pause (usually nothing) was used. Everything you say while the key is held is now kept and joined. With Windows Speech, switching to push-to-talk while already listening now works too.
+- **The listener shows push-to-talk:** while listening in push-to-talk it says "HOLD <key> TO TALK", and while the key is held it lights up as "LISTENING · PUSH-TO-TALK" with the mic level (top right, the home page and the pop-out listener).
+
 ## 1.28.2
 - **Fixed: "certificate has expired" when searching.** On PCs whose root certificates are out of date, secure connections to Spansh (and GitHub, ElevenLabs, EDDN) failed. VoxPilot now also trusts its own up-to-date certificate list (certifi, installed with the update). If a connection still fails over the certificate, the message says why: it checks whether the PC's clock is wrong (and says what to fix in Windows' Date & time settings), otherwise it points to antivirus HTTPS scanning, a firewall or a school/work network.
 

@@ -2854,3 +2854,21 @@ def test_certificate_problems_explained():
     assert net.problem(offline, "Spansh") == "Couldn't reach Spansh (OSError). Check your internet connection."
     assert net.problem(urllib.error.URLError("timed out"), "Spansh") == \
         "Couldn't reach Spansh (timed out). Check your internet connection."
+
+
+def test_push_to_talk_keeps_speech_from_before_a_pause():
+    """Vosk closes an utterance at every pause, including the one after you stop talking but before you let go of
+    push-to-talk. Every piece is kept and joined, so the command isn't lost."""
+    import json
+    from voxpilot.engines.common import merge_results
+    from voxpilot.engines.smart_engine import SmartListener, decide
+    m, im = _elite_matchers()
+    held = [json.dumps({"text": "navigator", "result": [{"word": "navigator", "conf": 1.0}]}),
+            json.dumps({"text": "open the left panel", "result": [{"word": "open", "conf": 0.9}]})]
+    final_after_pause = json.dumps({"text": ""})       # what's left when the key is let go
+    merged = merge_results(held + [final_after_pause, "not json"])
+    heard, conf = SmartListener._parse(merged)
+    assert heard == "navigator open the left panel" and 0.9 <= conf <= 1.0
+    r = decide(im, heard, "", 0)
+    assert r[0] == "final" and m.handle(r[1]).command["ed_bind"] == "FocusLeftPanel"
+    assert json.loads(merge_results([final_after_pause]))["text"] == ""

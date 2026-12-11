@@ -16,7 +16,7 @@ import queue
 import time
 
 from .. import keys
-from .common import BaseListener
+from .common import BaseListener, merge_results
 
 
 class VoskListener(BaseListener):
@@ -79,6 +79,7 @@ class VoskListener(BaseListener):
 
         rec = None
         ptt_was_down = False
+        held: list = []                                   # push-to-talk: utterances while the key is held
         was_muted = False
         last_level = 0.0
         try:
@@ -119,11 +120,14 @@ class VoskListener(BaseListener):
                         if down:
                             if not ptt_was_down:
                                 rec.Reset()
+                                held = []
                                 self._emit("ptt", True)
-                            rec.AcceptWaveform(data)
+                            if rec.AcceptWaveform(data):       # a pause ended an utterance: keep it
+                                held.append(rec.Result())
                         elif ptt_was_down:
                             self._emit("ptt", False)
-                            self._final(rec.FinalResult())
+                            self._final(merge_results(held + [rec.FinalResult()]))
+                            held = []
                         ptt_was_down = down
                     else:
                         if rec.AcceptWaveform(data):

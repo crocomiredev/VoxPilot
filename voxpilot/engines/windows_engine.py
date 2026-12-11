@@ -197,8 +197,8 @@ class WindowsSpeechListener(BaseListener):
             self._emit("error", "Windows Speech Recognition only works on Windows.")
             return
         self._last_ptt = 0.0
-        if self.ptt_key:
-            threading.Thread(target=self._watch_ptt, daemon=True).start()
+        # always watched: push-to-talk can be switched on while already listening
+        threading.Thread(target=self._watch_ptt, daemon=True).start()
         grammar = self._take_grammar() or ["[unk]"]
         while not self._stop.is_set():
             proc = self._spawn(grammar)

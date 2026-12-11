@@ -288,13 +288,13 @@ def draw_listener(cv, rect, st, font):
     edge = ED["orange"] if on else ED["dim"]
     _cut(cv, x0, y0, x1, y1, c=14, fill=ED["panel"], outline=edge, width=2 if awake else 1)
     cv.create_rectangle(x0, y0, x0 + 4, y1 - 14, fill=edge, outline="")
-    label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
-    dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
+    label = (f"LISTENING · {awake.upper()}" if awake else (st.get("idle") or "LISTENING")) if on else "NOT LISTENING"
+    dot = ED["bright"] if on and ((int(time.monotonic() * 2) % 2 and not st.get("idle")) or awake) else ED["dim"]
     cv.create_oval(x0 + 16, y0 + 15, x0 + 26, y0 + 25, fill=dot, outline="")
     cv.create_text(x0 + 34, y0 + 20, text=label, anchor="w", fill=ED["orange"] if on else ED["mid"],
                    font=font(12, True))
     # mic level: segmented bar
-    lvl = float(st.get("level", 0.0)) if on else 0.0
+    lvl = float(st.get("level", 0.0)) if on and not st.get("idle") else 0.0
     n = 18
     sw = (x1 - x0 - 32 - (n - 1) * 3) / n
     for i in range(n):
@@ -423,10 +423,10 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     lx1 = tx0 - 12
     lx0 = max(x + 14, lx1 - (380 if tabs else 560))
     # row 1: status and mic level
-    label = (f"LISTENING · {awake.upper()}" if awake else "LISTENING") if on else "NOT LISTENING"
+    label = (f"LISTENING · {awake.upper()}" if awake else (st.get("idle") or "LISTENING")) if on else "NOT LISTENING"
     if test:
         label = "TEST MODE · " + (awake.upper() if (on and awake) else ("LISTENING" if on else "NOT LISTENING"))
-    dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
+    dot = ED["bright"] if on and ((int(time.monotonic() * 2) % 2 and not st.get("idle")) or awake) else ED["dim"]
     if test and on:
         dot = TEST_BLUE if (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
     cv.create_oval(lx0, 10, lx0 + 9, 19, fill=dot, outline="")
@@ -436,7 +436,7 @@ def draw_nav(cv, w, active, hover=None, st=None, font=lambda size, bold=False: (
     mx0 = lx0 + 15 + lab_w + 8
     if lx1 - mx0 > 40:
         n = max(6, min(18, int((lx1 - mx0) / 9)))
-        lvl = float(st.get("level", 0.0)) if on else 0.0
+        lvl = float(st.get("level", 0.0)) if on and not st.get("idle") else 0.0
         sw = (lx1 - mx0 - (n - 1) * 3) / n
         for i in range(n):
             sx = mx0 + i * (sw + 3)
@@ -830,12 +830,20 @@ class Shell:
         # who's awake comes from the matcher itself (not remembered events), so it clears the moment the
         # listening window ends, however it ends
         awake = None
+        idle = ""
         if ctl.listening:
-            if ctl.matcher.is_awake():
+            if ctl.settings.get("mode") == "ptt":
+                # push-to-talk: lit up while the key is held, otherwise says which key to hold
+                if getattr(ctl, "ptt_active", False):
+                    awake = "push-to-talk"
+                else:
+                    from . import keys
+                    idle = f"HOLD {keys.label(ctl.settings.get('ptt_key', 'Mouse4')).upper()} TO TALK"
+            elif ctl.matcher.is_awake():
                 awake = ctl.matcher.awake_word
             elif ctl.finder_pending:
                 awake = ctl.finder_pending.get("word")
-        return {"listening": ctl.listening, "awake": awake, "level": self.level,
+        return {"listening": ctl.listening, "awake": awake, "idle": idle, "level": self.level,
                 "last": ctl.last_command, "where": where, "said": self.ticker,
                 "said_age": time.monotonic() - ctl.said_at, "show_words": ctl.settings.get("show_words", True),
                 "test": ctl.test_mode}
@@ -975,13 +983,13 @@ class MiniListener(tk.Toplevel):
         on, awake = st.get("listening"), st.get("awake")
         edge = ED["orange"] if on else ED["dim"]
         _cut(cv, 1, 1, w - 1, h - 1, c=10, fill=ED["panel"], outline=edge, width=2 if awake else 1)
-        dot = ED["bright"] if on and (int(time.monotonic() * 2) % 2 or awake) else ED["dim"]
+        dot = ED["bright"] if on and ((int(time.monotonic() * 2) % 2 and not st.get("idle")) or awake) else ED["dim"]
         cv.create_oval(12, 13, 21, 22, fill=dot, outline="")
         cv.create_text(28, 17, anchor="w", fill=ED["orange"] if on else ED["mid"], font=f(10, True),
                        text=(("TEST · " if st.get("test") else "")
-                             + ((f"LISTENING · {awake.upper()}" if awake else "VOXPILOT LISTENING") if on
-                                else "VOXPILOT · NOT LISTENING")))
-        lvl = float(st.get("level", 0)) if on else 0
+                             + ((f"LISTENING · {awake.upper()}" if awake else (st.get("idle") or "VOXPILOT LISTENING"))
+                                if on else "VOXPILOT · NOT LISTENING")))
+        lvl = float(st.get("level", 0)) if on and not st.get("idle") else 0
         n = 14
         for i in range(n):
             x = 12 + i * 16

@@ -202,3 +202,21 @@ class EnergyVAD:
         self.buf = []
         self.pre = []
         self.silence = 0.0
+
+
+def merge_results(raws) -> str:
+    """Join Vosk results (JSON strings) into one, in order. While push-to-talk is held, Vosk closes an utterance
+    at every pause, including the one after you finish speaking but before you let go; each must be kept or the
+    command is lost."""
+    import json
+    texts, words = [], []
+    for raw in raws:
+        try:
+            r = json.loads(raw or "{}")
+        except ValueError:
+            continue
+        t = " ".join(str(r.get("text", "")).split())
+        if t:
+            texts.append(t)
+            words += r.get("result") or []
+    return json.dumps({"text": " ".join(texts), "result": words})

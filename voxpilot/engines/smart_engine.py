@@ -27,7 +27,7 @@ import time
 
 from .. import keys
 from ..intent import IntentMatcher
-from .common import BaseListener, finder_event
+from .common import BaseListener, finder_event, merge_results
 
 
 class SmartListener(BaseListener):
@@ -89,6 +89,8 @@ class SmartListener(BaseListener):
         intent = None
         pending_strict = None
         ptt_was_down = False
+        held_free: list = []                              # push-to-talk: utterances while the key is held
+        held_strict: list = []
         last_level = 0.0
         last_partial = ""
         was_muted = False
@@ -134,15 +136,21 @@ class SmartListener(BaseListener):
                                 free.Reset()
                                 strict.Reset()
                                 pending_strict = None
+                                held_free, held_strict = [], []
                                 self._emit("ptt", True)
-                            if not free.AcceptWaveform(data):
+                            # every pause ends an utterance: keep each one until the key is let go
+                            if free.AcceptWaveform(data):
+                                held_free.append(free.Result())
+                            else:
                                 last_partial = self._show_partial(free, last_partial)
                             if strict.AcceptWaveform(data):
-                                pending_strict = strict.Result()
+                                held_strict.append(strict.Result())
                         elif ptt_was_down:
                             self._emit("ptt", False)
-                            self._decide(intent, free.FinalResult(), pending_strict or strict.FinalResult())
-                            pending_strict = None
+                            free_all = merge_results(held_free + [free.FinalResult()])
+                            strict_all = [r for r in held_strict + [strict.FinalResult()] if self._parse(r)[0]]
+                            self._decide(intent, free_all, strict_all[-1] if strict_all else "")
+                            held_free, held_strict, pending_strict, last_partial = [], [], None, ""
                         ptt_was_down = down
                     else:
                         if strict.AcceptWaveform(data):
