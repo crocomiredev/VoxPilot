@@ -11,7 +11,8 @@ from . import keys
 HOTKEYS = {
     "listen": ("Toggle listening", "Starts or stops listening, from anywhere (even while you're in Elite).",
                {"key": "F12", "mods": ["LeftCtrl"]}),
-    "overlay": ("Show or hide the overlay", "Switches the in-game overlay on or off.",
+    "overlay": ("In-game overlay", "Puts VoxPilot and its helpers over the game, ready for the mouse; again to "
+                                   "put them away and go back to the game.",
                 {"key": "F11", "mods": ["LeftCtrl"]}),
 }
 SETTING = "hotkeys"                    # settings["hotkeys"] = {name: {"key": ..., "mods": [...]} or None}

@@ -306,6 +306,32 @@ def focus_elite() -> bool:
     return bool(u.SetForegroundWindow(hwnd))
 
 
+def bring_to_front(hwnd) -> bool:
+    """Make one of VoxPilot's windows the active one even while a game has the focus (Windows only lets the
+    app you're using take the focus, so this borrows the game's input queue for a moment). Own user32 handle:
+    nobody else's ctypes declarations get in the way."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    import ctypes
+    u = ctypes.WinDLL("user32")
+    k = ctypes.WinDLL("kernel32")
+    fg = u.GetForegroundWindow()
+    if fg == hwnd:
+        return True
+    them = u.GetWindowThreadProcessId(fg, None)
+    me = k.GetCurrentThreadId()
+    attached = bool(them and them != me and u.AttachThreadInput(me, them, True))
+    try:
+        u.ShowWindow(hwnd, 5)                       # SW_SHOW
+        u.BringWindowToTop(hwnd)
+        ok = bool(u.SetForegroundWindow(hwnd))
+        u.SetFocus(hwnd)
+    finally:
+        if attached:
+            u.AttachThreadInput(me, them, False)
+    return ok
+
+
 def elite_is_active() -> bool:
     if not IS_WINDOWS:
         return False

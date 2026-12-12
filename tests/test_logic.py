@@ -2905,3 +2905,16 @@ def test_in_game_overlay_lines():
     assert ov.place("top right", 1920, 1080, 460, 80, 24, 120) == (1436, 120)
     assert ov.place("bottom centre", 1920, 1080, 460, 80, 24, 120) == (730, 880)
     assert ov.place("top left", 1920, 1080, 460, 80, 24, 120) == (24, 120)
+
+
+def test_overlay_placement_after_dragging():
+    from voxpilot import overlay as ov
+    assert ov.corner_for(1400, 100, 460, 80, 1920, 1080) == ("top right", 60, 100)
+    assert ov.corner_for(30, 900, 460, 80, 1920, 1080) == ("bottom left", 30, 100)
+    assert ov.corner_for(700, 950, 460, 80, 1920, 1080)[0] == "bottom centre"
+    # dragging it then placing it again lands it in the same spot
+    corner, dx, dy = ov.corner_for(1400, 100, 460, 80, 1920, 1080)
+    assert ov.place(corner, 1920, 1080, 460, 80, dx, dy) == (1400, 100)
+    assert ov.panel_rect(None, 1920, 1080) == (269, 151, 1382, 777)              # 72%, centred
+    assert ov.panel_rect([3000, -50, 800, 600], 1920, 1080) == (1120, 0, 800, 600)   # kept on screen
+    assert ov.panel_rect([0, 0, 100, 100], 1920, 1080)[2:] == (520, 360)            # not too small

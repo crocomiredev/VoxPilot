@@ -1,16 +1,21 @@
-"""In-game overlay: a see-through, click-through strip of HUD-style text drawn over Elite (borderless or windowed
-mode; exclusive fullscreen draws over everything else). It shows whether VoxPilot is listening (and who's
-awake, or the push-to-talk key), the command it just ran and what the crew said back, then fades them out.
-It never takes focus or clicks, and by default only shows while Elite is the window in front.
+"""In-game overlay, in two parts (Elite in Borderless or Windowed mode; exclusive Fullscreen draws over both):
 
-Nothing here is saved: the lines live in memory for a few seconds."""
+- the HUD text: a see-through, click-through strip over Elite showing whether VoxPilot is listening (who's
+  awake, or the push-to-talk key), the command it just ran and what the crew said back, fading out. It never
+  takes focus or clicks, and by default only shows while Elite is in front.
+- the helpers (Ctrl+F11): VoxPilot's own window turns into a borderless, see-through-ish, always-on-top panel
+  over the game with every tool in it, ready for the mouse; Ctrl+F11 again puts it back and hands Elite the
+  focus. While it's up, the HUD text can be dragged to where you want it.
+
+Nothing here is saved but where things go: the lines live in memory for a few seconds."""
 from __future__ import annotations
 
 import collections
 import time
 
 DEFAULTS = {"on": True, "corner": "top right", "size": 11, "opacity": 0.9, "elite_only": True, "status": True,
-            "commands": True, "replies": True, "seconds": 7, "offset_x": 24, "offset_y": 120}
+            "commands": True, "replies": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
+            "panel": None, "panel_opacity": 0.94}
 CORNERS = ["top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right"]
 WIDTH = 460
 KEY_COLOUR = "#010101"          # see-through: the window's background, and anything drawn in it, is invisible
@@ -79,6 +84,28 @@ def place(corner: str, sw: int, sh: int, w: int, h: int, dx: int, dy: int) -> tu
     return int(x), int(y)
 
 
+def corner_for(x: int, y: int, w: int, h: int, sw: int, sh: int) -> tuple[str, int, int]:
+    """Where a dragged overlay sits, as a corner and distances from the edges (so it stays put at another
+    resolution): the screen third its middle is in, top or bottom half."""
+    cx, cy = x + w / 2, y + h / 2
+    side = "left" if cx < sw / 3 else "right" if cx > sw * 2 / 3 else "centre"
+    top = cy < sh / 2
+    corner = ("top " if top else "bottom ") + side
+    dx = max(0, x) if side == "left" else max(0, sw - x - w) if side == "right" else 0
+    dy = max(0, y) if top else max(0, sh - y - h)
+    return corner, int(dx), int(dy)
+
+
+def panel_rect(saved, sw: int, sh: int) -> tuple[int, int, int, int]:
+    """The helpers panel: where you last left it (kept on screen), or 72% of the screen, centred."""
+    if isinstance(saved, (list, tuple)) and len(saved) == 4:
+        x, y, w, h = (int(v) for v in saved)
+        w, h = max(520, min(w, sw)), max(360, min(h, sh))
+        return max(0, min(x, sw - w)), max(0, min(y, sh - h)), w, h
+    w, h = int(sw * 0.72), int(sh * 0.72)
+    return (sw - w) // 2, (sh - h) // 2, w, h
+
+
 def _mix(hex_colour: str, k: float) -> str:
     """The colour faded towards the see-through background (k=1 full, 0 gone)."""
     c = hex_colour.lstrip("#")
@@ -106,6 +133,57 @@ class Overlay:
             self.family = next((f for f in FONT_PREFS if f in fams), "Segoe UI")
         except Exception:
             pass
+        self._last = None
+        self._editing = False
+        self._dragging = None
+
+    def _set_editing(self, on: bool):
+        """While the helpers are up the HUD text takes the mouse (drag to move it); otherwise clicks go
+        through to the game."""
+        self._editing = on
+        _click_through(self.win, not on)
+        if on:
+            self.cv.bind("<ButtonPress-1>", self._press)
+            self.cv.bind("<B1-Motion>", self._move)
+            self.cv.bind("<ButtonRelease-1>", self._release)
+            self.cv.configure(cursor="fleur")
+            try:
+                self.win.lift()
+            except self.tk.TclError:
+                pass
+        else:
+            for ev in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>"):
+                self.cv.unbind(ev)
+            self.cv.configure(cursor="")
+
+    def _press(self, e):
+        self._dragging = (e.x_root, e.y_root, self.win.winfo_x(), self.win.winfo_y())
+
+    def _move(self, e):
+        if self._dragging:
+            x0, y0, wx, wy = self._dragging
+            self.win.geometry(f"+{wx + e.x_root - x0}+{wy + e.y_root - y0}")
+
+    def _release(self, e):
+        if not self._dragging:
+            return
+        self._dragging = None
+        try:
+            sw, sh = int(self.win.winfo_screenwidth()), int(self.win.winfo_screenheight())
+            x, y = int(self.win.winfo_x()), int(self.win.winfo_y())
+            w, h = int(self.win.winfo_width()), int(self.win.winfo_height())
+        except (TypeError, ValueError, self.tk.TclError):
+            return
+        corner, dx, dy = corner_for(x, y, w, h, sw, sh)
+        o = dict(self.ctl.settings.get("overlay") or {})
+        o.update(corner=corner, offset_x=dx, offset_y=dy)
+        self.ctl.settings["overlay"] = o
+        save = getattr(self.ctl, "save_settings", None)
+        if save:
+            save()
+        events = getattr(self.ctl, "ui_events", None)
+        if events is not None:
+            events.append(("overlay_moved", None))          # the settings tab shows the new place
         self._last = None
 
     def _make(self):
@@ -143,21 +221,30 @@ class Overlay:
     def update(self):
         from . import keys
         opts = settings(self.ctl.settings)
-        if not opts["on"]:
+        editing = bool(getattr(self.ctl, "overlay_editing", False))     # the helpers are up: drag it about
+        if self.win is not None and editing != self._editing:
+            self._set_editing(editing)
+        if not opts["on"] and not editing:
             self._hide()
             return
-        if opts["elite_only"] and keys.IS_WINDOWS and not keys.elite_is_active():
+        if opts["elite_only"] and keys.IS_WINDOWS and not keys.elite_is_active() and not editing:
             self._hide()
             return
         rows = lines(self.ctl, self.notes, opts)
+        if editing and len(rows) < 2:
+            rows = rows + [("reply", "HUD TEXT · DRAG TO MOVE IT", 1.0)]
         if not rows:
             self._hide()
             return
         if self.win is None:
             self._make()
+            if editing:
+                self._set_editing(True)
+        if self._dragging:
+            return
         size = max(8, min(28, int(opts["size"])))
         key = (tuple((k, t, round(f, 2)) for k, t, f in rows), size, opts["corner"], opts["offset_x"],
-               opts["offset_y"])
+               opts["offset_y"], editing)
         if key != self._last or not self.shown:
             self._last = key
             self._draw(rows, size, opts)
@@ -193,6 +280,8 @@ class Overlay:
             bbox = cv.bbox(item)
             y = (bbox[3] if bbox else y + fs * 2) + 4
         h = max(20, int(y))
+        if self._editing:
+            cv.create_rectangle(1, 1, WIDTH - 2, h - 1, outline=ED["orange"], dash=(4, 3))
         cv.configure(height=h)
         try:
             sw, sh = int(self.win.winfo_screenwidth()), int(self.win.winfo_screenheight())
@@ -202,9 +291,10 @@ class Overlay:
         self.win.geometry(f"{WIDTH}x{h}+{px}+{py}")
 
 
-def _click_through(win):
-    """Windows: clicks go straight through to the game, and the overlay never takes focus or shows in the
-    taskbar. (Our own handle to user32, so nobody else's ctypes declarations get in the way.)"""
+def _click_through(win, on: bool = True):
+    """Windows: on, clicks go straight through to the game; off, the overlay takes the mouse (to drag it). It
+    never takes focus or shows in the taskbar either way. (Our own handle to user32, so nobody else's ctypes
+    declarations get in the way.)"""
     from . import keys
     if not keys.IS_WINDOWS:
         return
@@ -214,8 +304,156 @@ def _click_through(win):
         hwnd = u.GetParent(win.winfo_id()) or win.winfo_id()
         GWL_EXSTYLE = -20
         WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
-        style = u.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        u.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
-                         WS_EX_NOACTIVATE)
+        style = u.GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+        style = style | WS_EX_TRANSPARENT if on else style & ~WS_EX_TRANSPARENT
+        u.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
     except Exception:
         pass
+
+
+class HelpersMode:
+    """Ctrl+F11: VoxPilot's own window (every tool in it) becomes a borderless, always-on-top panel over the game,
+    with a bar to drag it by and a grip to resize it, and takes the mouse and keyboard. Ctrl+F11 again puts the
+    window back as it was and gives Elite the focus back if it had it. before: the widget the bar goes above."""
+
+    def __init__(self, root, ctl, before=None):
+        self.root, self.ctl, self.before = root, ctl, before
+        self.active = False
+        self._saved = {}
+        self._bar = None
+        self._grip = None
+        self._drag = None
+        self._elite = False
+
+    def toggle(self):
+        (self.leave if self.active else self.enter)()
+
+    def enter(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from . import keys
+        from .crewboard import ED
+        r = self.root
+        if self.active:
+            return
+        self._elite = keys.elite_is_active()
+        try:
+            self._saved = {"geometry": r.geometry(), "state": r.state(), "minsize": r.minsize(),
+                           "topmost": bool(r.attributes("-topmost"))}
+        except tk.TclError:
+            self._saved = {}
+        sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+        try:
+            sw, sh = int(sw), int(sh)
+        except (TypeError, ValueError):
+            sw, sh = 1920, 1080
+        x, y, w, h = panel_rect(settings(self.ctl.settings)["panel"], sw, sh)
+        r.withdraw()
+        r.overrideredirect(True)
+        r.minsize(520, 360)
+        r.geometry(f"{w}x{h}+{x}+{y}")
+        r.attributes("-topmost", True)
+        try:
+            r.attributes("-alpha", max(0.5, min(1.0, float(settings(self.ctl.settings)["panel_opacity"]))))
+        except (tk.TclError, TypeError, ValueError):
+            pass
+        bar = tk.Frame(r, bg=ED["orange"], height=24, cursor="fleur")
+        lab = tk.Label(bar, text="VOXPILOT OVERLAY  ·  drag here to move it, the corner to resize  ·  "
+                                 "Ctrl+F11 back to the game", bg=ED["orange"], fg=ED["ink"],
+                       font=("Segoe UI", 9, "bold"), cursor="fleur")
+        lab.pack(side="left", padx=8)
+        close = tk.Label(bar, text="✕", bg=ED["orange"], fg=ED["ink"], font=("Segoe UI", 10, "bold"),
+                         cursor="hand2")
+        close.pack(side="right", padx=8)
+        close.bind("<Button-1>", lambda e: self.leave())
+        before = self.before
+        if before is None:
+            slaves = r.pack_slaves()
+            before = slaves[0] if slaves else None
+        kw = {"before": before} if before is not None else {}
+        try:
+            bar.pack(side="top", fill="x", **kw)
+        except tk.TclError:
+            bar.pack(side="top", fill="x")
+        for wdg in (bar, lab):
+            wdg.bind("<ButtonPress-1>", self._press)
+            wdg.bind("<B1-Motion>", self._move)
+            wdg.bind("<ButtonRelease-1>", lambda e: self._remember())
+        grip = ttk.Sizegrip(r)
+        grip.place(relx=1.0, rely=1.0, anchor="se")
+        grip.bind("<ButtonRelease-1>", lambda e: self._remember(), add="+")
+        self._bar, self._grip = bar, grip
+        self.active = True
+        self.ctl.overlay_editing = True
+        r.deiconify()
+        r.lift()
+        r.update_idletasks()
+        try:
+            keys.bring_to_front(int(r.wm_frame(), 16))     # take the mouse and keyboard from the game
+        except (tk.TclError, TypeError, ValueError):
+            pass
+        r.focus_force()
+
+    def _press(self, e):
+        self._drag = (e.x_root, e.y_root, self.root.winfo_x(), self.root.winfo_y())
+
+    def _move(self, e):
+        if self._drag:
+            x0, y0, wx, wy = self._drag
+            self.root.geometry(f"+{wx + e.x_root - x0}+{wy + e.y_root - y0}")
+
+    def _remember(self):
+        self._drag = None
+        r = self.root
+        try:
+            o = dict(self.ctl.settings.get("overlay") or {})
+            o["panel"] = [int(r.winfo_x()), int(r.winfo_y()), int(r.winfo_width()), int(r.winfo_height())]
+            self.ctl.settings["overlay"] = o
+            save = getattr(self.ctl, "save_settings", None)
+            if save:
+                save()
+        except (TypeError, ValueError):
+            pass
+
+    def leave(self):
+        import tkinter as tk
+        from . import keys
+        if not self.active:
+            return
+        r = self.root
+        self._remember()
+        for wdg in (self._bar, self._grip):
+            if wdg is not None:
+                try:
+                    wdg.destroy()
+                except tk.TclError:
+                    pass
+        self._bar = self._grip = None
+        self.active = False
+        self.ctl.overlay_editing = False
+        s = self._saved
+        r.withdraw()
+        r.overrideredirect(False)
+        try:
+            r.attributes("-alpha", 1.0)
+        except tk.TclError:
+            pass
+        r.attributes("-topmost", bool(s.get("topmost", False)))
+        if s.get("minsize"):
+            try:
+                r.minsize(*s["minsize"])
+            except (tk.TclError, TypeError):
+                pass
+        if s.get("geometry"):
+            r.geometry(s["geometry"])
+        if s.get("state") == "iconic":
+            r.iconify()
+        else:
+            r.deiconify()
+            if s.get("state") == "zoomed":
+                try:
+                    r.state("zoomed")
+                except tk.TclError:
+                    pass
+        if self._elite:
+            r.after(150, keys.focus_elite)      # back to the game, keyboard and all

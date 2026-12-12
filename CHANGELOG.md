@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.0
+- **Every helper in the in-game overlay.** Press **Ctrl+F11** (from anywhere, Elite included) and VoxPilot itself comes up over the game as a borderless, always-on-top panel with all its tools (station finder, exploration and Road to Riches, exobiology, trade, loadouts, commander tools, the crew board, settings…), ready for the mouse. Drag its orange bar to move it and the bottom-right corner to resize it; it remembers where. **Ctrl+F11** again (or the ✕) puts the window back as it was and gives the game the controls back.
+- **Move the HUD text by dragging it.** While the helpers are up, the overlay's HUD text takes the mouse: drag it anywhere and it stays there (the settings tab follows). The rest of the time clicks go through it as before.
+- Settings > In-game overlay has the helpers panel's opacity and an **Open the overlay now** button.
+
 ## 1.29.0
 - **In-game overlay.** See-through HUD-style text over Elite: whether VoxPilot is listening (who's awake, or "HOLD <key> TO TALK" / "LISTENING · PUSH-TO-TALK"), the command it just ran and what the crew said back, fading after a few seconds. Clicks go straight through to the game and it never takes focus or shows in the taskbar; by default it only shows while Elite is the window in front. **Settings > In-game overlay** chooses what it shows, the corner, text size, opacity, how long lines stay and the distance from the edge. **Ctrl+F11** shows or hides it (change it on the Hotkeys tab). Elite has to be in Borderless or Windowed mode: exclusive Fullscreen draws over it.
 

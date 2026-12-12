@@ -2029,6 +2029,17 @@ class App:
         self.eddn_status = ttk.Label(f, text="", style="Panel.TLabel")
         self.eddn_status.pack(anchor="w", pady=(10, 0))
 
+    def toggle_helpers(self):
+        """Ctrl+F11: VoxPilot (every tool) as a panel over the game, or back to its own window."""
+        from .overlay import HelpersMode
+        if getattr(self, "helpers", None) is None:
+            root = self.root.winfo_toplevel()
+            before = getattr(self.shell, "nav", None) if self.shell is not None else None
+            self.helpers = HelpersMode(root, self.ctl, before=before)
+        self.helpers.toggle()
+        self.ctl.log("In-game overlay: " + ("helpers up. Ctrl+F11 to go back to the game." if self.helpers.active
+                                            else "back to the game."), "dim")
+
     # =====================================================================
     # In-game overlay tab
     # =====================================================================
@@ -2054,12 +2065,15 @@ class App:
                         v = int(float(v))
                     except (TypeError, ValueError):
                         v = ov.DEFAULTS[k]
-                elif k == "opacity":
+                elif k in ("opacity", "panel_opacity"):
                     try:
-                        v = max(0.2, min(1.0, float(v)))
+                        v = max(0.2 if k == "opacity" else 0.5, min(1.0, float(v)))
                     except (TypeError, ValueError):
                         v = ov.DEFAULTS[k]
                 new[k] = v
+            keep = self.ctl.settings.get("overlay") or {}
+            if keep.get("panel"):
+                new["panel"] = keep["panel"]               # where you left the helpers panel
             self.ctl.settings["overlay"] = new
             self.ctl.save_settings()
 
@@ -2068,7 +2082,7 @@ class App:
             self.ov_vars[key] = v
             ttk.Checkbutton(parent, text=text, variable=v, style="Panel.TCheckbutton",
                             command=save).pack(anchor="w", pady=1)
-        check("on", "Show the overlay", f)
+        check("on", "Show the HUD text over the game", f)
         check("elite_only", "Only while Elite is the window in front", f)
         ttk.Label(f, text="Show", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
         check("status", "Listening status (who's awake, push-to-talk)", f)
@@ -2094,8 +2108,21 @@ class App:
             sp.pack(side="left", padx=(6, 14))
             sp.bind("<FocusOut>", save)
             sp.bind("<Return>", save)
-        ttk.Label(f, text="Ctrl+F11 shows or hides it from anywhere (change it on the Hotkeys tab).",
-                  style="PanelDim.TLabel").pack(anchor="w", pady=(10, 0))
+        ttk.Label(f, text="Ctrl+F11 (from anywhere, Elite included) puts VoxPilot over the game with all its helpers, "
+                          "ready for the mouse; drag its orange bar to move it and the bottom-right corner to resize "
+                          "it. While it's up you can also drag the HUD text where you want it. Ctrl+F11 again puts "
+                          "it away and hands the game back the controls. (Change the key on the Hotkeys tab.)",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(10, 0))
+        row2 = ttk.Frame(f, style="Panel.TFrame")
+        row2.pack(anchor="w", pady=(6, 0))
+        ttk.Label(row2, text="Helpers panel opacity", style="Panel.TLabel").pack(side="left")
+        pv = tk.StringVar(value=str(o["panel_opacity"]))
+        self.ov_vars["panel_opacity"] = pv
+        sp = ttk.Spinbox(row2, from_=0.5, to=1.0, increment=0.02, textvariable=pv, width=5, command=save)
+        sp.pack(side="left", padx=(6, 14))
+        sp.bind("<FocusOut>", save)
+        ttk.Button(row2, text="Open the overlay now", style="Small.TButton",
+                   command=self.toggle_helpers).pack(side="left")
 
     def _eddn_changed(self):
         self.ctl.settings["eddn"] = bool(self.eddn_var.get())
@@ -2140,14 +2167,7 @@ class App:
     def _hotkey(self, name):
         from . import hotkeys
         if name == "overlay":
-            o = dict(self.ctl.settings.get("overlay") or {})
-            from .overlay import settings as ov_settings
-            o["on"] = not ov_settings(self.ctl.settings)["on"]
-            self.ctl.settings["overlay"] = o
-            self.ctl.save_settings()
-            if getattr(self, "ov_vars", None):
-                self.ov_vars["on"].set(o["on"])
-            self.ctl.log("In-game overlay " + ("on." if o["on"] else "off."), "dim")
+            self.toggle_helpers()
             return
         if name == "listen":
             self.ctl.log(f"{hotkeys.describe(hotkeys.combo(self.ctl.settings, name))}: "
@@ -2289,6 +2309,11 @@ class App:
                 self._crew_event(data)
             elif kind == "hotkey":
                 self._hotkey(data)
+            elif kind == "overlay_moved" and getattr(self, "ov_vars", None):
+                from .overlay import settings as ov_settings
+                o = ov_settings(self.ctl.settings)
+                for k in ("corner", "offset_x", "offset_y"):
+                    self.ov_vars[k].set(str(o[k]))
             elif kind == "engines":
                 self.refresh_engines()
             elif kind == "gpu_done":
