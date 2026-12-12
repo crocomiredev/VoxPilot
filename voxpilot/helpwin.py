@@ -497,6 +497,14 @@ HELP["settings"] = {
                             "(or the ✕) puts it away and hands the game back the controls. On the IN-GAME OVERLAY tab "
                             "choose what the HUD text shows, its corner, size, opacity and timing, and the panel's "
                             "opacity."),
+        ("OVERLAY INFO", "Live information the HUD text keeps on show, as many as you tick: exobiology (sample "
+                         "distance, biological signals in the system, unsold data), earnings (net profit this "
+                         "session, credits per hour, credit balance), combat (vouchers to hand in, kills, rebuy), "
+                         "exploration (bodies scanned and worth mapping, jumps this session), navigation (jumps "
+                         "left on your route and whether the next star can be scooped, where you are), your ship "
+                         "(fuel, cargo), mining (tonnes refined, per hour) and your fleet carrier's jump countdown. "
+                         "Each line only shows when there's something to say; warnings (low fuel, a rebuy you can't "
+                         "afford, an unscoopable star next) are red. SHOWING NOW previews what it would show."),
         ("COMMUNITY DATA", "SEND EXPLORATION AND STATION DATA TO EDDN sends what Elite writes in its journal while "
                            "VoxPilot is running (jumps, FSS and probe scans, body signals, Codex entries, settlements, "
                            "dockings) to EDDN, the relay Spansh, EDSM and Inara get their data from, like ED Market "

@@ -156,6 +156,38 @@ def read_navroute(d: Path | None = None, since: float = 0.0) -> list | None:
         return None
 
 
+_route_cache: dict = {}
+
+
+def route_left(d: Path | None = None, system: str = "", max_age: float = 2.0) -> dict | None:
+    """What's left of the route plotted in Elite's NavRoute.json from `system` on: {"jumps", "to", "next",
+    "next_class"}, or None with no route (or one you're not on). The file is read again only when it changes,
+    and looked at no more than every `max_age` seconds."""
+    import time as _t
+    p = (d or journal_dir()) / "NavRoute.json"
+    now = _t.monotonic()
+    c = _route_cache
+    if c.get("path") != p or now - c.get("checked", -1e9) >= max_age:
+        c["path"], c["checked"] = p, now
+        try:
+            m = p.stat().st_mtime
+        except OSError:
+            m = None
+        if m != c.get("mtime"):
+            c["mtime"] = m
+            c["route"] = read_navroute(d) if m is not None else None
+    route = c.get("route") or []
+    names = [str(r.get("StarSystem", "")) for r in route]
+    if not system or system not in names:
+        return None
+    i = names.index(system)
+    rest = route[i + 1:]
+    if not rest:
+        return None
+    return {"jumps": len(rest), "to": names[-1], "next": names[i + 1],
+            "next_class": str(rest[0].get("StarClass", ""))}
+
+
 def known_loadouts(d: Path | None = None, max_files: int = 60) -> list[dict]:
     """The newest Loadout event for each of your ships (what's fitted), newest first. Read-only."""
     by_ship: dict = {}

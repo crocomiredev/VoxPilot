@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.33.0
+- **Settings > Overlay info:** choose what live information the in-game overlay keeps on show, as many as you like: the exobiology sample distance, biological signals in this system, unsold exobiology data, net profit this session, credits per hour, credit balance, vouchers to hand in, kills this session, rebuy, bodies scanned in this system, jumps this session, jumps left on your route (and whether the next star can be scooped), where you are, fuel, cargo, mining, and your fleet carrier's jump countdown. Each line only shows when it has something to say, warnings (low fuel, a rebuy you can't afford, an unscoopable star next) are red, and the tab previews what it would show right now.
+
 ## 1.32.0
 - **New Aliens helper** (home screen tile and page), with a Guardian tab and a Thargoid tab.
   - Guardian: find the nearest Guardian ruins, structures (blueprint data terminals), beacons, codex obelisks, pylons, sentinels, brain trees or any Guardian site, and the nearest Guardian technology broker.

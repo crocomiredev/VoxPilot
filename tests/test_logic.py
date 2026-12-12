@@ -3011,3 +3011,51 @@ def test_journals_list_non_human_signals():
         rows = jr.nonhuman_sightings(Path(d))
     assert [r["system"] for r in rows] == ["Celaeno", "Merope"]
     assert rows[1]["threats"] == [4, 6] and rows[1]["count"] == 2 and rows[0]["threats"] == [3]
+
+
+def test_overlay_live_info():
+    import json, types
+    from voxpilot import commander as C, overlay as ov, journal as jr
+    cm = C.Commander()
+    ctl = types.SimpleNamespace(listening=False, settings={}, commander=cm, journal=None)
+    # nothing picked yet: the sample distance, as before; switched off stays off
+    assert ov.info_keys(ov.settings({})) == ["samples"]
+    assert ov.info_keys(ov.settings({"overlay": {"samples": False}})) == []
+    opts = ov.settings({"overlay": {"info": ["fuel", "net", "bogus", "rebuy", "cargo"]}})
+    assert ov.info_keys(opts) == ["net", "rebuy", "fuel", "cargo"]          # drawing order, unknown ones dropped
+    assert ov.info_lines(ctl, opts) == []                                 # nothing to say yet
+    cm.feed({"timestamp": "2026-12-12T10:00:00Z", "event": "LoadGame", "Credits": 1000})
+    cm.feed({"timestamp": "2026-12-12T10:05:00Z", "event": "MarketSell", "Type": "gold", "Count": 10,
+             "TotalSale": 2_500_000, "AvgPricePaid": 100})
+    cm.feed({"timestamp": "2026-12-12T10:06:00Z", "event": "Repair", "Cost": 500})
+    cm.feed({"timestamp": "2026-12-12T10:07:00Z", "event": "Loadout", "CargoCapacity": 64, "Rebuy": 3_000_000,
+             "FuelCapacity": {"Main": 32.0, "Reserve": 0.6}})
+    cm.status({"Fuel": {"FuelMain": 6.0, "FuelReservoir": 0.5}, "Balance": 2_499_500})
+    rows = dict((t.split("  ")[0], (k, t)) for k, t in ov.info_lines(ctl, opts))
+    assert rows["NET THIS SESSION"] == ("info", "NET THIS SESSION  +2.50M CR")
+    assert rows["REBUY"][0] == "info_warn" and "NOT ENOUGH CREDITS" in rows["REBUY"][1]
+    assert rows["FUEL"] == ("info_warn", "FUEL  6.0 / 32 t  (19%)  ·  LOW")
+    assert rows["CARGO"] == ("info", "CARGO  0 / 64 t")
+    assert ov.money(-1234) == "-1,234 CR" and ov.money(3_400_000_000) == "3.40B CR"
+    # every item copes with an empty commander
+    every = ov.settings({"overlay": {"info": ov.INFO_KEYS}})
+    ov.info_lines(types.SimpleNamespace(listening=False, settings={}, commander=C.Commander(), journal=None), every)
+    # the route: jumps left from where you are, and whether the next star can be scooped
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "NavRoute.json").write_text(json.dumps({"event": "NavRoute", "Route": [
+            {"StarSystem": "Sol", "StarClass": "G"}, {"StarSystem": "Alpha Centauri", "StarClass": "K"},
+            {"StarSystem": "Barnard's Star", "StarClass": "M"}, {"StarSystem": "Wolf 359", "StarClass": "DA"}]}))
+        jr._route_cache.clear()
+        assert jr.route_left(Path(d), "Sol") == {"jumps": 3, "to": "Wolf 359", "next": "Alpha Centauri",
+                                                 "next_class": "K"}
+        assert jr.route_left(Path(d), "Wolf 359") is None and jr.route_left(Path(d), "Nowhere") is None
+        ctl.journal = types.SimpleNamespace(dir=Path(d), where=types.SimpleNamespace(system="Barnard's Star"))
+        kind, text = ov.info_line(ctl, "route")
+        assert kind == "info_warn" and text == "ROUTE  1 jump to Wolf 359  ·  next star not scoopable (DA)"
+        ctl.journal.where.system = "Sol"
+        assert ov.info_line(ctl, "route") == ("info", "ROUTE  3 jumps to Wolf 359  ·  next star scoopable")
+        cm.docked = ("Abraham Lincoln", "Sol")
+        assert ov.info_line(ctl, "location") == ("info", "SOL  ·  docked at Abraham Lincoln")
+    # drawn under the listening status
+    kinds = [r[0] for r in ov.lines(ctl, ov.Notes(), opts)]
+    assert kinds[0] == "status" and set(kinds[1:]) <= {"info", "info_warn"} and len(kinds) == 5

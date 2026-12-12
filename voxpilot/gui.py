@@ -63,6 +63,8 @@ class App:
             self.nb.add(self.tab_eddn, text="  Community data  ")
             self.tab_overlay = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_overlay, text="  In-game overlay  ")
+            self.tab_ovinfo = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_ovinfo, text="  Overlay info  ")
             from .navedit import NavEditor
             self.tab_nav = NavEditor(self.nb, shell)
             self.nb.add(self.tab_nav, text="  Navigation bar  ")
@@ -83,6 +85,8 @@ class App:
             self.nb.add(self.tab_eddn, text="  Community data  ")
             self.tab_overlay = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_overlay, text="  In-game overlay  ")
+            self.tab_ovinfo = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_ovinfo, text="  Overlay info  ")
         self.el_voices: list[dict] = []
         self.board = None
         self._commands_tab()
@@ -98,6 +102,7 @@ class App:
         self._hotkeys_tab()
         self._eddn_tab()
         self._overlay_tab()
+        self._overlay_info_tab()
         self._log_panel()
 
         self.load_profile_into_ui()
@@ -2071,10 +2076,9 @@ class App:
                     except (TypeError, ValueError):
                         v = ov.DEFAULTS[k]
                 new[k] = v
-            keep = self.ctl.settings.get("overlay") or {}
-            if keep.get("panel"):
-                new["panel"] = keep["panel"]               # where you left the helpers panel
-            self.ctl.settings["overlay"] = new
+            keep = dict(self.ctl.settings.get("overlay") or {})
+            keep.update(new)                               # keeps where the helpers panel is, the live info…
+            self.ctl.settings["overlay"] = keep
             self.ctl.save_settings()
 
         def check(key, text, parent):
@@ -2088,7 +2092,8 @@ class App:
         check("status", "Listening status (who's awake, push-to-talk)", f)
         check("commands", "Commands as they run", f)
         check("replies", "What the crew says", f)
-        check("samples", "Exobiology: distance from your last sample while you're sampling a species", f)
+        ttk.Label(f, text="Live information (exobiology sample distance, net profit, fuel, route…): pick it on the "
+                          "Overlay info tab.", style="PanelDim.TLabel").pack(anchor="w", pady=(2, 0))
         ttk.Label(f, text="Look", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
         row = ttk.Frame(f, style="Panel.TFrame")
         row.pack(anchor="w")
@@ -2124,6 +2129,82 @@ class App:
         sp.bind("<FocusOut>", save)
         ttk.Button(row2, text="Open the overlay now", style="Small.TButton",
                    command=self.toggle_helpers).pack(side="left")
+
+    def _overlay_info_tab(self):
+        """Settings > Overlay info: which live information the in-game overlay keeps on show (any number)."""
+        from . import overlay as ov
+        f = ttk.Frame(self.tab_ovinfo, style="Panel.TFrame", padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Overlay info", style="PanelH3.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Live information to keep on show in the in-game overlay, under the listening status. Tick as "
+                          "many as you like; each line only shows when there's something to say (the sample "
+                          "distance while you're sampling, the route while you have one plotted, and so on). The "
+                          "overlay itself is switched on and placed on the In-game overlay tab.",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 8))
+        picked = set(ov.info_keys(ov.settings(self.ctl.settings)))
+        self.ovinfo_vars = {}
+
+        def save(*_):
+            o = dict(self.ctl.settings.get("overlay") or {})
+            o["info"] = [k for k in ov.INFO_KEYS if self.ovinfo_vars[k].get()]
+            o["samples"] = "samples" in o["info"]
+            self.ctl.settings["overlay"] = o
+            self.ctl.save_settings()
+            preview()
+        cols = ttk.Frame(f, style="Panel.TFrame")
+        cols.pack(anchor="w", fill="x")
+        groups = []
+        for key, group, name, what in ov.INFO:
+            if not groups or groups[-1][0] != group:
+                groups.append((group, []))
+            groups[-1][1].append((key, name, what))
+        columns = [ttk.Frame(cols, style="Panel.TFrame") for _ in range(2)]
+        for i, c in enumerate(columns):
+            c.pack(side="left", anchor="n", fill="x", expand=True, padx=(0, 24 if i == 0 else 0))
+        half = (len(ov.INFO) + 1) // 2
+        n = 0
+        for group, items in groups:
+            col = columns[0 if n < half else 1]
+            n += len(items)
+            ttk.Label(col, text=group, style="PanelH3.TLabel").pack(anchor="w", pady=(8, 2))
+            for key, name, what in items:
+                v = tk.BooleanVar(value=key in picked)
+                self.ovinfo_vars[key] = v
+                ttk.Checkbutton(col, text=name, variable=v, style="Panel.TCheckbutton", command=save).pack(anchor="w")
+                ttk.Label(col, text=what, style="PanelDim.TLabel", wraplength=420, justify="left").pack(
+                    anchor="w", padx=(24, 0))
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w", pady=(12, 0))
+        ttk.Button(row, text="Tick all", style="Small.TButton",
+                   command=lambda: ([v.set(True) for v in self.ovinfo_vars.values()], save())).pack(side="left")
+        ttk.Button(row, text="Untick all", style="Small.TButton",
+                   command=lambda: ([v.set(False) for v in self.ovinfo_vars.values()], save())).pack(
+            side="left", padx=6)
+        ttk.Label(f, text="Showing now", style="PanelH3.TLabel").pack(anchor="w", pady=(12, 2))
+        self.ovinfo_preview = ttk.Label(f, text="", style="Panel.TLabel", justify="left")
+        self.ovinfo_preview.pack(anchor="w")
+
+        def preview():
+            o = dict(ov.settings(self.ctl.settings))
+            o["info"] = [k for k in ov.INFO_KEYS if self.ovinfo_vars[k].get()]
+            rows = ov.info_lines(self.ctl, o)
+            if rows:
+                txt = "\n".join(t for _k, t in rows)
+            elif o["info"]:
+                txt = "Nothing to show right now: lines appear as soon as there's something to say."
+            else:
+                txt = "Nothing ticked."
+            self.ovinfo_preview.configure(text=txt)
+
+        def tick():
+            try:
+                if self.tab_ovinfo.winfo_ismapped():
+                    preview()
+            except tk.TclError:
+                return
+            self.tab_ovinfo.after(2000, tick)
+        preview()
+        self.tab_ovinfo.after(2000, tick)
 
     def _eddn_changed(self):
         self.ctl.settings["eddn"] = bool(self.eddn_var.get())

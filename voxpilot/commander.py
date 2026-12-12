@@ -1091,6 +1091,10 @@ class Commander:
     cargo_capacity: int | None = None
     credits: int | None = None
     docked: tuple | None = None                         # (station, system) while docked
+    fuel: float | None = None                           # main tank (t), from Status.json
+    fuel_capacity: float | None = None                  # from your loadout
+    balance: int | None = None                          # credits, from Status.json
+    body: str = ""                                      # the planet you're near or on, from Status.json
     version: int = 0
 
     def feed(self, ev: dict):
@@ -1102,8 +1106,12 @@ class Commander:
         if e == "Cargo" and ev.get("Vessel", "Ship") == "Ship" and "Inventory" in ev:
             self.cargo = {_commodity(i): int(i.get("Count", 0)) for i in ev["Inventory"]}
             changed = True
-        elif e == "Loadout" and ev.get("CargoCapacity") is not None:
-            self.cargo_capacity = int(ev["CargoCapacity"])
+        elif e == "Loadout" and (ev.get("CargoCapacity") is not None or ev.get("FuelCapacity")):
+            if ev.get("CargoCapacity") is not None:
+                self.cargo_capacity = int(ev["CargoCapacity"])
+            fc = ev.get("FuelCapacity")
+            if isinstance(fc, dict) and fc.get("Main") is not None:
+                self.fuel_capacity = float(fc["Main"])
             changed = True
         elif e == "LoadGame" and ev.get("Credits") is not None:
             self.credits = int(ev["Credits"])
@@ -1118,7 +1126,13 @@ class Commander:
             self.version += 1
 
     def status(self, st: dict):
-        """Elite's Status.json changed (your position on a planet, among other things)."""
+        """Elite's Status.json changed (your position on a planet, fuel, credits, among other things)."""
+        fuel = st.get("Fuel")
+        if isinstance(fuel, dict) and fuel.get("FuelMain") is not None:
+            self.fuel = float(fuel["FuelMain"])
+        if st.get("Balance") is not None:
+            self.balance = int(st["Balance"])
+        self.body = str(st.get("BodyName") or "")
         if self.exobio.status(st):
             self.version += 1
 

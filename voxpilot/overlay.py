@@ -15,7 +15,7 @@ import time
 
 DEFAULTS = {"on": True, "corner": "top right", "size": 11, "opacity": 0.9, "elite_only": True, "status": True,
             "commands": True, "replies": True, "samples": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
-            "panel": None, "panel_opacity": 0.94}
+            "panel": None, "panel_opacity": 0.94, "info": None}
 CORNERS = ["top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right"]
 WIDTH = 460
 KEY_COLOUR = "#010101"          # see-through: the window's background, and anything drawn in it, is invisible
@@ -80,18 +80,199 @@ def sample_line(ctl) -> tuple[str, str] | None:
     return "sample_near", f"{head}  ·  {where}"
 
 
+# ---- live information ---------------------------------------------------------------------------
+# What the overlay can keep on show, in the order it's drawn: (key, group, name, what it shows). Pick any number
+# on Settings > Overlay info.
+INFO = [
+    ("samples", "Exobiology", "Sample distance",
+     "While you sample a species: your samples (1/3, 2/3) and how far you are from the last one, red until it's "
+     "far enough."),
+    ("bio_here", "Exobiology", "Biological signals here",
+     "Planets with biological signals in this system, and how many species you've analysed on them."),
+    ("bio_unsold", "Exobiology", "Unsold exobiology data", "What your analysed samples are worth at Vista Genomics."),
+    ("net", "Earnings", "Net profit this session", "Credits earned minus credits spent since you loaded the game."),
+    ("per_hour", "Earnings", "Credits per hour", "Your net profit per hour this session."),
+    ("balance", "Earnings", "Credit balance", "The credits you have now."),
+    ("vouchers", "Combat", "Vouchers to hand in", "Bounties and combat bonds you haven't handed in yet."),
+    ("kills", "Combat", "Kills this session", "Ships you've destroyed since you loaded the game."),
+    ("rebuy", "Combat", "Rebuy", "Your ship's insurance cost, red if it's more than your credits."),
+    ("system", "Exploration", "Bodies in this system",
+     "Bodies you've scanned out of the system's total, and how many are worth mapping."),
+    ("trip", "Exploration", "Jumps this session", "Jumps and light years travelled since you loaded the game."),
+    ("route", "Navigation", "Route", "Jumps left on your plotted route, and whether the next star can be scooped."),
+    ("location", "Navigation", "Where you are", "The system, and the station or planet you're at."),
+    ("fuel", "Ship", "Fuel", "Fuel in the main tank, red below a quarter."),
+    ("cargo", "Ship", "Cargo", "Tonnes in your hold, out of your capacity."),
+    ("mining", "Mining", "Mining", "Tonnes refined this session and tonnes per hour."),
+    ("carrier", "Fleet carrier", "Carrier jump", "Your carrier's jump countdown and its tritium."),
+]
+INFO_KEYS = [k for k, *_r in INFO]
+SCOOPABLE = set("KGBFOAM")
+
+
+def info_keys(opts: dict) -> list[str]:
+    """The live information picked, in drawing order. Before any was picked: the sample distance, unless it was
+    switched off."""
+    picked = opts.get("info")
+    if picked is None:
+        picked = ["samples"] if opts.get("samples", True) else []
+    return [k for k in INFO_KEYS if k in picked]
+
+
+def money(n) -> str:
+    """Credits, short enough for the overlay: 12,500 CR, 1.25M CR, 3.40B CR."""
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return "–"
+    a = abs(n)
+    sign = "-" if n < 0 else ""
+    if a >= 1_000_000_000:
+        return f"{sign}{a / 1e9:.2f}B CR"
+    if a >= 1_000_000:
+        return f"{sign}{a / 1e6:.2f}M CR"
+    return f"{sign}{a:,} CR"
+
+
+def info_line(ctl, key: str, now: float | None = None) -> tuple[str, str] | None:
+    """(kind, text) for one piece of live information, or None when there's nothing to say (no data yet, or it
+    doesn't apply right now). kinds: info, info_warn (red), sample_ok, sample_near."""
+    cm = getattr(ctl, "commander", None)
+    if key == "samples":
+        return sample_line(ctl)
+    if cm is None:
+        return None
+    if key == "bio_here":
+        x = cm.exobio
+        bodies = [b for b in x.bodies.values() if b.get("count")]
+        if not bodies:
+            return None
+        sig = sum(int(b["count"]) for b in bodies)
+        done = sum(1 for b in bodies for v in (b.get("done") or {}).values() if v >= 3)
+        return "info", (f"BIO SIGNALS  {sig} on {len(bodies)} planet{'s' if len(bodies) != 1 else ''}"
+                        f"  ·  {done} analysed")
+    if key == "bio_unsold":
+        v = cm.exobio.unsold_value()
+        return ("info", f"UNSOLD EXOBIOLOGY  {money(v)}  ·  {len(cm.exobio.unsold)} samples") if v else None
+    ss = cm.session
+    if key == "net":
+        if not ss.entries:
+            return None
+        net = ss.income - ss.spent
+        return "info" if net >= 0 else "info_warn", f"NET THIS SESSION  {'+' if net > 0 else ''}{money(net)}"
+    if key == "per_hour":
+        if not ss.entries:
+            return None
+        return "info", f"PER HOUR  {money(ss.per_hour())}"
+    if key == "balance":
+        bal = cm.balance if cm.balance is not None else cm.credits
+        return ("info", f"CREDITS  {money(bal)}") if bal is not None else None
+    if key == "vouchers":
+        c = cm.combat
+        b, d = c.bounty_total, c.bond_total
+        if not (b or d):
+            return None
+        parts = ([f"bounties {money(b)}"] if b else []) + ([f"bonds {money(d)}"] if d else [])
+        return "info", "TO HAND IN  " + "  ·  ".join(parts)
+    if key == "kills":
+        n = len(cm.combat.kills)
+        return ("info", f"KILLS THIS SESSION  {n}") if n else None
+    if key == "rebuy":
+        rb = cm.combat.rebuy
+        if not rb:
+            return None
+        bal = cm.balance if cm.balance is not None else cm.credits
+        short = bal is not None and bal < rb
+        return ("info_warn" if short else "info"), f"REBUY  {money(rb)}" + ("  ·  NOT ENOUGH CREDITS" if short else "")
+    if key == "system":
+        ex = cm.exploration
+        if not ex.system or not (ex.bodies or ex.body_count):
+            return None
+        total = f"/{ex.body_count}" if ex.body_count else ""
+        worth = sum(1 for b in ex.bodies.values() if ex.worth(b) and not b.get("mapped"))
+        tail = f"  ·  {worth} worth mapping" if worth else ""
+        return "info", f"BODIES  {len(ex.bodies)}{total} scanned{'  ·  all found' if ex.all_found else ''}{tail}"
+    if key == "trip":
+        ex = cm.exploration
+        return ("info", f"JUMPS THIS SESSION  {ex.jumps}  ·  {ex.distance:,.0f} ly") if ex.jumps else None
+    if key == "route":
+        from . import journal as jr
+        j = getattr(ctl, "journal", None)
+        here = getattr(getattr(j, "where", None), "system", "") or ""
+        r = jr.route_left(getattr(j, "dir", None), here) if j is not None else None
+        if not r:
+            return None
+        cls = r["next_class"][:1].upper()
+        scoop = ("  ·  next star scoopable" if cls in SCOOPABLE else f"  ·  next star not scoopable ({r['next_class']})"
+                 ) if cls else ""
+        return ("info" if not cls or cls in SCOOPABLE else "info_warn"), \
+            f"ROUTE  {r['jumps']} jump{'s' if r['jumps'] != 1 else ''} to {r['to']}{scoop}"
+    if key == "location":
+        j = getattr(ctl, "journal", None)
+        here = getattr(getattr(j, "where", None), "system", "") or cm.exploration.system
+        if not here:
+            return None
+        if cm.docked:
+            at = f"docked at {cm.docked[0]}"
+        elif cm.body and cm.body != here:
+            at = "near " + (cm.body.replace(here, "").strip() or cm.body)     # "Merope 3 a" -> "near 3 a"
+        else:
+            at = ""
+        return "info", f"{here.upper()}" + (f"  ·  {at}" if at else "")
+    if key == "fuel":
+        if cm.fuel is None:
+            return None
+        cap = cm.fuel_capacity
+        low = bool(cap) and cm.fuel < cap / 4
+        return ("info_warn" if low else "info"), \
+            f"FUEL  {cm.fuel:.1f}" + (f" / {cap:g} t  ({cm.fuel / cap:.0%})" if cap else " t") + ("  ·  LOW" if low else "")
+    if key == "cargo":
+        n = sum(cm.cargo.values())
+        cap = cm.cargo_capacity
+        if not n and not cap:
+            return None
+        return "info", f"CARGO  {n}" + (f" / {cap} t" if cap else " t")
+    if key == "mining":
+        m = cm.mining
+        if not m.tonnes:
+            return None
+        return "info", f"MINED  {m.tonnes} t  ·  {m.per_hour():,.0f} t/h"
+    if key == "carrier":
+        c = cm.carrier
+        left = c.departure_in()
+        if left is None or left < -120:
+            return None
+        where = c.jump.get("system", "") if c.jump else ""
+        fuel = f"  ·  tritium {c.fuel}" if c.fuel is not None else ""
+        if left <= 0:
+            return "info_warn", f"CARRIER JUMPING to {where}{fuel}"
+        mins, secs = divmod(int(left), 60)
+        return ("info_warn" if left < 120 else "info"), f"CARRIER JUMP  {mins}:{secs:02d} to {where}{fuel}"
+    return None
+
+
+def info_lines(ctl, opts: dict, now: float | None = None) -> list[tuple[str, str]]:
+    out = []
+    for k in info_keys(opts):
+        try:
+            r = info_line(ctl, k, now)
+        except Exception:                 # one odd value must never take the overlay down
+            r = None
+        if r:
+            out.append(r)
+    return out
+
+
 def lines(ctl, notes: Notes, opts: dict, now: float | None = None) -> list[tuple[str, str, float]]:
-    """What to draw, top to bottom: (kind, text, how visible 0..1). kinds: status, status_lit, sample_ok,
-    sample_near, command, reply."""
+    """What to draw, top to bottom: (kind, text, how visible 0..1). kinds: status, status_lit, the live
+    information's (info, info_warn, sample_ok, sample_near), command, reply."""
     now = time.monotonic() if now is None else now
     out = []
     if opts["status"]:
         text, lit = status_line(ctl)
         out.append(("status_lit" if lit else "status", text, 1.0))
-    if opts["samples"]:
-        smp = sample_line(ctl)
-        if smp:
-            out.append((smp[0], smp[1], 1.0))
+    for kind, text in info_lines(ctl, opts, now):
+        out.append((kind, text, 1.0))
     life = max(2.0, float(opts["seconds"]))
     for t, kind, text, who in notes.items:
         age = now - t
@@ -292,10 +473,13 @@ class Overlay:
         for kind, text, fade in rows:
             big = kind in ("status", "status_lit")
             fs = size if big else size + 1
-            font = (self.family, fs, "bold") if big or kind in ("command", "sample_ok", "sample_near") \
+            if kind in ("info", "info_warn"):
+                fs = size
+            font = (self.family, fs, "bold") if big or kind in ("command", "sample_ok", "sample_near", "info_warn") \
                 else (self.family, fs)
             colour = {"status": ED["mid"], "status_lit": ED["bright"], "command": ED["orange"],
-                      "reply": ED["bright"], "sample_ok": ED["bright"], "sample_near": "#ff4a3d"}[kind]
+                      "reply": ED["bright"], "sample_ok": ED["bright"], "sample_near": "#ff4a3d",
+                      "info": ED["bright"], "info_warn": "#ff4a3d"}.get(kind, ED["bright"])
             if big:
                 text = "● " + text if not right else text + " ●"
             # a dark edge keeps the text readable over bright space
