@@ -656,6 +656,11 @@ class Exobio:
             if ev.get("SystemAddress") != self.system_address:
                 self.bodies, self._env = {}, {}
             self.system, self.system_address = ev.get("StarSystem", ""), ev.get("SystemAddress")
+            if e != "Location":
+                self.current = None             # left the planet: unfinished samples don't come with you
+            return True
+        if e == "LeaveBody" and self.current:
+            self.current = None                 # flew away from the planet: unfinished samples are lost
             return True
         if e in ("FSSBodySignals", "SAASignalsFound"):
             if ev.get("SystemAddress") not in (None, self.system_address):

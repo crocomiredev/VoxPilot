@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.0
+- **In-game overlay: exobiology sample distance.** From your first scan of a species, the overlay shows it, your samples (1/3, 2/3) and how far you are from your nearest earlier sample against the distance it needs, like the Sampling page: red until you're far enough, then a ✓. It goes away when you take the third sample or leave the planet. Switch it off on Settings > In-game overlay.
+- Exobiology: leaving the planet (or jumping) now ends the species you were sampling on the Sampling page too, as in the game, where unfinished samples don't come with you.
+
 ## 1.30.0
 - **Every helper in the in-game overlay.** Press **Ctrl+F11** (from anywhere, Elite included) and VoxPilot itself comes up over the game as a borderless, always-on-top panel with all its tools (station finder, exploration and Road to Riches, exobiology, trade, loadouts, commander tools, the crew board, settings…), ready for the mouse. Drag its orange bar to move it and the bottom-right corner to resize it; it remembers where. **Ctrl+F11** again (or the ✕) puts the window back as it was and gives the game the controls back.
 - **Move the HUD text by dragging it.** While the helpers are up, the overlay's HUD text takes the mouse: drag it anywhere and it stays there (the settings tab follows). The rest of the time clicks go through it as before.

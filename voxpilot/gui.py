@@ -2088,6 +2088,7 @@ class App:
         check("status", "Listening status (who's awake, push-to-talk)", f)
         check("commands", "Commands as they run", f)
         check("replies", "What the crew says", f)
+        check("samples", "Exobiology: distance from your last sample while you're sampling a species", f)
         ttk.Label(f, text="Look", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
         row = ttk.Frame(f, style="Panel.TFrame")
         row.pack(anchor="w")

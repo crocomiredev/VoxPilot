@@ -14,7 +14,7 @@ import collections
 import time
 
 DEFAULTS = {"on": True, "corner": "top right", "size": 11, "opacity": 0.9, "elite_only": True, "status": True,
-            "commands": True, "replies": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
+            "commands": True, "replies": True, "samples": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
             "panel": None, "panel_opacity": 0.94}
 CORNERS = ["top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right"]
 WIDTH = 460
@@ -59,13 +59,39 @@ def status_line(ctl) -> tuple[str, bool]:
     return test + "VOXPILOT LISTENING", False
 
 
+def sample_line(ctl) -> tuple[str, str] | None:
+    """While you're sampling a species (from its first scan until the third, or until you leave the planet):
+    (kind, text) with how far you are from your nearest earlier sample against the distance it needs, like the
+    exobiology Sampling page. kind: sample_ok (far enough) or sample_near."""
+    x = getattr(getattr(ctl, "commander", None), "exobio", None)
+    cur = getattr(x, "current", None)
+    if not cur:
+        return None
+    n = len(cur.get("samples") or [])
+    head = f"{cur['species']}  {n}/3"
+    need = int(cur.get("range") or 0)
+    dists = x.distances()
+    if dists:
+        near = min(dists)
+        ok = near >= need
+        return ("sample_ok" if ok else "sample_near",
+                f"{head}  ·  {near:,.0f} m of {need:,} m from your last sample" + ("  ✓" if ok else ""))
+    where = f"need {need:,} m from your last sample" if x.position else "land to measure the distance"
+    return "sample_near", f"{head}  ·  {where}"
+
+
 def lines(ctl, notes: Notes, opts: dict, now: float | None = None) -> list[tuple[str, str, float]]:
-    """What to draw, top to bottom: (kind, text, how visible 0..1). kinds: status, status_lit, command, reply."""
+    """What to draw, top to bottom: (kind, text, how visible 0..1). kinds: status, status_lit, sample_ok,
+    sample_near, command, reply."""
     now = time.monotonic() if now is None else now
     out = []
     if opts["status"]:
         text, lit = status_line(ctl)
         out.append(("status_lit" if lit else "status", text, 1.0))
+    if opts["samples"]:
+        smp = sample_line(ctl)
+        if smp:
+            out.append((smp[0], smp[1], 1.0))
     life = max(2.0, float(opts["seconds"]))
     for t, kind, text, who in notes.items:
         age = now - t
@@ -266,9 +292,10 @@ class Overlay:
         for kind, text, fade in rows:
             big = kind in ("status", "status_lit")
             fs = size if big else size + 1
-            font = (self.family, fs, "bold") if big or kind == "command" else (self.family, fs)
+            font = (self.family, fs, "bold") if big or kind in ("command", "sample_ok", "sample_near") \
+                else (self.family, fs)
             colour = {"status": ED["mid"], "status_lit": ED["bright"], "command": ED["orange"],
-                      "reply": ED["bright"]}[kind]
+                      "reply": ED["bright"], "sample_ok": ED["bright"], "sample_near": "#ff4a3d"}[kind]
             if big:
                 text = "● " + text if not right else text + " ●"
             # a dark edge keeps the text readable over bright space

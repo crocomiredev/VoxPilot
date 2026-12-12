@@ -2918,3 +2918,39 @@ def test_overlay_placement_after_dragging():
     assert ov.panel_rect(None, 1920, 1080) == (269, 151, 1382, 777)              # 72%, centred
     assert ov.panel_rect([3000, -50, 800, 600], 1920, 1080) == (1120, 0, 800, 600)   # kept on screen
     assert ov.panel_rect([0, 0, 100, 100], 1920, 1080)[2:] == (520, 360)            # not too small
+
+
+def test_overlay_sample_distance_until_done_or_gone():
+    import types
+    from voxpilot import commander as C, overlay as ov
+    cm = C.Commander()
+    ctl = types.SimpleNamespace(listening=False, settings={}, commander=cm)
+    opts = ov.settings({})
+    assert ov.sample_line(ctl) is None
+    x = cm.exobio
+    x.feed({"event": "FSDJump", "StarSystem": "Foo", "SystemAddress": 9})
+    x.status({"Latitude": 10.0, "Longitude": 20.0, "PlanetRadius": 3_000_000, "BodyName": "Foo 1"})
+
+    def scan(kind):
+        x.feed({"event": "ScanOrganic", "ScanType": kind, "Genus": "$Codex_Ent_Bacterial_Genus_Name;",
+                "Genus_Localised": "Bacterium", "Species": "$Codex_Ent_Bacterial_01_Name;",
+                "Species_Localised": "Bacterium Aurasus", "SystemAddress": 9, "Body": 1})
+    scan("Log")
+    kind, text = ov.sample_line(ctl)
+    assert kind == "sample_near" and text.startswith("Bacterium Aurasus  1/3") and "of 500 m" in text
+    assert ("sample_near", text, 1.0) in ov.lines(ctl, ov.Notes(), opts)
+    x.status({"Latitude": 10.02, "Longitude": 20.0, "PlanetRadius": 3_000_000, "BodyName": "Foo 1"})   # ~1 km
+    kind, text = ov.sample_line(ctl)
+    assert kind == "sample_ok" and text.endswith("✓")
+    assert ov.sample_line(ctl) and not [r for r in ov.lines(ctl, ov.Notes(), ov.settings({"overlay": {"samples": False}}))
+                                         if r[0].startswith("sample")]
+    scan("Sample")
+    scan("Analyse")                                   # all three: the line goes
+    assert ov.sample_line(ctl) is None
+    scan("Log")
+    assert ov.sample_line(ctl)
+    x.feed({"event": "LeaveBody", "SystemAddress": 9, "Body": "Foo 1", "BodyID": 1})   # left the planet
+    assert ov.sample_line(ctl) is None
+    scan("Log")
+    x.feed({"event": "FSDJump", "StarSystem": "Bar", "SystemAddress": 10})
+    assert ov.sample_line(ctl) is None
