@@ -1343,6 +1343,123 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
     return out, ("" if out else f"No logged {species} found {_within(ref_system, max_ly)}.")
 
 
+# ---- alien sites (Guardian and Thargoid) ------------------------------------------------------------
+# Spansh's body landmarks: Codex entries players have logged on planet surfaces. Each search: the landmark
+# names it looks for, and what to tell the person about them.
+GUARDIAN_SITES = {
+    "Guardian ruins (relic towers)": (["Guardian Relic Tower"],
+        "Guardian ruins: relic towers and obelisks among the ruins. Scan the obelisks for Guardian data (it opens "
+        "the Guardian blueprints at a Guardian technology broker) and take relics and orbs to the pylons."),
+    "Guardian structures (data terminals)": (["Guardian Data Terminal"],
+        "Guardian structures with data terminals: power them up to get the blueprints for Guardian modules, "
+        "weapons and fighters. Guardian sentinels guard most of them, so come in an SRV with shields up."),
+    "Guardian beacons": (["Guardian Beacon"],
+        "Guardian beacons in orbit: scan one to find where its structure is."),
+    "Guardian obelisks (codex)": (["Guardian Codex"],
+        "Guardian codex obelisks: scan them for the Codex and Guardian data."),
+    "Guardian pylons": (["Guardian Pylon"], "Guardian pylons: they take the relics and orbs found at the site."),
+    "Guardian sentinels": (["Guardian Sentinel"],
+        "Guardian sentinels: the automated defences at Guardian sites, and where Guardian sentinel weapon parts "
+        "come from."),
+    "Any Guardian site": (["Guardian Relic Tower", "Guardian Data Terminal", "Guardian Beacon", "Guardian Codex",
+                           "Guardian Pylon", "Guardian Sentinel"],
+        "Every planet where someone has logged anything Guardian."),
+    "Brain trees": (["Aureum Brain Tree", "Gypseeum Brain Tree", "Lindigoticum Brain Tree", "Lividum Brain Tree",
+                     "Ostrinum Brain Tree", "Puniceum Brain Tree", "Roseum Brain Tree", "Viride Brain Tree"],
+        "Brain trees: the alien life that grows near Guardian sites (and gives a lot of exobiology credits)."),
+}
+THARGOID_SITES = {
+    "Thargoid surface sites": (["Thargoid Structure"],
+        "Thargoid surface sites (Unknown Structure): ruined Thargoid structures with scavengers. Their systems "
+        "are usually full of non-human signal sources."),
+    "Thargoid barnacles": (["Common Thargoid Barnacle", "Thargoid Barnacle Matrix", "Thargoid Barnacle Barbs"],
+        "Thargoid barnacles: meta-alloys grow on them. Interceptors have been seen at barnacle fields."),
+    "Thargoid spires": (["Thargoid Spire", "Thargoid Spires", "Major Thargoid Spire", "Minor Thargoid Spire",
+                         "Primary Thargoid Spire"], "Thargoid spires and spire sites on planet surfaces."),
+    "Thargoid shipwrecks": (["Thargoid Interceptor Shipwreck", "Thargoid Scout Shipwreck"],
+        "Crashed Thargoid interceptors and scouts: Thargoid sensors, tissue samples and other salvage."),
+    "Thargoid devices": (["Thargoid Device", "Thargoid Uplink Device"], "Thargoid devices on planet surfaces."),
+    "Thargoid caustic generators": (["Thargoid Caustic Generator"], "Thargoid caustic generators."),
+    "Thargoid pods": (["Thargoid Pod"], "Thargoid pods."),
+    "Thargoid scavengers and banshees": (["Thargoid Scavengers", "Thargoid Banshees"],
+        "Where Thargoid scavengers and banshees have been logged."),
+    "Any Thargoid site": (["Thargoid Structure", "Common Thargoid Barnacle", "Thargoid Barnacle Matrix",
+                           "Thargoid Barnacle Barbs", "Thargoid Spire", "Thargoid Spires", "Major Thargoid Spire",
+                           "Minor Thargoid Spire", "Primary Thargoid Spire", "Thargoid Interceptor Shipwreck",
+                           "Thargoid Scout Shipwreck", "Thargoid Device", "Thargoid Uplink Device",
+                           "Thargoid Caustic Generator", "Thargoid Pod", "Thargoid Scavengers", "Thargoid Banshees"],
+        "Every planet where someone has logged anything Thargoid."),
+}
+# where Thargoid ships turn up: systems with Thargoid sites (surface sites, barnacles, wrecks), whose
+# non-human signal sources are where scouts and interceptors are found
+THARGOID_SHIP_SITES = ["Thargoid Structure", "Common Thargoid Barnacle", "Thargoid Barnacle Matrix",
+                       "Thargoid Barnacle Barbs", "Thargoid Interceptor Shipwreck", "Thargoid Scout Shipwreck"]
+THREAT_GUIDE = ("Non-human signal sources: threat 3–4 are Thargoid scouts (or scout debris), threat 5 is scouts "
+                "with human ships, threat 6 adds a Cyclops interceptor, and higher threats bring bigger "
+                "interceptors. Thargoids mostly turn up around the Pleiades, Witch Head and Coalsack nebulae.")
+
+
+def search_landmarks(names, ref_system: str | None = None, size: int = 60, post=None,
+                     max_ly: float | None = None, what: str = "") -> tuple[list, str]:
+    """Nearest planets where players have logged any of these Codex landmarks (Guardian and Thargoid sites,
+    brain trees...), one row per planet: what's there and how many."""
+    names = list(names)
+    rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": names}}, ref_system, size, post, max_ly)
+    if rows is None:
+        return [], err
+    out = _PlaceList()
+    wanted = {n.lower() for n in names}
+    for r in rows:
+        marks = [str(m.get("subtype", "")) for m in (r.get("landmarks") or [])
+                 if str(m.get("subtype", "")).lower() in wanted]
+        counts = {}
+        for m in marks:
+            counts[m] = counts.get(m, 0) + 1
+        top = sorted(counts.items(), key=lambda kv: -kv[1])
+        detail = top[0][0] if top else (names[0] if len(names) == 1 else what or "logged")
+        more = "  ·  ".join(f"{n} ×{c}" if c > 1 else n for n, c in top)
+        out.append(Place(str(r.get("system_name", "?")), float(r.get("distance", 0) or 0), str(r.get("name", "")),
+                         detail, more, r.get("distance_to_arrival")))
+    return out, ("" if out else f"Nobody has logged {what or 'that'} {_within(ref_system, max_ly)}.")
+
+
+THARGOID_SHIP_SEARCHES = {
+    "Any Thargoid site (surface sites, barnacles, wrecks)": THARGOID_SHIP_SITES,
+    "Thargoid surface sites": ["Thargoid Structure"],
+    "Barnacle fields": ["Common Thargoid Barnacle", "Thargoid Barnacle Matrix", "Thargoid Barnacle Barbs"],
+    "Thargoid shipwrecks": ["Thargoid Interceptor Shipwreck", "Thargoid Scout Shipwreck"],
+}
+# systems players have named for Thargoid activity (the Pleiades and Coalsack nebulae)
+THARGOID_AREAS = [("Merope", "in the Pleiades, where Thargoids first turned up"),
+                  ("Pleiades Sector IH-V c2-5", "a Thargoid system in the Pleiades"),
+                  ("Coalsack Sector VU-O b6-6", "a Thargoid system in the Coalsack nebula")]
+
+
+def search_thargoid_ships(ref_system: str | None = None, post=None, max_ly: float | None = None,
+                          size: int = 100, names=None) -> tuple[list, str]:
+    """Systems where Thargoid ships are likely: ones with Thargoid surface sites, barnacles or wrecks (their
+    non-human signal sources are where scouts and interceptors are found). One row per system, nearest first."""
+    places, err = search_landmarks(names or THARGOID_SHIP_SITES, ref_system, size, post, max_ly, "Thargoid sites")
+    if not places:
+        return places, err
+    systems = {}
+    for p in places:
+        s = systems.get(p.system)
+        if s is None:
+            systems[p.system] = s = {"p": p, "bodies": 0, "what": set()}
+        s["bodies"] += 1
+        s["what"].add(p.detail)
+    out = _PlaceList()
+    for name, s in systems.items():
+        p = s["p"]
+        kinds = sorted(s["what"])
+        out.append(Place(name, p.distance, "", "Thargoid ships likely",
+                         f"{s['bodies']} planet{'s' if s['bodies'] != 1 else ''} with " + ", ".join(kinds)
+                         + "  ·  drop into non-human signal sources", None))
+    out.sort(key=lambda p: p.distance)
+    return out, ""
+
+
 # ---- first footfall ----------------------------------------------------------------------------
 # Built on a Spansh bodies search (the Stratum Tectonicas one): planets of the right type and atmosphere whose
 # data nobody has sent in since before Odyssey (so nobody has landed there with a tool that reports it), up to

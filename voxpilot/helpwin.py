@@ -228,6 +228,40 @@ HELP["combat"] = {
     ],
 }
 
+HELP["aliens"] = {
+    "name": "Aliens",
+    "tool": [
+        ("GUARDIAN", "Find the nearest Guardian ruins (relic towers and obelisks), Guardian structures (data "
+                     "terminals with blueprints), beacons, codex obelisks, pylons, sentinels or brain trees, or any "
+                     "Guardian site. One row per planet: what's been logged there and how many. Double-click to plot "
+                     "a course. NEAREST GUARDIAN TECH BROKER finds where to unlock Guardian modules."),
+        ("THARGOID STRUCTURES", "Find the nearest Thargoid surface sites, barnacles, spires, shipwrecks, devices, "
+                                "caustic generators, pods, or scavengers and banshees."),
+        ("THARGOID SHIPS", "Systems with Thargoid surface sites, barnacles or wrecks, nearest first: their "
+                           "non-human signal sources are where scouts and interceptors turn up. Also known Thargoid "
+                           "systems to plot to, and what each threat level means."),
+        ("SIGNALS YOU'VE SEEN", "READ MY JOURNALS lists every system where you've seen a Non-Human Signal Source, "
+                                "with its threat levels and when you last saw one. Threat 6 and up shows in red."),
+        ("WITHIN … LY", "Limits every search on the page to that many light years from you. Leave it blank for any "
+                        "distance."),
+        ("WHERE THE DATA COMES FROM", "Sites come from Codex entries players have sent in (Spansh). Only planets "
+                                      "someone has logged show up, so new finds can be missing."),
+    ],
+    "start_title": "GETTING STARTED WITH ALIENS",
+    "start": [
+        ("GUARDIAN BLUEPRINTS", "Guardian structures have data terminals: power them up with the SRV to get a "
+                                "blueprint, then take it, plus materials, to a Guardian technology broker to unlock "
+                                "Guardian modules, weapons and fighters."),
+        ("GUARDIAN SENTINELS", "Most Guardian structures are guarded by sentinels. Keep your SRV's shields up and "
+                               "your ship close for a quick getaway."),
+        ("THARGOID SCOUTS", "Drop into Non-Human Signal Sources at threat 4 or 5 to find scouts. Anti-xeno (AX) "
+                            "weapons do far more damage to them than ordinary ones."),
+        ("INTERCEPTORS", "Threat 6 and up can bring interceptors. Don't fight them without AX weapons, a shutdown "
+                         "field neutraliser and a ship built for it. Low-wake out if your modules start shutting "
+                         "down."),
+    ],
+}
+
 HELP["earnings"] = {
     "name": "Earnings",
     "tool": [

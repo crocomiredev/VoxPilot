@@ -7,6 +7,7 @@ small always-on-top widget).
 """
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -192,6 +193,16 @@ def draw_icon(cv, kind: str, cx: float, cy: float, s: float, col: str):
         cv.create_oval(cx - s * .45, cy - s * .35, cx, cy, outline=col, width=2)
         cv.create_oval(cx, cy - s * .55, cx + s * .45, cy - s * .2, outline=col, width=2)
         cv.create_line(cx - s * .35, cy + s * .5, cx + s * .35, cy + s * .5, fill=col, width=2)
+    elif kind == "aliens":                       # a Thargoid-style flower: a hexagon with petals
+        pts = []
+        for i in range(6):
+            a = math.pi / 3 * i + math.pi / 6
+            pts += [cx + math.cos(a) * s * .22, cy + math.sin(a) * s * .22]
+        cv.create_polygon(*pts, outline=col, fill="", width=2)
+        for i in range(5):
+            a = 2 * math.pi / 5 * i - math.pi / 2
+            cv.create_line(cx + math.cos(a) * s * .3, cy + math.sin(a) * s * .3,
+                           cx + math.cos(a) * s * .6, cy + math.sin(a) * s * .6, fill=col, width=2)
     elif kind == "settings":                     # a gear
         import math as _m
         for i in range(8):
@@ -329,7 +340,8 @@ def _inside(r, x, y) -> bool:
 TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "live"
 NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT",
-              "materials": "MATS", "colony": "COLONY", "exobio": "EXOBIO", "exploration": "EXPLORE",
+              "materials": "MATS", "colony": "COLONY", "exobio": "EXOBIO",
+              "aliens": "ALIENS", "exploration": "EXPLORE",
               "earnings": "EARN", "settings": "SETTINGS", "carrier": "CARRIER", "combat": "COMBAT"}
 
 
@@ -533,6 +545,8 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("exploration")),
             dict(title="Exobiology", sub="Bio signals, samples, species", icon="exobio", section="Commander tools",
                  action=lambda: sh.show("exobio")),
+            dict(title="Aliens", sub="Guardian and Thargoid sites, ships", icon="aliens", section="Commander tools",
+                 action=lambda: sh.show("aliens")),
             dict(title="Combat", sub="Bounties, bonds, conflict zones", icon="combat", section="Commander tools",
                  action=lambda: sh.show("combat")),
             dict(title="Earnings", sub="Credits this session", icon="earnings", section="Commander tools",
@@ -701,11 +715,13 @@ class Shell:
             elif name == "loadout":
                 from .loadoutwin import LoadoutPanel
                 v = LoadoutPanel(self.body, self.ctl)
-            elif name in ("materials", "mining", "earnings", "carrier", "colony", "exobio", "combat", "exploration"):
+            elif name in ("materials", "mining", "earnings", "carrier", "colony", "exobio", "combat", "exploration",
+                          "aliens"):
                 from . import commanderwin as cw
                 v = {"materials": cw.MaterialsPanel, "mining": cw.MiningPanel, "earnings": cw.SessionPanel,
                      "carrier": cw.CarrierPanel, "colony": cw.ColonyPanel, "exobio": cw.ExobioPanel,
-                     "combat": cw.CombatPanel, "exploration": cw.ExplorationPanel}[name](self.body, self.ctl)
+                     "combat": cw.CombatPanel, "exploration": cw.ExplorationPanel,
+                     "aliens": cw.AlienPanel}[name](self.body, self.ctl)
             elif name == "trade":
                 from .tradewin import TradePanel
                 v = TradePanel(self.body, self.ctl)

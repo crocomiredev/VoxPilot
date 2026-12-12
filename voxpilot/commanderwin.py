@@ -1337,6 +1337,172 @@ class CombatPanel(EDPage):
         self.sub.configure(text="Counting since you loaded the game")
 
 
+# ---- aliens (Guardian and Thargoid) -------------------------------------------------------------
+class AlienPanel(EDPage):
+    TITLE = "ALIENS"
+    HELP_KEY = "aliens"
+    REFRESH_MS = 5000
+
+    def build(self):
+        from . import finder
+        self.finder = finder
+        outer = tk.Frame(self, bg=ED["bg"])
+        outer.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        fr = self.sections(outer, [("guardian", "GUARDIAN"), ("thargoid", "THARGOID")])
+        outer_pick = self.pick_section
+        saved = (getattr(self.ctl, "settings", None) or {}).get("alien_radius")
+        self.radius_var = tk.StringVar(value=f"{saved:g}" if saved else "")
+
+        # Guardian: sites on planets, brain trees, and the brokers that take Guardian blueprints
+        g = fr["guardian"]
+        self.heading(g, "FIND GUARDIAN SITES")
+        sites = finder.GUARDIAN_SITES
+        self.g_loc = self.locator(g, list(sites), lambda what, ref: self.find_sites(sites, what, ref),
+                                  sites[next(iter(sites))][1])
+        self._choice_hints(self.g_loc, sites)
+        brow = self.g_loc["buttons"]
+        self.button(brow, "NEAREST GUARDIAN TECH BROKER", lambda: self.find_broker("guardian")).pack(
+            side="left", padx=(18, 0))
+        tk.Label(g, text="From Codex entries players have logged (Spansh). Guardian sites are mostly in the Guardian "
+                         "area several hundred light years from Sol (the Synuefe sectors among them), so leave the "
+                         "distance blank if nothing turns up nearby. Bring an SRV: the ruins, data terminals and "
+                         "pylons are on the surface.", bg=ED["bg"], fg=ED["faint"],
+                 font=self.f(9), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(4, 0))
+
+        # Thargoid: structures, where their ships are, and the non-human signals you've seen
+        t = fr["thargoid"]
+        tf = self.sections(t, [("sites", "STRUCTURES"), ("ships", "THARGOID SHIPS"), ("seen", "SIGNALS YOU'VE SEEN")])
+        self.pick_section = outer_pick
+        self.section = "guardian"
+        st = finder.THARGOID_SITES
+        self.t_loc = self.locator(tf["sites"], list(st), lambda what, ref: self.find_sites(st, what, ref),
+                                  st[next(iter(st))][1])
+        self._choice_hints(self.t_loc, st)
+
+        sh = tf["ships"]
+        tk.Label(sh, text=finder.THREAT_GUIDE + " Systems with Thargoid surface sites, barnacles and wrecks are where "
+                                                "their signal sources gather; drop into the Non-Human Signal Sources "
+                                                "you see on the FSS or in the navigation panel.",
+                 bg=ED["bg"], fg=ED["dim"], font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(
+            fill="x", pady=(8, 0))
+        ships = finder.THARGOID_SHIP_SEARCHES
+        self.s_loc = self.locator(sh, list(ships), lambda what, ref: finder.search_thargoid_ships(
+            ref, max_ly=self.radius(), names=ships.get(what)), "Systems near you with Thargoid sites, nearest first.",
+            button="FIND SYSTEMS")
+        self.s_loc["box"].configure(state="readonly")
+        self.heading(sh, "KNOWN THARGOID SYSTEMS")
+        arow = tk.Frame(sh, bg=ED["bg"])
+        arow.pack(fill="x")
+        for name, why in finder.THARGOID_AREAS:
+            b = self.button(arow, name.upper(), lambda n=name: self.plot_to(n))
+            b.pack(side="left", padx=(0, 6))
+        tk.Label(sh, text="  ·  ".join(f"{n}: {w}" for n, w in finder.THARGOID_AREAS) + ". Click one to plot a course.",
+                 bg=ED["bg"], fg=ED["faint"], font=self.f(9), anchor="w", justify="left", wraplength=1100).pack(
+            fill="x", pady=(4, 0))
+
+        seen = tf["seen"]
+        top = tk.Frame(seen, bg=ED["bg"])
+        top.pack(fill="x", pady=(10, 4))
+        self.button(top, "READ MY JOURNALS", self.load_seen, primary=True).pack(side="left")
+        self.seen_hint = tk.Label(top, text="Non-human signal sources from your journals: where you've seen Thargoid "
+                                            "signals, and how dangerous they were.", bg=ED["bg"], fg=ED["bright"],
+                                  font=self.f(10), anchor="w")
+        self.seen_hint.pack(side="left", padx=10)
+        self.seen_tv = self.table(seen, [("system", "SYSTEM", 260, "w"), ("threat", "THREAT", 120, "w"),
+                                         ("what", "WHAT TO EXPECT", 340, "w"), ("n", "SEEN", 70, "e"),
+                                         ("last", "LAST SEEN", 150, "w")], height=12)
+        self.seen = []
+        b2 = tk.Frame(seen, bg=ED["bg"])
+        b2.pack(fill="x", pady=(6, 0))
+
+        def plot_seen():
+            i = self.selected(self.seen_tv)
+            if i is not None and int(i) < len(self.seen):
+                self.plot_to(self.seen[int(i)]["system"])
+        self.seen_tv.bind("<Double-1>", lambda e: plot_seen())
+        self.button(b2, "PLOT COURSE", plot_seen, primary=True).pack(side="left")
+
+        # one search radius for every locator on the page (blank: any distance), remembered between sessions
+        for loc in (self.g_loc, self.t_loc, self.s_loc):
+            tk.Label(loc["row"], text="Within", bg=ED["bg"], fg=ED["orange"], font=self.f(10)).pack(
+                side="left", padx=(12, 4))
+            tk.Entry(loc["row"], textvariable=self.radius_var, width=6, bg=ED["panel"], fg=ED["bright"],
+                     insertbackground=ED["bright"], relief="flat", font=self.f(10)).pack(side="left")
+            tk.Label(loc["row"], text="ly (blank: any distance)", bg=ED["bg"], fg=ED["dim"], font=self.f(9)).pack(
+                side="left", padx=(4, 0))
+
+    def _choice_hints(self, loc, table):
+        loc["box"].configure(state="readonly")
+        loc["box"].bind("<<ComboboxSelected>>", lambda e: loc["hint"].configure(
+            text=table.get(loc["var"].get(), ([], ""))[1]))
+
+    def find_sites(self, table, what, ref):
+        names, _hint = table.get(what, ([what], ""))
+        return self.finder.search_landmarks(names, ref, max_ly=self.radius(), what=what.lower())
+
+    def find_broker(self, kind):
+        from . import finder
+        q = finder.Query(broker=kind.title(), label=f"{kind} technology broker")
+        if self.shell is not None:
+            self.shell.show("finder")
+        self.ctl.find(f"nearest {kind} tech broker", query=q)
+
+    def radius(self) -> float | None:
+        """The search radius typed in (ly), None for no limit. A valid one is remembered."""
+        txt = self.radius_var.get().strip().lower().replace("ly", "").replace(",", "").strip()
+        try:
+            r = float(txt) if txt else None
+        except ValueError:
+            r = None
+        if r is not None and r <= 0:
+            r = None
+        settings = getattr(self.ctl, "settings", None)
+        if isinstance(settings, dict) and settings.get("alien_radius") != r:
+            settings["alien_radius"] = r
+            save = getattr(self.ctl, "save_settings", None)
+            if save:
+                save()
+        return r
+
+    def load_seen(self):
+        from . import journal as jr
+        d = getattr(getattr(self.ctl, "journal", None), "dir", None)
+        self.seen_hint.configure(text="Reading your journals…")
+
+        def done(r):
+            if isinstance(r, Exception):
+                self.seen_hint.configure(text=f"Couldn't read your journals: {r}")
+                return
+            self.seen = r
+            self.fill(self.seen_tv, [(str(i), (s["system"], ", ".join(str(t) for t in s["threats"]) or "?",
+                                               threat_text(s["threats"]), s["count"], s["last"][:16].replace("T", " ")),
+                                      ("short",) if s["threats"] and max(s["threats"]) >= 6 else ())
+                                     for i, s in enumerate(r)], keep=False)
+            self.seen_hint.configure(text=f"{len(r)} system{'s' if len(r) != 1 else ''} where you've seen "
+                                          "non-human signals, newest first. Double-click one to plot a course."
+                                     if r else "No non-human signal sources in your journals yet.")
+        self.run_bg(lambda: jr.nonhuman_sightings(d), done)
+
+    def refresh(self):
+        self.sub.configure(text="Guardian ruins and structures · Thargoid sites and ships")
+
+
+def threat_text(threats) -> str:
+    """What a non-human signal source's threat levels mean."""
+    if not threats:
+        return "Unknown"
+    t = max(threats)
+    if t <= 3:
+        return "Scout debris"
+    if t == 4:
+        return "Thargoid scouts"
+    if t == 5:
+        return "Scouts, with human ships"
+    if t == 6:
+        return "Scouts and a Cyclops interceptor"
+    return "Interceptors (Basilisk or bigger): AX weapons only"
+
+
 # ---- exploration ----------------------------------------------------------------------------
 class ExplorationPanel(EDPage):
     TITLE = "EXPLORATION"

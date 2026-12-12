@@ -271,3 +271,37 @@ class JournalWatcher:
             if changed:
                 events.append(("ship", s))
         return events
+
+
+def nonhuman_sightings(d: Path | None = None, newest: int = 200) -> list[dict]:
+    """Non-human signal sources (Thargoids) you've seen, from your journals' FSSSignalDiscovered lines (newest
+    journals first, up to `newest` files): one entry per system, {"system", "address", "threats": sorted levels,
+    "count", "last" (timestamp text)}, most recent first."""
+    out: dict = {}
+    names: dict = {}
+    for path in journals(d)[-newest:]:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "NonHuman" not in text:
+            continue                   # (each journal starts with a Location, so its systems have names)
+        for ev in parse_lines(text.splitlines()):
+            e = ev.get("event")
+            if e in ("FSDJump", "Location", "CarrierJump") and ev.get("SystemAddress") is not None:
+                names[ev["SystemAddress"]] = ev.get("StarSystem", "")
+            elif e == "FSSSignalDiscovered" and "NonHuman" in str(ev.get("USSType", "")):
+                addr = ev.get("SystemAddress")
+                name = names.get(addr) or ""
+                if not name:
+                    continue
+                s = out.setdefault(addr, {"system": name, "address": addr, "threats": set(), "count": 0,
+                                          "last": ""})
+                if ev.get("ThreatLevel") is not None:
+                    s["threats"].add(int(ev["ThreatLevel"]))
+                s["count"] += 1
+                s["last"] = max(s["last"], str(ev.get("timestamp", "")))
+    rows = sorted(out.values(), key=lambda s: s["last"], reverse=True)
+    for s in rows:
+        s["threats"] = sorted(s["threats"])
+    return rows

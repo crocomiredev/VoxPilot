@@ -121,7 +121,7 @@ Everything lives in one window, styled like Elite's panels (HUD orange on black,
 - **Home:** launch tiles (VoxPilot's pages, including **Ship loadout**).
   - **VoxPilot:** Voice commands (your commands and phrases), Crew board, Station finder, **Settings** and **Elite controls** (import your keybinds).
 - **Settings page** (SETTINGS tab or the Home tile): four main tabs. **General** has the speech engine, microphone, privacy, updates, vJoy and the rest. **Activation words & listening** has how VoxPilot listens, the listening window, strictness, your activation words and the game-window check. **Voices & replies** has ElevenLabs, each role's voices and its reply lines. **Voice lines** has every line VoxPilot can say, in one place. These used to be tabs of Voice commands, which now only edits your commands.
-  - **Commander tools:** Ship loadout, Engineering, Trade, Mining, Exploration, Exobiology, Combat, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
+  - **Commander tools:** Ship loadout, Engineering, Trade, Mining, Exploration, Exobiology, Aliens, Combat, Earnings, Fleet carrier, Colonisation and Ship HUD colour.
 - **Help everywhere:** every tool has a **? HELP** button next to its title. It opens two tabs: how to use the tool, and how to get started with that activity in Elite (for example, how to start mining, from the ship and modules to selling).
   - **Elite Dangerous**, via Steam, or EDLaunch for Frontier and Epic installs.
   - Companion apps it finds on your PC: ED Market Connector, EDDiscovery, EDEngineer and EDCoPilot.
@@ -261,6 +261,15 @@ Tick **Only planets without a first footfall that suit this species** to find pl
 - **FIND VISTA GENOMICS** and **FIND PIONEER SUPPLIES** search the nearest stations on the Stations page.
 
 Species payouts come from the EDMC-BioScan plugin's tables; colony ranges are the in-game Codex's. `tools\build_exobio.py` rebuilds the data. Where each species grows (`exoenv.json`) is the Elite community's research (Canonn), from the same plugin's rulesets; `tools\build_exoenv.py` rebuilds it.
+
+## Aliens
+
+The **Aliens** tile has a **GUARDIAN** tab and a **THARGOID** tab. Every search finds the nearest planets where players have logged that kind of site in the Codex (from Spansh), with what's there and how many. Double-click one to plot a course. **Within … ly** limits the searches to that distance from you (blank means any distance).
+
+- **Guardian:** ruins (relic towers and obelisks), structures (data terminals with blueprints), beacons, codex obelisks, pylons, sentinels, brain trees, or any Guardian site. **NEAREST GUARDIAN TECH BROKER** finds where to unlock Guardian modules.
+- **Thargoid > Structures:** surface sites, barnacles, spires, shipwrecks, devices, caustic generators, pods, and scavengers and banshees.
+- **Thargoid > Thargoid ships:** systems with Thargoid surface sites, barnacles or wrecks, one row per system (their Non-Human Signal Sources are where scouts and interceptors turn up), known Thargoid systems to plot to, and what each threat level means.
+- **Thargoid > Signals you've seen:** every system where your journals show a Non-Human Signal Source, with its threat levels and when you last saw one.
 
 ## Earnings
 

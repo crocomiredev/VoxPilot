@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.32.0
+- **New Aliens helper** (home screen tile and page), with a Guardian tab and a Thargoid tab.
+  - Guardian: find the nearest Guardian ruins, structures (blueprint data terminals), beacons, codex obelisks, pylons, sentinels, brain trees or any Guardian site, and the nearest Guardian technology broker.
+  - Thargoid structures: find the nearest Thargoid surface sites, barnacles, spires, shipwrecks, devices, caustic generators, pods, scavengers and banshees.
+  - Thargoid ships: systems with Thargoid sites (where non-human signal sources and their ships gather), known Thargoid systems, a threat-level guide, and a list of every Non-Human Signal Source in your journals with its threat level.
+
 ## 1.31.0
 - **In-game overlay: exobiology sample distance.** From your first scan of a species, the overlay shows it, your samples (1/3, 2/3) and how far you are from your nearest earlier sample against the distance it needs, like the Sampling page: red until you're far enough, then a ✓. It goes away when you take the third sample or leave the planet. Switch it off on Settings > In-game overlay.
 - Exobiology: leaving the planet (or jumping) now ends the species you were sampling on the Sampling page too, as in the game, where unfinished samples don't come with you.

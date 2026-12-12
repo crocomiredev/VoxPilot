@@ -3,7 +3,8 @@
 PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
          ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("combat", "COMBAT"), ("exploration", "EXPLORATION"),
+         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("aliens", "ALIENS"), ("combat", "COMBAT"),
+         ("exploration", "EXPLORATION"),
          ("settings", "SETTINGS")]
 NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),
             ("settings", "SETTINGS")]

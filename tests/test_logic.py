@@ -2954,3 +2954,60 @@ def test_overlay_sample_distance_until_done_or_gone():
     scan("Log")
     x.feed({"event": "FSDJump", "StarSystem": "Bar", "SystemAddress": 10})
     assert ov.sample_line(ctl) is None
+
+
+def test_alien_site_searches():
+    from voxpilot import finder as f
+    sent = []
+    rows = [{"system_name": "Synuefe XR-H d11-102", "name": "Synuefe XR-H d11-102 1 b", "distance": 12.5,
+             "distance_to_arrival": 400,
+             "landmarks": [{"subtype": "Guardian Relic Tower"}, {"subtype": "Guardian Relic Tower"},
+                           {"subtype": "Guardian Pylon"}, {"subtype": "Bacterium Aurasus"}]},
+            {"system_name": "Other", "name": "Other 2", "distance": 30.0, "landmarks": []}]
+
+    def post(b):
+        sent.append(b)
+        return {"results": rows}
+    names = f.GUARDIAN_SITES["Any Guardian site"][0]
+    places, err = f.search_landmarks(names, "Sol", post=post, max_ly=200, what="any guardian site")
+    assert err == "" and sent[0]["filters"]["landmark_subtype"] == {"value": names}
+    assert float(sent[0]["filters"]["distance"]["max"]) == 200
+    assert places[0].detail == "Guardian Relic Tower" and places[0].extra == "Guardian Relic Tower ×2  ·  Guardian Pylon"
+    assert "Bacterium" not in places[0].extra and places[0].arrival == 400
+    places, err = f.search_landmarks(["Thargoid Pod"], "Sol", post=lambda b: {"results": []}, what="thargoid pods")
+    assert not places and "thargoid pods" in err
+    # every search names real Spansh landmarks
+    for table in (f.GUARDIAN_SITES, f.THARGOID_SITES):
+        for what, (n, hint) in table.items():
+            assert n and hint
+    # Thargoid ships: one row per system with Thargoid sites, nearest first
+    trows = [{"system_name": "B", "name": "B 1", "distance": 9.0, "landmarks": [{"subtype": "Thargoid Structure"}]},
+             {"system_name": "A", "name": "A 1", "distance": 4.0, "landmarks": [{"subtype": "Common Thargoid Barnacle"}]},
+             {"system_name": "A", "name": "A 2", "distance": 4.0,
+              "landmarks": [{"subtype": "Thargoid Scout Shipwreck"}]}]
+    places, err = f.search_thargoid_ships("Merope", post=lambda b: {"results": trows})
+    assert [p.system for p in places] == ["A", "B"] and "2 planets" in places[0].extra
+    assert "Thargoid Scout Shipwreck" in places[0].extra
+
+
+def test_journals_list_non_human_signals():
+    from voxpilot import journal as jr
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "Journal.2026-12-01T100000.01.log").write_text("\n".join([
+            '{"timestamp":"2026-12-01T10:00:00Z","event":"Location","StarSystem":"Merope","SystemAddress":11}',
+            '{"timestamp":"2026-12-01T10:01:00Z","event":"FSSSignalDiscovered","SystemAddress":11,'
+            '"SignalName":"$USS_NonHumanSignalSource;","USSType":"$USS_Type_NonHuman;","ThreatLevel":4}',
+            '{"timestamp":"2026-12-01T10:02:00Z","event":"FSSSignalDiscovered","SystemAddress":11,'
+            '"SignalName":"$USS_NonHumanSignalSource;","USSType":"$USS_Type_NonHuman;","ThreatLevel":6}',
+            '{"timestamp":"2026-12-01T10:03:00Z","event":"FSSSignalDiscovered","SystemAddress":11,'
+            '"SignalName":"$USS;","USSType":"$USS_Type_Salvage;","ThreatLevel":0}',
+            '{"timestamp":"2026-12-01T11:00:00Z","event":"FSDJump","StarSystem":"Celaeno","SystemAddress":22}',
+            '{"timestamp":"2026-12-01T11:01:00Z","event":"FSSSignalDiscovered","SystemAddress":22,'
+            '"USSType":"$USS_Type_NonHuman;","ThreatLevel":3}',
+        ]) + "\n", encoding="utf-8")
+        Path(d, "Journal.2026-11-01T100000.01.log").write_text(
+            '{"timestamp":"2026-11-01T10:00:00Z","event":"Location","StarSystem":"Sol","SystemAddress":1}\n',
+            encoding="utf-8")
+        rows = jr.nonhuman_sightings(Path(d))
+    assert [r["system"] for r in rows] == ["Celaeno", "Merope"]
+    assert rows[1]["threats"] == [4, 6] and rows[1]["count"] == 2 and rows[0]["threats"] == [3]
