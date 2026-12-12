@@ -61,6 +61,8 @@ class App:
             self.nb.add(self.tab_keys, text="  Hotkeys  ")
             self.tab_eddn = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_eddn, text="  Community data  ")
+            self.tab_overlay = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_overlay, text="  In-game overlay  ")
             from .navedit import NavEditor
             self.tab_nav = NavEditor(self.nb, shell)
             self.nb.add(self.tab_nav, text="  Navigation bar  ")
@@ -79,6 +81,8 @@ class App:
             self.nb.add(self.tab_keys, text="  Hotkeys  ")
             self.tab_eddn = ttk.Frame(self.nb, style="Panel.TFrame")
             self.nb.add(self.tab_eddn, text="  Community data  ")
+            self.tab_overlay = ttk.Frame(self.nb, style="Panel.TFrame")
+            self.nb.add(self.tab_overlay, text="  In-game overlay  ")
         self.el_voices: list[dict] = []
         self.board = None
         self._commands_tab()
@@ -93,6 +97,7 @@ class App:
         self._setup_tab()
         self._hotkeys_tab()
         self._eddn_tab()
+        self._overlay_tab()
         self._log_panel()
 
         self.load_profile_into_ui()
@@ -2024,6 +2029,74 @@ class App:
         self.eddn_status = ttk.Label(f, text="", style="Panel.TLabel")
         self.eddn_status.pack(anchor="w", pady=(10, 0))
 
+    # =====================================================================
+    # In-game overlay tab
+    # =====================================================================
+    def _overlay_tab(self):
+        from . import overlay as ov
+        o = ov.settings(self.ctl.settings)
+        f = ttk.Frame(self.tab_overlay, style="Panel.TFrame", padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="In-game overlay", style="PanelH3.TLabel").pack(anchor="w")
+        ttk.Label(f, text="See-through HUD text over Elite: whether VoxPilot is listening (and who's awake, or your "
+                          "push-to-talk key), the command it just ran and what the crew said back, fading after a "
+                          "few seconds. Clicks go straight through it to the game. Elite has to be in Borderless or "
+                          "Windowed mode (Options > Graphics > Display): exclusive Fullscreen draws over it.",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 8))
+        self.ov_vars = {}
+
+        def save(*_):
+            new = {}
+            for k, var in self.ov_vars.items():
+                v = var.get()
+                if k in ("size", "seconds", "offset_x", "offset_y"):
+                    try:
+                        v = int(float(v))
+                    except (TypeError, ValueError):
+                        v = ov.DEFAULTS[k]
+                elif k == "opacity":
+                    try:
+                        v = max(0.2, min(1.0, float(v)))
+                    except (TypeError, ValueError):
+                        v = ov.DEFAULTS[k]
+                new[k] = v
+            self.ctl.settings["overlay"] = new
+            self.ctl.save_settings()
+
+        def check(key, text, parent):
+            v = tk.BooleanVar(value=bool(o[key]))
+            self.ov_vars[key] = v
+            ttk.Checkbutton(parent, text=text, variable=v, style="Panel.TCheckbutton",
+                            command=save).pack(anchor="w", pady=1)
+        check("on", "Show the overlay", f)
+        check("elite_only", "Only while Elite is the window in front", f)
+        ttk.Label(f, text="Show", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
+        check("status", "Listening status (who's awake, push-to-talk)", f)
+        check("commands", "Commands as they run", f)
+        check("replies", "What the crew says", f)
+        ttk.Label(f, text="Look", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w")
+        ttk.Label(row, text="Where", style="Panel.TLabel").pack(side="left")
+        cv = tk.StringVar(value=o["corner"] if o["corner"] in ov.CORNERS else ov.DEFAULTS["corner"])
+        self.ov_vars["corner"] = cv
+        cb = ttk.Combobox(row, textvariable=cv, values=ov.CORNERS, state="readonly", width=14)
+        cb.pack(side="left", padx=(6, 16))
+        cb.bind("<<ComboboxSelected>>", save)
+        for key, label, lo, hi, inc, w in (("size", "Text size", 8, 28, 1, 4), ("opacity", "Opacity", 0.2, 1.0, 0.1, 4),
+                                          ("seconds", "Fade after (s)", 2, 30, 1, 4),
+                                          ("offset_x", "From the side (px)", 0, 2000, 10, 5),
+                                          ("offset_y", "From the top/bottom (px)", 0, 2000, 10, 5)):
+            ttk.Label(row, text=label, style="Panel.TLabel").pack(side="left")
+            var = tk.StringVar(value=str(o[key]))
+            self.ov_vars[key] = var
+            sp = ttk.Spinbox(row, from_=lo, to=hi, increment=inc, textvariable=var, width=w, command=save)
+            sp.pack(side="left", padx=(6, 14))
+            sp.bind("<FocusOut>", save)
+            sp.bind("<Return>", save)
+        ttk.Label(f, text="Ctrl+F11 shows or hides it from anywhere (change it on the Hotkeys tab).",
+                  style="PanelDim.TLabel").pack(anchor="w", pady=(10, 0))
+
     def _eddn_changed(self):
         self.ctl.settings["eddn"] = bool(self.eddn_var.get())
         self.ctl.save_settings()
@@ -2066,6 +2139,16 @@ class App:
 
     def _hotkey(self, name):
         from . import hotkeys
+        if name == "overlay":
+            o = dict(self.ctl.settings.get("overlay") or {})
+            from .overlay import settings as ov_settings
+            o["on"] = not ov_settings(self.ctl.settings)["on"]
+            self.ctl.settings["overlay"] = o
+            self.ctl.save_settings()
+            if getattr(self, "ov_vars", None):
+                self.ov_vars["on"].set(o["on"])
+            self.ctl.log("In-game overlay " + ("on." if o["on"] else "off."), "dim")
+            return
         if name == "listen":
             self.ctl.log(f"{hotkeys.describe(hotkeys.combo(self.ctl.settings, name))}: "
                          + ("stop listening." if self.ctl.listening else "start listening."), "dim")
@@ -2166,6 +2249,15 @@ class App:
 
     def tick(self):
         missing_before = list(self.ctl.missing_words)
+        try:
+            if getattr(self, "overlay", None) is None:
+                from .overlay import Overlay
+                self.overlay = Overlay(self.root, self.ctl, self.ctl.overlay_notes)
+            self.overlay.update()
+        except Exception as e:                       # the overlay must never stop the app
+            if not getattr(self, "_overlay_err", False):
+                self._overlay_err = True
+                self.ctl.log(f"In-game overlay error: {e}", "dim")
         self._tick_n = getattr(self, "_tick_n", 0) + 1
         if self._tick_n % 20 == 0:
             self._eddn_refresh()

@@ -2872,3 +2872,36 @@ def test_push_to_talk_keeps_speech_from_before_a_pause():
     r = decide(im, heard, "", 0)
     assert r[0] == "final" and m.handle(r[1]).command["ed_bind"] == "FocusLeftPanel"
     assert json.loads(merge_results([final_after_pause]))["text"] == ""
+
+
+def test_in_game_overlay_lines():
+    import types
+    from voxpilot import overlay as ov
+    m = types.SimpleNamespace(is_awake=lambda: False, awake_word=None)
+    ctl = types.SimpleNamespace(listening=True, test_mode=False, settings={"mode": "activation"}, matcher=m,
+                                finder_pending=None, ptt_active=False)
+    notes = ov.Notes()
+    opts = ov.settings({})
+    assert opts["on"] and opts["elite_only"] and opts["corner"] == "top right"
+    assert ov.lines(ctl, notes, opts) == [("status", "VOXPILOT LISTENING", 1.0)]
+    m.is_awake, m.awake_word = (lambda: True), "computer"
+    notes.add("command", "computer open the scanner")
+    notes.add("reply", "Initiating system scan.", who="computer")
+    now = notes.items[-1][0]
+    rows = ov.lines(ctl, notes, opts, now=now + 1)
+    assert rows == [("status_lit", "LISTENING · COMPUTER", 1.0), ("command", "› computer open the scanner", 1.0),
+                    ("reply", "COMPUTER: Initiating system scan.", 1.0)]
+    fading = ov.lines(ctl, notes, opts, now=now + opts["seconds"] - 0.75)
+    assert 0 < fading[1][2] < 1                                    # fades out at the end
+    assert len(ov.lines(ctl, notes, opts, now=now + opts["seconds"] + 1)) == 1      # gone, status stays
+    quiet = ov.settings({"overlay": {"commands": False, "status": False, "bogus": 1}})
+    assert [r[0] for r in ov.lines(ctl, notes, quiet, now=now + 1)] == ["reply"] and "bogus" not in quiet
+    ctl.settings = {"mode": "ptt", "ptt_key": "F1"}
+    assert ov.status_line(ctl) == ("HOLD F1 TO TALK", False)
+    ctl.ptt_active = True
+    assert ov.status_line(ctl) == ("LISTENING · PUSH-TO-TALK", True)
+    ctl.listening = False
+    assert ov.status_line(ctl) == ("VOXPILOT · NOT LISTENING", False)
+    assert ov.place("top right", 1920, 1080, 460, 80, 24, 120) == (1436, 120)
+    assert ov.place("bottom centre", 1920, 1080, 460, 80, 24, 120) == (730, 880)
+    assert ov.place("top left", 1920, 1080, 460, 80, 24, 120) == (24, 120)

@@ -451,6 +451,13 @@ HELP["settings"] = {
                         "make it silent, preview it or reset it. ALSO SPEAK FOR ACTIONS THAT AREN'T VOICE COMMANDS "
                         "switches off the lines for clicks (Plot course buttons) and game events (arriving at a "
                         "Road to Riches stop), so only what you ask for by voice is answered."),
+        ("IN-GAME OVERLAY", "See-through HUD text over Elite: whether VoxPilot is listening (who's awake, or your "
+                            "push-to-talk key), the command it just ran and what the crew said, fading after a few "
+                            "seconds. Clicks go straight through to the game and it never takes focus. Elite must be in "
+                            "Borderless or Windowed mode (exclusive Fullscreen covers it). On the IN-GAME OVERLAY tab "
+                            "choose what it shows, which corner, text size, opacity, how long lines stay and how far "
+                            "from the edge; ONLY WHILE ELITE IS THE WINDOW IN FRONT hides it everywhere else. Ctrl+F11 "
+                            "shows or hides it from anywhere."),
         ("COMMUNITY DATA", "SEND EXPLORATION AND STATION DATA TO EDDN sends what Elite writes in its journal while "
                            "VoxPilot is running (jumps, FSS and probe scans, body signals, Codex entries, settlements, "
                            "dockings) to EDDN, the relay Spansh, EDSM and Inara get their data from, like ED Market "
@@ -460,7 +467,7 @@ HELP["settings"] = {
                            "Connector or EDDiscovery also sends to EDDN, turn one off. The tab shows how many messages "
                            "have gone and any problem."),
         ("HOTKEYS", "Keys that work anywhere, Elite included. TOGGLE LISTENING (Ctrl+F12 to start with) starts or "
-                    "stops listening: click the box and press the combination you want, TURN OFF switches it off, "
+                    "stops listening, SHOW OR HIDE THE OVERLAY (Ctrl+F11) switches the in-game overlay: click the box and press the combination you want, TURN OFF switches it off, "
                     "DEFAULT puts back Ctrl+F12. Either Ctrl, Shift or Alt counts. The key still reaches the game, so "
                     "pick one you haven't bound in Elite. The tab also has your push-to-talk key, VoxPilot's window "
                     "shortcuts, and the keys VoxPilot presses itself for the HUD mod (leave those unbound)."),

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.29.0
+- **In-game overlay.** See-through HUD-style text over Elite: whether VoxPilot is listening (who's awake, or "HOLD <key> TO TALK" / "LISTENING · PUSH-TO-TALK"), the command it just ran and what the crew said back, fading after a few seconds. Clicks go straight through to the game and it never takes focus or shows in the taskbar; by default it only shows while Elite is the window in front. **Settings > In-game overlay** chooses what it shows, the corner, text size, opacity, how long lines stay and the distance from the edge. **Ctrl+F11** shows or hides it (change it on the Hotkeys tab). Elite has to be in Borderless or Windowed mode: exclusive Fullscreen draws over it.
+
 ## 1.28.3
 - **Fixed: push-to-talk often did nothing.** With the Smart and Vosk engines, the speech recogniser closes a phrase at every pause, including the moment after you finish speaking but before you let go of the key, and that phrase was thrown away, so only what came after the pause (usually nothing) was used. Everything you say while the key is held is now kept and joined. With Windows Speech, switching to push-to-talk while already listening now works too.
 - **The listener shows push-to-talk:** while listening in push-to-talk it says "HOLD <key> TO TALK", and while the key is held it lights up as "LISTENING · PUSH-TO-TALK" with the mic level (top right, the home page and the pop-out listener).

@@ -42,6 +42,8 @@ class Controller:
         self.matcher = Matcher()
         self.missing_words: list[str] = []
         self.ptt_active = False
+        from .overlay import Notes
+        self.overlay_notes = Notes()     # what the in-game overlay shows for a few seconds (memory only)
         self.last_command = ""           # shown on the hub's listener panel (memory only)
         self.finder_result = None        # last station search (restored from data/finder_last.json)
         self.finder_text = ""            # what you asked for, as shown in the search box (memory only)
@@ -417,10 +419,21 @@ class Controller:
         role = role or {}
         return [v for v in (role.get("voice_id"), role.get("fallback_voice_id")) if v]
 
+    @property
+    def last_command(self) -> str:
+        return self._last_command
+
+    @last_command.setter
+    def last_command(self, text: str):
+        self._last_command = text
+        if getattr(self, "overlay_notes", None) is not None:
+            self.overlay_notes.add("command", text)
+
     def say_as(self, word: str | None, line: str, force: bool = False, generate: bool | None = None,
                live: bool = False):
         """Speak as a crew member. live: a one-off line (station finder, courses): always the role's free
         voice, never ElevenLabs."""
+        self.overlay_notes.add("reply", line, who=word or "")
         role = self.role(word) or {}
         self.speaker.say(line, self.voice_ids(role), force=force, generate=generate,
                          stale_after=30 if (generate or live) else None, tts_voice=role.get("tts_voice", ""),
