@@ -1052,6 +1052,21 @@ class App:
                            "and models are kept, and the old version is backed up first.",
                   style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
 
+        # --- colours
+        col = ttk.Frame(right, style="Card.TFrame", padding=14)
+        col.pack(fill="x", pady=(12, 0))
+        ttk.Label(col, text="Colours", style="CardH3.TLabel").pack(anchor="w")
+        self.match_hud_var = tk.BooleanVar(value=bool(s.get("match_hud", True)))
+        ttk.Checkbutton(col, text="Match VoxPilot's colours to your ship's HUD", variable=self.match_hud_var,
+                        style="Card.TCheckbutton", command=self._match_hud_changed).pack(anchor="w", pady=(4, 0))
+        self.match_hud_lbl = ttk.Label(col, text="", style="CardDim.TLabel", wraplength=420, justify="left")
+        self.match_hud_lbl.pack(anchor="w", pady=(4, 0))
+        ttk.Label(col, text="Reads Elite's own HUD colour setting (the Classic method) and the theme VoxPilot's HUD "
+                            "mod uses for the ship you're flying, and changes as you switch ships. Green, yellow, "
+                            "red and blue keep their meaning. The in-game overlay has its own switch on the "
+                            "In-game overlay tab.", style="CardDim.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", pady=(4, 0))
+
         # --- privacy
         card = ttk.Frame(right, style="Card.TFrame", padding=14)
         card.pack(fill="both", expand=True, pady=(12, 0))
@@ -2079,6 +2094,8 @@ class App:
             keep = dict(self.ctl.settings.get("overlay") or {})
             keep.update(new)                               # keeps where the helpers panel is, the live info…
             self.ctl.settings["overlay"] = keep
+            if getattr(self, "overlay", None) is not None:
+                self.overlay._last = None                  # redraw (its colour may have changed)
             self.ctl.save_settings()
 
         def check(key, text, parent):
@@ -2092,6 +2109,7 @@ class App:
         check("status", "Listening status (who's awake, push-to-talk)", f)
         check("commands", "Commands as they run", f)
         check("replies", "What the crew says", f)
+        check("match_hud", "Colour it like your ship's HUD (Elite's own colour setting and your ship's HUD theme)", f)
         ttk.Label(f, text="Live information (exobiology sample distance, net profit, fuel, route…): pick it on the "
                           "Overlay info tab.", style="PanelDim.TLabel").pack(anchor="w", pady=(2, 0))
         ttk.Label(f, text="Look", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
@@ -2129,6 +2147,52 @@ class App:
         sp.bind("<FocusOut>", save)
         ttk.Button(row2, text="Open the overlay now", style="Small.TButton",
                    command=self.toggle_helpers).pack(side="left")
+
+    def _match_hud_changed(self):
+        self.ctl.settings["match_hud"] = bool(self.match_hud_var.get())
+        self.ctl.save_settings()
+        self._ship_colours(force=True)
+
+    def _ship_colours(self, force: bool = False):
+        """Keep VoxPilot (and the in-game overlay) in your ship's HUD colour: checked every couple of seconds,
+        worked out again when the ship, the HUD themes or Elite's colour file change."""
+        from . import overlay as ov
+        from . import shipcolours as sc
+        s = self.ctl.settings
+        app = bool(s.get("match_hud", True))
+        hud = bool(ov.settings(s).get("match_hud", True))
+        before = sc.CURRENT["primary"]
+        try:
+            if app or hud:
+                sc.detect(self.ctl.current_ship(), force=force)
+        except Exception as e:
+            if not getattr(self, "_colour_err", False):
+                self._colour_err = True
+                self.ctl.log(f"Couldn't read your HUD colour: {e}", "dim")
+            return
+        if sc.CURRENT["primary"] != before and getattr(self, "overlay", None) is not None:
+            self.overlay._last = None                     # redraw the HUD text in the new colour
+        if hasattr(self, "match_hud_lbl"):
+            self.match_hud_lbl.configure(text=sc.summary() if app else "Off: VoxPilot stays HUD orange.")
+        if sc.RECOLOURER.set_primary(sc.CURRENT["primary"] if app else None):
+            self._restyle()
+            if getattr(self, "overlay", None) is not None:
+                self.overlay._last = None
+
+    def _restyle(self):
+        """Put the new palette on everything already on screen."""
+        from . import shipcolours as sc
+        from .theme import C
+        root = self.root if isinstance(self.root, tk.Tk) else self.root._root()
+        style = ttk.Style(root)
+        sc.RECOLOURER.restyle(style)
+        try:
+            root.option_add("*TCombobox*Listbox.background", C["field"])
+            root.option_add("*TCombobox*Listbox.foreground", C["text"])
+            root.option_add("*TCombobox*Listbox.selectBackground", C["select"])
+        except tk.TclError:
+            pass
+        sc.RECOLOURER.walk(root)
 
     def _overlay_info_tab(self):
         """Settings > Overlay info: which live information the in-game overlay keeps on show (any number)."""
@@ -2363,6 +2427,8 @@ class App:
         self._tick_n = getattr(self, "_tick_n", 0) + 1
         if self._tick_n % 20 == 0:
             self._eddn_refresh()
+        if self._tick_n % 25 == 1:
+            self._ship_colours()
         for kind, data in self.ctl.poll():
             if self.shell is not None:
                 try:

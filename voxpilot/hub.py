@@ -341,7 +341,7 @@ TEST_BLUE = "#59b8ff"     # test mode (like Elite's blue shields): clearly not "
 NAV_H = 54
 SHORT_TABS = {"board": "CREW", "finder": "STATIONS", "riches": "RICHES", "hud": "HUD", "loadout": "LOADOUT",
               "materials": "MATS", "colony": "COLONY", "exobio": "EXOBIO",
-              "aliens": "ALIENS", "exploration": "EXPLORE",
+              "aliens": "XENO", "exploration": "EXPLORE",
               "earnings": "EARN", "settings": "SETTINGS", "carrier": "CARRIER", "combat": "COMBAT"}
 
 
@@ -545,7 +545,7 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("exploration")),
             dict(title="Exobiology", sub="Bio signals, samples, species", icon="exobio", section="Commander tools",
                  action=lambda: sh.show("exobio")),
-            dict(title="Aliens", sub="Guardian and Thargoid sites, ships", icon="aliens", section="Commander tools",
+            dict(title="Xeno", sub="Guardian and Thargoid sites, ships", icon="aliens", section="Commander tools",
                  action=lambda: sh.show("aliens")),
             dict(title="Combat", sub="Bounties, bonds, conflict zones", icon="combat", section="Commander tools",
                  action=lambda: sh.show("combat")),
@@ -662,6 +662,16 @@ class Shell:
         from .theme import UF, apply
         self.root = root
         self.ctl = ctl
+        try:                                       # start in your ship's HUD colour, before anything is drawn
+            from . import shipcolours as sc
+            from .overlay import settings as ov_settings
+            if ctl.settings.get("match_hud", True) or ov_settings(ctl.settings).get("match_hud", True):
+                sc.detect(ctl.current_ship(), force=True)
+            sc.register_palettes()
+            if ctl.settings.get("match_hud", True):
+                sc.RECOLOURER.set_primary(sc.CURRENT["primary"])
+        except Exception:
+            pass
         apply(root)
         root.title("VoxPilot")
         root.configure(bg=ED["bg"])

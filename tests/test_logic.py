@@ -3059,3 +3059,38 @@ def test_overlay_live_info():
     # drawn under the listening status
     kinds = [r[0] for r in ov.lines(ctl, ov.Notes(), opts)]
     assert kinds[0] == "status" and set(kinds[1:]) <= {"info", "info_warn"} and len(kinds) == 5
+
+
+def test_ship_hud_colours():
+    import types
+    from voxpilot import hudcolor as hc, shipcolours as sc
+    blue = hc.PRESETS["Ice blue"]
+    # standard orange: nothing changes
+    assert sc.recolour("#ff7100", None) == "#ff7100" and sc.recolour("#ff7100", sc.BASE) == "#ff7100"
+    p = sc.hud_colour([blue])
+    assert sc.describe(p) == "cyan" and sc.describe(sc.hud_colour([hc.PRESETS["Crimson"]])) == "red"
+    new = sc.recolour("#ff7100", p)
+    h, s_, v = __import__("colorsys").rgb_to_hsv(*sc._rgb(new))
+    assert 0.5 < h < 0.75 and sc._lum(sc._rgb(new)) >= sc._lum(sc._rgb("#ff7100")) * 0.8   # blue, still readable
+    for keep in ("#7fd37a", "#ffc24d", "#ff4a3d", "#59b8ff", "#010101", "#ffffff", "#808080"):
+        assert sc.recolour(keep, p) == keep                                 # colours that mean something
+    assert sc.norm("#ABC") == "#aabbcc" and sc.norm("red") is None
+    # the classic setting first, then the mod's theme for this ship
+    with tempfile.TemporaryDirectory() as d:
+        store = hc.ThemeStore(Path(d) / "t.json")
+        ship = types.SimpleNamespace(key="id:7", kind="krait_mkii", label="Krait Mk II")
+        store.assign("id:7", "Crimson")
+        mats, parts = sc.hud_sources(ship, store, classic=blue, mod_game=Path(d))
+        assert mats == [blue, hc.PRESETS["Crimson"]] and "Classic" in parts[0] and "Krait Mk II" in parts[1]
+        mats, parts = sc.hud_sources(ship, store, classic=hc.IDENTITY, mod_game=None)
+        assert mats == [] and parts == []                                   # no mod, standard classic
+    # palettes change in place and come back; values seen on screen map back to their originals
+    rc = sc.Recolourer()
+    pal = {"a": "#ff7100", "g": "#7fd37a"}
+    rc.register(pal)
+    assert rc.set_primary(p) and pal["a"] == new and pal["g"] == "#7fd37a"
+    assert rc.colour(new) == new                                            # not shifted twice
+    assert not rc.set_primary(p)
+    rc.log_style("configure", "X.TLabel", {"foreground": new, "font": "x"})
+    assert rc.styles == {("configure", "X.TLabel", "foreground"): "#ff7100"}
+    assert rc.set_primary(None) and pal["a"] == "#ff7100"

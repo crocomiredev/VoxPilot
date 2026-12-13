@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.34.0
+- **VoxPilot in your ship's colours:** the app's HUD orange now follows the HUD colour you see in game. It reads Elite's own HUD colour setting (the Classic method, GraphicsConfigurationOverride.xml) and the theme VoxPilot's HUD mod uses for the ship you're flying, and changes live when you switch ships or change a theme. Green, yellow, red and blue keep their meaning, and colours that would be hard to read are lightened. Switch: Settings > General > Colours.
+- **The in-game overlay** follows your HUD colour too (its own switch on Settings > In-game overlay).
+- The Aliens helper is now called **Xeno**.
+
 ## 1.33.0
 - **Settings > Overlay info:** choose what live information the in-game overlay keeps on show, as many as you like: the exobiology sample distance, biological signals in this system, unsold exobiology data, net profit this session, credits per hour, credit balance, vouchers to hand in, kills this session, rebuy, bodies scanned in this system, jumps this session, jumps left on your route (and whether the next star can be scooped), where you are, fuel, cargo, mining, and your fleet carrier's jump countdown. Each line only shows when it has something to say, warnings (low fuel, a rebuy you can't afford, an unscoopable star next) are red, and the tab previews what it would show right now.
 

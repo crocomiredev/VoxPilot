@@ -43,6 +43,7 @@ DEFAULT_SETTINGS = {
     "riches": {},                  # road to riches planner choices (radius, min value, mapping, loop ...)
     "riches_announce": True,       # navigator tells you about each stop when you arrive    # who answers searches when you didn't say an activation word
     "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
+    "match_hud": True,             # VoxPilot's own colours follow your ship's HUD colour
     "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}
     "hub_geometry": "",
     "settings_version": 5,

@@ -13,6 +13,8 @@ from .theme import UF
 RED = "#ff4a3d"
 PRIO_COLS = {1: ED["orange"], 2: mix(ED["orange"], ED["bg"], 0.25), 3: mix(ED["orange"], ED["bg"], 0.45),
              4: mix(ED["orange"], ED["bg"], 0.6), 5: mix(ED["orange"], ED["bg"], 0.72)}
+from .shipcolours import RECOLOURER as _RC  # noqa: E402
+_RC.register(PRIO_COLS)
 SECTIONS = [("core", "CORE INTERNALS"), ("hardpoint", "HARDPOINTS"), ("utility", "UTILITY MOUNTS"),
             ("internal", "OPTIONAL INTERNALS")]
 STORE_NAME = "loadouts"

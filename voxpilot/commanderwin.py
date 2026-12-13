@@ -1337,9 +1337,9 @@ class CombatPanel(EDPage):
         self.sub.configure(text="Counting since you loaded the game")
 
 
-# ---- aliens (Guardian and Thargoid) -------------------------------------------------------------
+# ---- xeno (Guardian and Thargoid) -------------------------------------------------------------
 class AlienPanel(EDPage):
-    TITLE = "ALIENS"
+    TITLE = "XENO"
     HELP_KEY = "aliens"
     REFRESH_MS = 5000
 

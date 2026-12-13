@@ -229,7 +229,7 @@ HELP["combat"] = {
 }
 
 HELP["aliens"] = {
-    "name": "Aliens",
+    "name": "Xeno",
     "tool": [
         ("GUARDIAN", "Find the nearest Guardian ruins (relic towers and obelisks), Guardian structures (data "
                      "terminals with blueprints), beacons, codex obelisks, pylons, sentinels or brain trees, or any "
@@ -247,7 +247,7 @@ HELP["aliens"] = {
         ("WHERE THE DATA COMES FROM", "Sites come from Codex entries players have sent in (Spansh). Only planets "
                                       "someone has logged show up, so new finds can be missing."),
     ],
-    "start_title": "GETTING STARTED WITH ALIENS",
+    "start_title": "GETTING STARTED WITH XENO",
     "start": [
         ("GUARDIAN BLUEPRINTS", "Guardian structures have data terminals: power them up with the SRV to get a "
                                 "blueprint, then take it, plus materials, to a Guardian technology broker to unlock "
@@ -497,6 +497,11 @@ HELP["settings"] = {
                             "(or the ✕) puts it away and hands the game back the controls. On the IN-GAME OVERLAY tab "
                             "choose what the HUD text shows, its corner, size, opacity and timing, and the panel's "
                             "opacity."),
+        ("COLOURS", "MATCH VOXPILOT'S COLOURS TO YOUR SHIP'S HUD (General tab) gives VoxPilot the HUD colour you see "
+                    "in game: Elite's own colour setting (the Classic method) and then the HUD mod's theme for the "
+                    "ship you're flying. It changes as you switch ships. Green, yellow, red and blue keep their "
+                    "meaning. The in-game overlay's text follows it too, with its own switch on the IN-GAME "
+                    "OVERLAY tab."),
         ("OVERLAY INFO", "Live information the HUD text keeps on show, as many as you tick: exobiology (sample "
                          "distance, biological signals in the system, unsold data), earnings (net profit this "
                          "session, credits per hour, credit balance), combat (vouchers to hand in, kills, rebuy), "

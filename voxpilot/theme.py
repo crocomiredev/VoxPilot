@@ -31,6 +31,9 @@ def _pick_fonts(root):
 
 def apply(root):
     from tkinter import ttk
+    from . import shipcolours
+    shipcolours.install_style_log()          # every style colour is logged, to follow your ship's HUD colour
+    shipcolours.register_palettes()
     _pick_fonts(root)
     try:
         root.configure(bg=C["bg"])

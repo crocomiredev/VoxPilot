@@ -15,7 +15,8 @@ import time
 
 DEFAULTS = {"on": True, "corner": "top right", "size": 11, "opacity": 0.9, "elite_only": True, "status": True,
             "commands": True, "replies": True, "samples": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
-            "panel": None, "panel_opacity": 0.94, "info": None}
+            "panel": None, "panel_opacity": 0.94, "info": None,
+            "match_hud": True}
 CORNERS = ["top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right"]
 WIDTH = 460
 KEY_COLOUR = "#010101"          # see-through: the window's background, and anything drawn in it, is invisible
@@ -463,7 +464,10 @@ class Overlay:
             self.shown = True
 
     def _draw(self, rows, size, opts):
-        ED, cv = self.ED, self.cv
+        from . import shipcolours as sc
+        primary = sc.CURRENT["primary"] if opts.get("match_hud", True) else None
+        ED = {k: sc.recolour(sc.RECOLOURER.original(v), primary) for k, v in self.ED.items()}
+        cv = self.cv
         cv.delete("all")
         right = "right" in opts["corner"]
         centre = "centre" in opts["corner"]

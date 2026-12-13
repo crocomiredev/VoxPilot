@@ -314,6 +314,7 @@ class HudPanel(ttk.Frame):
         self.taken_box.pack(side="left")
         self.taken_box.bind("<<ComboboxSelected>>", lambda e: self._taken_changed())
         self.cv = tk.Canvas(outer, bg="#020205", highlightthickness=1, highlightbackground=C["border"])
+        self.cv._vp_keep = True              # a preview of the game's colours: never recoloured
         self.cv.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
         self.cv.bind("<Configure>", lambda e: self._schedule())
         self.note = ttk.Label(outer, style="Dim.TLabel", wraplength=640, justify="left")
