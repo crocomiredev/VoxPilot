@@ -71,14 +71,32 @@ def check(timeout: float = 10) -> UpdateInfo | None:
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
-        # no releases yet: use the version on the main branch
-        src = _get(f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/voxpilot/__init__.py", timeout).decode()
-        m = re.search(r'__version__\s*=\s*"([^"]+)"', src)
-        if not m:
-            raise ValueError("Couldn't read the version on GitHub.")
-        info = UpdateInfo(m.group(1), "", f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.zip",
-                          f"https://github.com/{GITHUB_REPO}")
+        info = check_main(timeout)
     return info if is_newer(info.version) else None
+
+
+def _version_in(src: str) -> str:
+    m = re.search(r'__version__\s*=\s*"([^"]+)"', src or "")
+    if not m:
+        raise ValueError("Couldn't read the version on GitHub.")
+    return m.group(1)
+
+
+def check_main(timeout: float = 10) -> UpdateInfo:
+    """No releases: the version on the main branch. GitHub's raw file server caches files for up to 5 minutes
+    after a push, so ask the API for the newest commit and read the version (and later download the zip) at
+    that exact commit. If the API can't be used (rate limit), fall back to the raw file with a cache buster."""
+    import time as _t
+    try:
+        sha = json.loads(_get(f"{API}/commits/main", timeout).decode())["sha"]
+        src = _get(f"https://raw.githubusercontent.com/{GITHUB_REPO}/{sha}/voxpilot/__init__.py", timeout).decode()
+        return UpdateInfo(_version_in(src), "", f"https://github.com/{GITHUB_REPO}/archive/{sha}.zip",
+                          f"https://github.com/{GITHUB_REPO}")
+    except (urllib.error.HTTPError, KeyError, ValueError, TypeError):
+        src = _get(f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/voxpilot/__init__.py?t={int(_t.time())}",
+                   timeout).decode()
+        return UpdateInfo(_version_in(src), "", f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.zip",
+                          f"https://github.com/{GITHUB_REPO}")
 
 
 def _find_root(extracted: Path) -> Path:

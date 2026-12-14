@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.35.1
+- **Updates show up straight away.** The update check read the version from a GitHub file that's cached for up to 5 minutes after each release, so a new version could be missed right after it came out. It now asks GitHub for the newest commit and reads (and downloads) that exact version.
+
 ## 1.35.0
 - **Colonization page sees your colony.** Your claimed systems and every construction site are now read from all your journals, not just the last 12, so colonies claimed weeks ago show up (and stay). A new **YOUR COLONIES** list shows each claimed system, when you claimed it, the sites still being built with their progress, how many are finished, and the stations there you've docked at. The site list puts yours first (★) and follows the site you're docked at. Starting the game while docked at a site now counts too, and so does your System Colonisation Ship before its list loads.
 - **Colonization page sees your cargo hold.** Elite only lists the hold in the journal when the game loads; after that it's only in Cargo.json. VoxPilot now reads Cargo.json whenever it changes and tracks every purchase, sale, delivery, scoop and refine in between, so IN YOUR HOLD is always current. Commodities are matched on Elite's own names, so ones whose readable name differs (Agri-Medicines, for example) are counted too. The page also shows what each site pays per tonne.
