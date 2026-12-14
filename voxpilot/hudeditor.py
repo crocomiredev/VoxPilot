@@ -1,10 +1,10 @@
-"""Ship HUD colour page, with a live Elite-style preview. Two tabs, two ways of colouring the HUD:
+"""Ship HUD color page, with a live Elite-style preview. Two tabs, two ways of coloring the HUD:
 
 VOXPILOT MOD (the main tab): VoxPilot's own live HUD mod (hudmod.py), built from scratch on the open-source
-3DMigoto engine. Colours change in game straight away (presets fade in half a second), it only touches the
+3DMigoto engine. Colors change in game straight away (presets fade in half a second), it only touches the
 HUD's shaders, and it removes cleanly.
 
-CLASSIC (the fallback tab): only edits Elite's own colour setting (GraphicsConfigurationOverride.xml),
+CLASSIC (the fallback tab): only edits Elite's own color setting (GraphicsConfigurationOverride.xml),
 which Elite reads when it starts. Nothing in the game folder, no effect on frame rate, but you restart Elite
 to see a change.
 """
@@ -34,8 +34,8 @@ def _ship(cv, cx, cy, sc, colr, width=1):
 
 
 def draw_preview(cv, matrix, w: float, h: float, font=lambda size, bold=False: ("Segoe UI", size)):
-    """A mock of Elite's cockpit HUD, laid out like the real one, in the colours this matrix gives:
-    nav panel (left), reticle, scanner (centre bottom), target panel and own-ship panel with
+    """A mock of Elite's cockpit HUD, laid out like the real one, in the colors this matrix gives:
+    nav panel (left), reticle, scanner (center bottom), target panel and own-ship panel with
     shields either side, throttle (far left) and power distributor (far right)."""
     col = {k: hc.to_hex(hc.transform(v, matrix)) for k, v in hc.SAMPLES.items()}
     dim = lambda c, t=0.55: mix(c, "#000000", t)
@@ -147,15 +147,15 @@ def draw_preview(cv, matrix, w: float, h: float, font=lambda size, bold=False: (
 
 
 class HudPage(ttk.Frame):
-    """The Ship HUD colour page: the VoxPilot mod tab (live, the main way, with per-ship themes) and a Classic
-    tab (Elite's own colour file, shows after a restart) as the fallback. Both share your themes."""
+    """The Ship HUD color page: the VoxPilot mod tab (live, the main way, with per-ship themes) and a Classic
+    tab (Elite's own color file, shows after a restart) as the fallback. Both share your themes."""
 
     def __init__(self, master, log=None, store: "hc.ThemeStore | None" = None, current_ship=None):
         super().__init__(master)
         self.store = store or hc.ThemeStore()
         head = tk.Frame(self, bg=C["bg"])
         head.pack(fill="x", padx=16, pady=(14, 4))
-        ttk.Label(head, text="SHIP HUD COLOUR", style="PageTitle.TLabel").pack(side="left")
+        ttk.Label(head, text="SHIP HUD COLOR", style="PageTitle.TLabel").pack(side="left")
         from .helpwin import help_button
         help_button(head, "hud").pack(side="left", padx=14)
         tk.Frame(self, bg=C["accent"], height=2).pack(fill="x", padx=16)
@@ -257,7 +257,7 @@ class SkyboxPanel(ttk.Frame):
 
 class HudPanel(ttk.Frame):
     """Themes, per-ship themes and a live preview (mock cockpit or your own screenshot), for one method:
-    "mod" (live, VoxPilot's own HUD mod) or "classic" (Elite's own colour file)."""
+    "mod" (live, VoxPilot's own HUD mod) or "classic" (Elite's own color file)."""
 
     def __init__(self, master, log=None, store: "hc.ThemeStore | None" = None, current_ship=None,
                  method: str = "classic", header: bool = True):
@@ -280,14 +280,14 @@ class HudPanel(ttk.Frame):
         self._job = None
         self._shot = None         # PIL image of the screenshot (scaled), if loaded
         self._shot_path = None
-        self._shot_matrix = None  # the HUD colours the screenshot was taken with
+        self._shot_matrix = None  # the HUD colors the screenshot was taken with
         self._photo = None
         self._names: list = []    # listbox row -> theme name (None for headers)
 
         if header:
             head = tk.Frame(self, bg=C["bg"])
             head.pack(fill="x", padx=16, pady=(14, 4))
-            ttk.Label(head, text="SHIP HUD COLOUR", style="PageTitle.TLabel").pack(side="left")
+            ttk.Label(head, text="SHIP HUD COLOR", style="PageTitle.TLabel").pack(side="left")
             from .helpwin import help_button
             help_button(head, "hud").pack(side="left", padx=14)
             tk.Frame(self, bg=C["accent"], height=2).pack(fill="x", padx=16)
@@ -310,11 +310,11 @@ class HudPanel(ttk.Frame):
         ttk.Label(bar, text="taken with:", style="Dim.TLabel").pack(side="left", padx=(6, 4))
         self.taken = tk.StringVar(value="Standard orange")
         self.taken_box = ttk.Combobox(bar, textvariable=self.taken, state="readonly", width=20,
-                                      values=["Standard orange", "My current Elite colours"])
+                                      values=["Standard orange", "My current Elite colors"])
         self.taken_box.pack(side="left")
         self.taken_box.bind("<<ComboboxSelected>>", lambda e: self._taken_changed())
         self.cv = tk.Canvas(outer, bg="#020205", highlightthickness=1, highlightbackground=C["border"])
-        self.cv._vp_keep = True              # a preview of the game's colours: never recoloured
+        self.cv._vp_keep = True              # a preview of the game's colors: never recolored
         self.cv.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
         self.cv.bind("<Configure>", lambda e: self._schedule())
         self.note = ttk.Label(outer, style="Dim.TLabel", wraplength=640, justify="left")
@@ -324,11 +324,11 @@ class HudPanel(ttk.Frame):
         side = ttk.Frame(outer)
         side.grid(row=0, column=1, rowspan=3, sticky="nsew")
         if self.is_mod:
-            intro = ("VoxPilot's own live HUD mod: colours change in game straight away, no restart. It only adds "
+            intro = ("VoxPilot's own live HUD mod: colors change in game straight away, no restart. It only adds "
                      "a few instructions to the HUD's shaders, so it's light on frame rate.")
         else:
-            intro = ("Fallback: uses Elite's own colour setting. No mods, nothing running in the game, so your "
-                     "frame rate isn't affected, but Elite only reads it when the game starts. One colour for "
+            intro = ("Fallback: uses Elite's own color setting. No mods, nothing running in the game, so your "
+                     "frame rate isn't affected, but Elite only reads it when the game starts. One color for "
                      "every ship (per-ship themes are on the VoxPilot mod tab).")
         ttk.Label(side, text=intro, style="Good.TLabel", wraplength=380, justify="left").pack(anchor="w", pady=(2, 8))
         nb = ttk.Notebook(side)
@@ -369,7 +369,7 @@ class HudPanel(ttk.Frame):
         self.themes.bind("<<ListboxSelect>>", self.on_theme)
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(6, 0))
-        ttk.Button(row, text="🎨 Pick a colour…", command=self.pick_colour).pack(side="left")
+        ttk.Button(row, text="🎨 Pick a color…", command=self.pick_colour).pack(side="left")
         ttk.Button(row, text="Save as theme…", command=self.save_theme).pack(side="left", padx=6)
         self.del_btn = ttk.Button(row, text="Delete", command=self.delete_theme)
         self.del_btn.pack(side="left")
@@ -381,11 +381,11 @@ class HudPanel(ttk.Frame):
             self.accent_swatch.pack(side="left", padx=6)
             ttk.Button(arow, text="Pick accent…", command=self.pick_accent).pack(side="left")
             ttk.Button(arow, text="Default", command=self.reset_accent).pack(side="left", padx=6)
-            ttk.Label(f, text="Starport services and other menus: the window takes the theme's colour, and text "
+            ttk.Label(f, text="Starport services and other menus: the window takes the theme's color, and text "
                               "in Elite's orange takes the accent.", style="Dim.TLabel", wraplength=360,
                       justify="left").pack(anchor="w", pady=(4, 0))
 
-    # ---- accent colour (VoxPilot mod only): menu text in Elite's orange becomes this
+    # ---- accent color (VoxPilot mod only): menu text in Elite's orange becomes this
     def _accent(self) -> tuple:
         name = self._theme_name()
         if name:
@@ -399,7 +399,7 @@ class HudPanel(ttk.Frame):
 
     def pick_accent(self):
         rgb, _hex = colorchooser.askcolor(color=hc.to_hex(self._accent()), parent=self,
-                                          title="Accent colour for menu text")
+                                          title="Accent color for menu text")
         if not rgb:
             return
         a = [round(v / 255, 3) for v in rgb]
@@ -457,7 +457,7 @@ class HudPanel(ttk.Frame):
         note = ("When you switch ships, the HUD fades to that ship's theme straight away. The ships and themes "
                 "here are shared with the Classic tab, which takes over if the mod isn't installed."
                 if self.is_mod else
-                "Elite reads the HUD colour when it starts. When you switch ships, VoxPilot saves that ship's "
+                "Elite reads the HUD color when it starts. When you switch ships, VoxPilot saves that ship's "
                 "theme straight away and you'll see it the next time Elite starts. (This is used when VoxPilot's "
                 "HUD mod isn't installed, or when its \"Use the VoxPilot mod\" is off.)")
         ttk.Label(f, text=note, style="Dim.TLabel", wraplength=360, justify="left").pack(anchor="w", pady=(8, 0))
@@ -489,9 +489,9 @@ class HudPanel(ttk.Frame):
         ttk.Checkbutton(f, text="Fade smoothly between themes", variable=self.fade,
                         command=self.on_fade).pack(anchor="w", pady=(4, 0))
         self.panels = tk.BooleanVar(value=bool(self.store.data.get("mod_panels", True)))
-        ttk.Checkbutton(f, text="Recolour panels and menus too (starport services, ship panels)",
+        ttk.Checkbutton(f, text="Recolor panels and menus too (starport services, ship panels)",
                         variable=self.panels, command=self.on_panels).pack(anchor="w", pady=(4, 0))
-        ttk.Label(f, text="Portraits and other pictures keep their own colours.", style="Dim.TLabel",
+        ttk.Label(f, text="Portraits and other pictures keep their own colors.", style="Dim.TLabel",
                   wraplength=340, justify="left").pack(anchor="w", padx=(22, 0))
 
         ttk.Label(f, text="Shader check", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
@@ -518,7 +518,7 @@ class HudPanel(ttk.Frame):
             self.part_vars[key] = v
             ttk.Checkbutton(f, text=label, variable=v, command=self.set_parts).pack(anchor="w")
 
-        ttk.Label(f, text="Elite's own colour setting", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
+        ttk.Label(f, text="Elite's own color setting", style="H3.TLabel").pack(anchor="w", pady=(12, 0))
         self.xml_lbl = ttk.Label(f, text="", style="Dim.TLabel", wraplength=360, justify="left")
         self.xml_lbl.pack(anchor="w")
         self.xml_btn = ttk.Button(f, text="Set it to standard", command=self.reset_classic)
@@ -528,7 +528,7 @@ class HudPanel(ttk.Frame):
                   justify="left").pack(anchor="w", pady=(12, 0))
 
     def _mod_refresh(self):
-        """Update the mod tab: game folder, installed?, shader check, Elite's own colour file."""
+        """Update the mod tab: game folder, installed?, shader check, Elite's own color file."""
         st = hudmod.status(self.game)
         if not st["game_dir"]:
             self.game_lbl.configure(text="Not found. Click \"Choose folder…\" and pick the folder with "
@@ -570,18 +570,18 @@ class HudPanel(ttk.Frame):
             self.check_btn.state(["!disabled"])
             self.results_btn.state(["!disabled"])
         else:
-            self.check_lbl.configure(text="See which of Elite's HUD shaders the mod recolours on your PC (useful "
+            self.check_lbl.configure(text="See which of Elite's HUD shaders the mod recolors on your PC (useful "
                                           "after a game update). Everything stays on your PC.")
             self.check_btn.configure(text="Start a check")
             self.check_btn.state(["!disabled"])
             self.results_btn.state(["disabled"])
         m = hc.read_matrix()
         if hc.preset_name(m) == hc.DEFAULT_THEME:
-            self.xml_lbl.configure(text="Standard. Good: the mod's colours show as they should.")
+            self.xml_lbl.configure(text="Standard. Good: the mod's colors show as they should.")
             self.xml_btn.state(["disabled"])
         else:
-            self.xml_lbl.configure(text=f"Changed ({self._theme_name(m) or 'custom colours'}), probably by the "
-                                        "Classic tab. Elite applies it too, so it mixes with the mod's colours. "
+            self.xml_lbl.configure(text=f"Changed ({self._theme_name(m) or 'custom colors'}), probably by the "
+                                        "Classic tab. Elite applies it too, so it mixes with the mod's colors. "
                                         "Setting it to standard takes effect next time Elite starts.")
             self.xml_btn.state(["!disabled"])
 
@@ -684,7 +684,7 @@ class HudPanel(ttk.Frame):
             self.use_mod.set(True)
             self.store.save()
             self.saved = self._read_saved()
-            self.log("🎨 VoxPilot's HUD mod is installed. Start Elite and your HUD colours change live.", "good")
+            self.log("🎨 VoxPilot's HUD mod is installed. Start Elite and your HUD colors change live.", "good")
         self._mod_refresh()
         self._status_text()
 
@@ -696,7 +696,7 @@ class HudPanel(ttk.Frame):
             messagebox.showinfo("Uninstall", "Close Elite first.", parent=self)
             return
         if not messagebox.askyesno("Uninstall", "Remove VoxPilot's HUD mod from the game folder? Your HUD goes "
-                                   "back to Elite's own colours (the Classic tab's setting).", parent=self):
+                                   "back to Elite's own colors (the Classic tab's setting).", parent=self):
             return
         removed = hudmod.uninstall(self.game)
         self.log("Removed VoxPilot's HUD mod: " + ", ".join(removed) + ".", "good")
@@ -717,8 +717,8 @@ class HudPanel(ttk.Frame):
     def on_method(self):
         self.store.data["method"] = "mod" if self.use_mod.get() else "classic"
         self.store.save()
-        self.log("Ship HUD colours: " + ("VoxPilot mod (live)." if self.use_mod.get() else
-                                         "Classic (Elite's own colour file, shows after a restart)."), "good")
+        self.log("Ship HUD colors: " + ("VoxPilot mod (live)." if self.use_mod.get() else
+                                         "Classic (Elite's own color file, shows after a restart)."), "good")
 
     def on_fade(self):
         self.store.data["mod_fade_ms"] = hudmod.FADE_MS if self.fade.get() else 0
@@ -765,9 +765,9 @@ class HudPanel(ttk.Frame):
             return
         txt = ("" if live else f"Results of the check from {res.get('when', 'your last game session')}:\n\n")
         txt += (f"{res['total']} pixel shaders seen. {len(res['patched'])} HUD shaders and "
-                f"{len(res['ui_patched'])} panel/menu shaders are recoloured by the mod. "
+                f"{len(res['ui_patched'])} panel/menu shaders are recolored by the mod. "
                 + (f"{len(res['missed'])} HUD-like and {len(res['ui_missed'])} panel-like shaders use code the "
-                   "mod doesn't recognise yet: those parts keep their colour." if res["missed"] or res["ui_missed"]
+                   "mod doesn't recognize yet: those parts keep their color." if res["missed"] or res["ui_missed"]
                    else "None were missed."))
         if path:
             txt += f"\n\nThe full report is in:\n{path}\n(Share it if you'd like those missed shaders added.)"
@@ -780,13 +780,13 @@ class HudPanel(ttk.Frame):
         try:
             hc.write_matrix(hc.IDENTITY)
         except Exception as e:
-            messagebox.showerror("Elite's colour setting", f"Couldn't save it:\n{e}", parent=self)
+            messagebox.showerror("Elite's color setting", f"Couldn't save it:\n{e}", parent=self)
             return
         self._mod_refresh()
         if self.page is not None:
             self.page.classic.saved = hc.IDENTITY
             self.page.classic._status_text()
-        self.log("Elite's own HUD colour setting is back to standard (takes effect next time Elite starts).", "good")
+        self.log("Elite's own HUD color setting is back to standard (takes effect next time Elite starts).", "good")
 
     def _read_saved(self):
         if self.is_mod:
@@ -796,7 +796,7 @@ class HudPanel(ttk.Frame):
     def _advanced_tab(self, nb):
         f = ttk.Frame(nb, padding=8)
         nb.add(f, text="Advanced")
-        ttk.Label(f, text="Colour matrix (Elite's own numbers)", style="H3.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Color matrix (Elite's own numbers)", style="H3.TLabel").pack(anchor="w")
         grid = ttk.Frame(f)
         grid.pack(anchor="w", pady=4)
         self.vars = []
@@ -898,7 +898,7 @@ class HudPanel(ttk.Frame):
 
     def pick_colour(self):
         start = hc.to_hex(hc.transform(hc.SAMPLES["hud"], self.matrix))
-        res = colorchooser.askcolor(color=start, title="Main HUD colour", parent=self)
+        res = colorchooser.askcolor(color=start, title="Main HUD color", parent=self)
         if res and res[1]:
             self.set_matrix(hc.matrix_for_colour(hc.from_hex(res[1])))
 
@@ -962,7 +962,7 @@ class HudPanel(ttk.Frame):
         key = sel[0]
         theme = None if clear else (self.ship_theme.get() or self._theme_name())
         if not clear and not theme:
-            messagebox.showinfo("Ships", "Pick a theme for this ship, or save the current colours as a theme first.",
+            messagebox.showinfo("Ships", "Pick a theme for this ship, or save the current colors as a theme first.",
                                 parent=self)
             return
         self.store.assign(key, theme, self._ship_list().get(key, ""))
@@ -1004,7 +1004,7 @@ class HudPanel(ttk.Frame):
             self._mod_status()
             return
         same = all(abs(a - b) < 1e-6 for ra, rb in zip(self.matrix, self.saved) for a, b in zip(ra, rb))
-        name = self._theme_name(self.saved) or "custom colours"
+        name = self._theme_name(self.saved) or "custom colors"
         self.status.configure(text=(f"Elite is set to: {name}." if same else
                                     "Previewing. Not applied yet: click \"Apply to Elite\" to save it.")
                               + f"\n{hc.override_path()}")
@@ -1015,17 +1015,17 @@ class HudPanel(ttk.Frame):
                                        "ships use the Classic method for now.")
             return
         same = all(abs(a - b) < 1e-6 for ra, rb in zip(self.matrix, self.saved) for a, b in zip(ra, rb))
-        name = self._theme_name(self.saved) or "custom colours"
+        name = self._theme_name(self.saved) or "custom colors"
         txt = (f"The mod is set to: {name}." if same else
                "Previewing. Not applied yet: click \"Apply now\" to see it in game.")
         self.status.configure(text=txt + f"\n{self.game}")
 
     def _note_text(self):
         if self.mode.get() == "shot" and self._shot_path:
-            self.note.configure(text=f"Screenshot: {self._shot_path.name}. HUD-coloured pixels are recoloured "
+            self.note.configure(text=f"Screenshot: {self._shot_path.name}. HUD-colored pixels are recolored "
                                      "with the same maths Elite uses, so this is very close to what you'll see. "
-                                     "Planets, stars and the cockpit keep their colours. If the colours look off, "
-                                     "set \"taken with\" to the colours the screenshot was taken with.")
+                                     "Planets, stars and the cockpit keep their colors. If the colors look off, "
+                                     "set \"taken with\" to the colors the screenshot was taken with.")
         else:
             self.note.configure(text="Cockpit preview, laid out like Elite's HUD. For an exact preview, take a "
                                      "screenshot in Elite (F10) and choose \"My screenshot\".")
@@ -1086,14 +1086,14 @@ class HudPanel(ttk.Frame):
             messagebox.showerror("Screenshot preview", f"Couldn't open that image:\n{e}", parent=self)
             self.mode.set("mock")
             return False
-        img.thumbnail((1280, 800))       # keep recolouring fast
+        img.thumbnail((1280, 800))       # keep recoloring fast
         self._shot, self._shot_path = img.convert("RGB"), Path(path)
-        # your own screenshots show your current colours; ones from elsewhere usually show standard orange
+        # your own screenshots show your current colors; ones from elsewhere usually show standard orange
         try:
             mine = Path(path).resolve().parent == hc.screenshots_dir().resolve()
         except OSError:
             mine = False
-        self.taken.set("My current Elite colours" if mine else "Standard orange")
+        self.taken.set("My current Elite colors" if mine else "Standard orange")
         self._taken_changed(redraw=False)
         return True
 
@@ -1139,24 +1139,24 @@ class HudPanel(ttk.Frame):
         try:
             res = hc.write_matrix(self.matrix)
         except Exception as e:
-            messagebox.showerror("HUD colour", f"Couldn't save the HUD colour:\n{e}", parent=self)
+            messagebox.showerror("HUD color", f"Couldn't save the HUD color:\n{e}", parent=self)
             return
         self.saved = tuple(tuple(r) for r in self.matrix)
         self.store.data["applied"] = self._theme_name(self.saved)
         self.store.save()
         self._status_text()
-        self.log(f"Ship HUD colour saved ({self._theme_name(self.saved) or 'custom'}). "
+        self.log(f"Ship HUD color saved ({self._theme_name(self.saved) or 'custom'}). "
                  "You'll see it next time Elite starts.", "good")
         if not quiet:
-            messagebox.showinfo("HUD colour saved",
-                                "Saved. Elite reads its HUD colour when it starts, so restart Elite to see it."
+            messagebox.showinfo("HUD color saved",
+                                "Saved. Elite reads its HUD color when it starts, so restart Elite to see it."
                                 + (f"\n\nYour previous file was backed up to:\n{res['backup']}" if res.get("backup")
                                    else ""), parent=self)
 
 
     def _apply_mod(self, quiet=False):
         if not hudmod.installed(self.game):
-            messagebox.showinfo("HUD colour", "VoxPilot's HUD mod isn't installed yet. Install it on the "
+            messagebox.showinfo("HUD color", "VoxPilot's HUD mod isn't installed yet. Install it on the "
                                 "VoxPilot mod tab, or use the Classic tab.", parent=self)
             self.side_nb.select(0)
             return
@@ -1165,14 +1165,14 @@ class HudPanel(ttk.Frame):
             res = hudmod.apply_theme(self.store.data, self.game, self.matrix, name, self.store.theme,
                                      accent=self._accent())
         except Exception as e:
-            messagebox.showerror("HUD colour", f"Couldn't apply it:\n{e}", parent=self)
+            messagebox.showerror("HUD color", f"Couldn't apply it:\n{e}", parent=self)
             return
         self.store.data["applied_mod"] = name
         self.store.save()
         hudmod.press(res["key"])
         self.saved = tuple(tuple(r) for r in self.matrix)
         self._status_text()
-        msg = (f'"{name or "Custom colours"}" is on. ' + ("Your HUD changes now (if Elite is running)."
+        msg = (f'"{name or "Custom colors"}" is on. ' + ("Your HUD changes now (if Elite is running)."
                if res["key"] else "It was already set."))
         self.log("🎨 " + msg, "good")
         self.status.configure(text=msg + f"\n{self.game}")

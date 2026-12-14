@@ -1,9 +1,9 @@
 """The pages VoxPilot can show and which of them get a tab in the nav bar (no tkinter here)."""
 
 PAGES = [("home", "HOME"), ("board", "CREW BOARD"), ("finder", "STATIONS"), ("voice", "VOICE"),
-         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOUR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
+         ("riches", "ROAD TO RICHES"), ("hud", "HUD COLOR"), ("loadout", "LOADOUT"), ("materials", "MATERIALS"),
          ("mining", "MINING"), ("trade", "TRADE"), ("earnings", "EARNINGS"), ("carrier", "CARRIER"),
-         ("colony", "COLONISATION"), ("exobio", "EXOBIOLOGY"), ("aliens", "XENO"), ("combat", "COMBAT"),
+         ("colony", "COLONIZATION"), ("exobio", "EXOBIOLOGY"), ("aliens", "XENO"), ("combat", "COMBAT"),
          ("exploration", "EXPLORATION"),
          ("settings", "SETTINGS")]
 NAV_TABS = [("home", "HOME"), ("voice", "VOICE"), ("board", "CREW BOARD"), ("finder", "STATIONS"),

@@ -1321,7 +1321,7 @@ def search_bodies(what: str, ref_system: str | None = None, size: int = 40, post
 def search_species(species: str, ref_system: str | None = None, size: int = 40, post=None,
                    skip=None, max_ly: float | None = None) -> tuple[list, str]:
     """Nearest bodies where players have logged this exobiology species (Codex landmarks). `skip(row)` -> True
-    leaves a body out (e.g. one where you've already analysed this species); `.hidden` on the returned list
+    leaves a body out (e.g. one where you've already analyzed this species); `.hidden` on the returned list
     says how many were left out."""
     rows, err = _spansh_search(BODIES_URL, {"landmark_subtype": {"value": [species]}}, ref_system, size, post,
                                max_ly)
@@ -1338,7 +1338,7 @@ def search_species(species: str, ref_system: str | None = None, size: int = 40, 
                          species, (f"{len(marks)} sites" if marks else "") + (f"  ·  {', '.join(variants)}" if variants else ""),
                          r.get("distance_to_arrival")))
     if not out and out.hidden:
-        return out, (f"You've already analysed {species} on all {out.hidden} nearby bodies where it's logged. "
+        return out, (f"You've already analyzed {species} on all {out.hidden} nearby bodies where it's logged. "
                      "Try another species.")
     return out, ("" if out else f"No logged {species} found {_within(ref_system, max_ly)}.")
 
@@ -1359,7 +1359,7 @@ GUARDIAN_SITES = {
         "Guardian codex obelisks: scan them for the Codex and Guardian data."),
     "Guardian pylons": (["Guardian Pylon"], "Guardian pylons: they take the relics and orbs found at the site."),
     "Guardian sentinels": (["Guardian Sentinel"],
-        "Guardian sentinels: the automated defences at Guardian sites, and where Guardian sentinel weapon parts "
+        "Guardian sentinels: the automated defenses at Guardian sites, and where Guardian sentinel weapon parts "
         "come from."),
     "Any Guardian site": (["Guardian Relic Tower", "Guardian Data Terminal", "Guardian Beacon", "Guardian Codex",
                            "Guardian Pylon", "Guardian Sentinel"],
@@ -1596,7 +1596,7 @@ def _within(ref_system, max_ly) -> str:
 
 
 class _PlaceList(list):
-    hidden = 0                          # left out: your journals say someone has set foot there (or you analysed)
+    hidden = 0                          # left out: your journals say someone has set foot there (or you analyzed)
     matched = 0                         # planets that suit the species exactly (first in the list)
     checked = 0                         # planets Spansh found
     unsuited = 0                        # left out: miss the species' environment on more than one thing
@@ -1688,63 +1688,12 @@ def whereabouts(d=None) -> Whereabouts:
     return w
 
 
-# ---- plotting a course in game ----------------------------------------------------
-DEFAULT_PLOT_STEPS = """\
-# Plot a course in Elite: opens the galaxy map, searches for the system and plots the route.
-# Edit this if your galaxy map needs different steps. One step per line:
-#   bind <EliteBind>      press the key you've bound to that Elite control
-#   bind? <EliteBind>     the same, but skipped if it has no key
-#   hold <EliteBind> <s>  hold it for <s> seconds
-#   key <Key>             press a key (Enter, Space, ...)
-#   paste                 Ctrl+V the system name (VoxPilot copies it first)
-#   wait <seconds>
-#   waitmap <s> [settle]  wait until the galaxy map is open (up to <s> seconds), then [settle] seconds
-#                         more while it finishes loading. If it never opens, the rest is skipped so
-#                         nothing gets typed into another screen.
-# If the galaxy map is already open, the "bind GalaxyMapOpen" step and the wait after it are skipped,
-# and VoxPilot first moves the map's cursor back to the top left (left, left, hold up).
-bind GalaxyMapOpen
-waitmap 15 2.5
-# up to the search box (twice: the first press only wakes the map's menus) and into it
-bind UI_Up
-wait 0.4
-bind UI_Up
-wait 0.4
-bind UI_Select
-wait 0.6
-paste
-wait 0.5
-key Enter
-wait 0.5
-# back onto the search box, across to the search button, pick the first result
-bind UI_Down
-wait 0.3
-bind UI_Up
-wait 0.3
-bind UI_Right
-wait 0.3
-bind UI_Select
-wait 1.5
-# zooming hands the controls back to the map; holding select then plots the route
-bind? CamZoomIn
-wait 0.6
-hold UI_Select 1
-"""
-
-DEFAULT_INSYSTEM_STEPS = """\
-# When the station is in the system you're already in. Elite's galaxy map only plots to other systems,
-# and there's no search for stations inside a system, so VoxPilot opens your navigation panel (the
-# station is listed there) and copies its name. Same step format as above.
-bind FocusLeftPanel
-"""
-
-
+# ---- opening the galaxy map in game ------------------------------------------------
 def same_system(a: str | None, b: str | None) -> bool:
     return bool(a and b) and _norm(a) == _norm(b)
 
 
-DEFAULT_KEYS = {"UI_Up": "W", "UI_Down": "S", "UI_Left": "A", "UI_Right": "D", "UI_Select": "Space",
-                "UI_Back": "Backspace", "GalaxyMapOpen": "M", "FocusLeftPanel": "1"}
+DEFAULT_KEYS = {"UI_Back": "Backspace", "GalaxyMapOpen": "M"}
 
 
 # Elite's Status.json "GuiFocus": which screen has focus
@@ -1754,8 +1703,7 @@ GUI_FOCUS = {0: "cockpit", 1: "right panel", 2: "left panel", 3: "comms panel", 
 GALAXY_MAP = 6
 _PANELS = (1, 2, 3, 4)                    # closed with UI_Back before opening the map
 _MAP_BINDS = {"ship": "GalaxyMapOpen", "srv": "GalaxyMapOpen_Buggy", "foot": "GalaxyMapOpen_Humanoid"}
-MAP_SETTLE_MS = 2500                      # the map reports open before it takes input: give it time
-MIN_HOLD_MS = 150                         # the galaxy map misses very short key taps
+MIN_HOLD_MS = 150                         # Elite misses very short key taps
 
 
 def vehicle_from_status(st: dict | None) -> str:
@@ -1769,98 +1717,32 @@ def vehicle_from_status(st: dict | None) -> str:
     return "ship"
 
 
-def plot_actions(steps_text: str, binds: dict, focus: int | None = None, vehicle: str = "ship",
-                 map_check=None, other_device: dict | None = None) -> tuple[list, list]:
-    """Turn the plot steps into executor actions. binds: {EliteBind: action dict}.
-    focus: Elite's GuiFocus right now (None if unknown). If the galaxy map is already open, opening it is
-    skipped (pressing the key again would close it); an open cockpit panel is closed first. vehicle: on foot
-    or in the SRV the galaxy map has its own key. map_check: () -> GuiFocus or None, used by "waitmap".
-    other_device: {EliteBind: device} for controls bound only to a joystick/HOTAS (VoxPilot can't press those).
+def map_actions(binds: dict, focus: int | None = None, vehicle: str = "ship",
+                other_device: dict | None = None) -> tuple[list, list]:
+    """The key presses that open Elite's galaxy map. binds: {EliteBind: action dict}. focus: Elite's GuiFocus
+    right now (None if unknown): if the map is already open nothing is pressed (the key would close it), and an
+    open cockpit panel is closed first. vehicle: on foot or in the SRV the map has its own key. other_device:
+    {EliteBind: device} for controls bound only to a joystick/HOTAS (VoxPilot can't press those).
     Returns (actions, problems)."""
-    out, problems = [], []
     other_device = other_device or {}
-    skip_wait = False
-
-    def key_for(name):
-        a = binds.get(name)
-        if a is None and name in DEFAULT_KEYS:
-            a = {"type": "key", "key": DEFAULT_KEYS[name], "mods": [], "hold_ms": 60}
-            if name in other_device:
-                problems.append(f"{name} is only bound to your {other_device[name]} in Elite's controls, which "
-                                f"VoxPilot can't press, so it pressed {DEFAULT_KEYS[name]} (Elite's default) "
-                                f"instead. If plotting stops there, give {name} a keyboard key as its secondary "
-                                "binding in Elite (Controls > Interface mode).")
-            else:
-                problems.append(f"{name} isn't bound in your Elite controls; using Elite's default "
-                                f"key {DEFAULT_KEYS[name]}.")
-        return a
-
-    uses_map = any(w in (steps_text or "").split() for w in _MAP_BINDS.values())
-    if focus == GALAXY_MAP and not uses_map:
-        # these steps work from the cockpit (the navigation panel): close the galaxy map first
-        m = key_for(_MAP_BINDS.get(vehicle, "GalaxyMapOpen")) or key_for("GalaxyMapOpen")
-        if m:
-            out += [dict(m, times=1, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 1500}]
-    elif focus == GALAXY_MAP:
-        # already open: the cursor could be anywhere, so bring it back to the top-left menus first
-        left, up = key_for("UI_Left"), key_for("UI_Up")
-        if left and up:
-            out += [dict(left, times=2, gap_ms=250, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 300},
-                    dict(up, times=1, hold_ms=2000), {"type": "wait", "ms": 300}]
-    for raw in (steps_text or "").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        parts = line.split()
-        cmd, args = parts[0].lower(), parts[1:]
-        if skip_wait and cmd in ("wait", "waitmap"):
-            skip_wait = False
-            continue
-        skip_wait = False
-        if cmd == "bind" and args and args[0] in _MAP_BINDS.values():
-            if focus == GALAXY_MAP:
-                skip_wait = True                  # already open: don't press it (that would close it)
-                continue
-            if focus in _PANELS:
-                back = binds.get("UI_Back") or {"type": "key", "key": DEFAULT_KEYS["UI_Back"], "mods": [],
-                                                "hold_ms": 60}
-                out += [dict(back, times=1, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 500}]
-            own = _MAP_BINDS.get(vehicle, "GalaxyMapOpen")
-            if args[0] == "GalaxyMapOpen" and own != "GalaxyMapOpen" and own in binds:
-                args = [own] + args[1:]
-        try:
-            if cmd == "wait":
-                out.append({"type": "wait", "ms": int(float(args[0]) * 1000)})
-            elif cmd == "waitmap":
-                ms = int(float(args[0]) * 1000) if args else 15000
-                settle = int(float(args[1]) * 1000) if len(args) > 1 else MAP_SETTLE_MS
-                out.append({"type": "waitfor", "what": "the galaxy map", "ms": ms, "settle_ms": settle,
-                            "fallback_ms": 3000, "abort": True,
-                            "check": (lambda: None if (f := map_check()) is None else f == GALAXY_MAP)
-                            if map_check else None})
-            elif cmd == "paste":
-                out.append({"type": "key", "key": "V", "mods": ["LeftCtrl"], "hold_ms": 100})
-            elif cmd == "key":
-                out.append({"type": "key", "key": args[0], "mods": [], "hold_ms": MIN_HOLD_MS})
-            elif cmd in ("bind", "bind?", "hold"):
-                name = args[0]
-                a = key_for(name)
-                if a is None:
-                    if cmd != "bind?":
-                        problems.append(f"{name} has no key in your Elite controls, so plotting can't press it.")
-                    elif name == "CamZoomIn":
-                        problems.append("Galaxy map zoom in (CamZoomIn) has no key in your Elite controls. Plotting "
-                                        "is more reliable with one: VoxPilot uses it to hand the controls back to "
-                                        "the map before it plots.")
-                    continue
-                a = dict(a, times=1)
-                if cmd == "hold":
-                    a["hold_ms"] = int(float(args[1]) * 1000) if len(args) > 1 else 1000
-                else:
-                    a["hold_ms"] = max(int(a.get("hold_ms", 60) or 60), MIN_HOLD_MS)
-                out.append(a)
-            else:
-                problems.append(f'Unknown step "{line}".')
-        except (IndexError, ValueError):
-            problems.append(f'Couldn\'t read step "{line}".')
-    return out, list(dict.fromkeys(problems))
+    problems: list = []
+    if focus == GALAXY_MAP:
+        return [], problems
+    out = []
+    if focus in _PANELS:
+        back = binds.get("UI_Back") or {"type": "key", "key": DEFAULT_KEYS["UI_Back"], "mods": [], "hold_ms": 60}
+        out += [dict(back, times=1, hold_ms=MIN_HOLD_MS), {"type": "wait", "ms": 500}]
+    own = _MAP_BINDS.get(vehicle, "GalaxyMapOpen")
+    a = binds.get(own) or binds.get("GalaxyMapOpen")
+    if a is None:
+        a = {"type": "key", "key": DEFAULT_KEYS["GalaxyMapOpen"], "mods": [], "hold_ms": 60}
+        if "GalaxyMapOpen" in other_device:
+            problems.append(f"The galaxy map is only bound to your {other_device['GalaxyMapOpen']} in Elite's "
+                            f"controls, which VoxPilot can't press, so it pressed {DEFAULT_KEYS['GalaxyMapOpen']} "
+                            "(Elite's default) instead. Give it a keyboard key as its secondary binding in Elite "
+                            "if the map doesn't open.")
+        else:
+            problems.append("The galaxy map (GalaxyMapOpen) isn't bound in your Elite controls; using Elite's "
+                            f"default key {DEFAULT_KEYS['GalaxyMapOpen']}.")
+    out.append(dict(a, times=1, hold_ms=max(int(a.get("hold_ms", 60) or 60), MIN_HOLD_MS)))
+    return out, problems

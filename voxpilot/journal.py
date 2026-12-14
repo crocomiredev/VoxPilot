@@ -34,7 +34,7 @@ SHIP_NAMES = {
     "lakonminer": "Type-11 Prospector", "smallcombat01_nx": "Kestrel Mk II", "mediumtransport01": "Lynx Highliner",
     "anacondamkii": "Anaconda Mk II", "copperhead": "Copperhead",
 }
-# names Elite gives in the journal (Ship_Localised), for ships newer than the list above
+# names Elite gives in the journal (Ship_Localized), for ships newer than the list above
 LEARNED_NAMES: dict = {}
 
 
@@ -142,6 +142,20 @@ def read_status(d: Path | None = None) -> dict | None:
         return json.loads(((d or journal_dir()) / "Status.json").read_text(encoding="utf-8", errors="ignore") or "{}")
     except (OSError, ValueError):
         return None
+
+
+def read_cargo(d: Path | None = None) -> dict | None:
+    """Elite's Cargo.json: what's in your ship's hold right now ({"event": "Cargo", "Vessel", "Inventory"}).
+    The journal's own Cargo lines only list the hold when the game loads; after that the list is only in this
+    file. None if it isn't there or is mid-write."""
+    try:
+        c = json.loads(((d or journal_dir()) / "Cargo.json").read_text(encoding="utf-8", errors="ignore") or "{}")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(c, dict) or not isinstance(c.get("Inventory"), list):
+        return None
+    c.setdefault("event", "Cargo")
+    return c
 
 
 def read_navroute(d: Path | None = None, since: float = 0.0) -> list | None:

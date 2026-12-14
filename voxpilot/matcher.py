@@ -71,7 +71,7 @@ class Result:
 
 @dataclass
 class Matcher:
-    """Turns recognised text into commands, applying the activation-word rules.
+    """Turns recognized text into commands, applying the activation-word rules.
 
     Listening modes:
       always     - every command works without an activation word
@@ -135,7 +135,7 @@ class Matcher:
         return chosen or list(self.words)
 
     def grammar(self) -> list[str]:
-        """Every phrase the recogniser is allowed to hear, plus [unk] for anything else."""
+        """Every phrase the recognizer is allowed to hear, plus [unk] for anything else."""
         g = list(self.phrase_map.keys())
         if self.needs_activation():
             for w in self.words:

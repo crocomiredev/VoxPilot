@@ -1,5 +1,5 @@
 """Commander pages, styled like Elite's panels: engineering materials, mining, earnings, fleet carrier and
-colonisation. They read VoxPilot's journal tracker (commander.py) and refresh themselves while visible.
+colonization. They read VoxPilot's journal tracker (commander.py) and refresh themselves while visible.
 """
 from __future__ import annotations
 
@@ -220,7 +220,7 @@ class EDPage(tk.Frame):
                 state["items"], err = r
                 self.fill_places(tv, state["items"])
                 hint.configure(text=err or f"{len(state['items'])} found near {ref}, nearest first. Double-click one to "
-                                           "plot a course.")
+                                           "open the galaxy map with it copied.")
             self.run_bg(lambda: search(what, ref), done)
         self.button(row, button, go, primary=True).pack(side="left", padx=8)
         hint.pack(fill="x", pady=(2, 4))
@@ -232,7 +232,7 @@ class EDPage(tk.Frame):
         def plot():
             p = self.picked(tv, state["items"])
             if p:
-                self.plot_to(p.system)
+                self.open_map(p.system)
 
         def copy():
             from . import keys
@@ -240,7 +240,7 @@ class EDPage(tk.Frame):
             if p:
                 keys.set_clipboard(p.system)
         tv.bind("<Double-1>", lambda e: plot())
-        self.button(brow, "PLOT COURSE", plot, primary=True).pack(side="left")
+        self.button(brow, "OPEN GALAXY MAP", plot, primary=True).pack(side="left")
         self.button(brow, "COPY SYSTEM NAME", copy).pack(side="left", padx=6)
         return {"var": var, "box": box, "hint": hint, "tv": tv, "state": state, "row": row, "buttons": brow}
 
@@ -289,12 +289,13 @@ class EDPage(tk.Frame):
             self.shell.show("finder")
         self.ctl.find(label, query=q)
 
-    def plot_to(self, system, station=""):
+    def open_map(self, system, station=""):
+        """Open Elite's galaxy map with this system's name copied (paste it into the map's search)."""
         from . import finder
         if not system:
             return
         st = finder.Station(name=station, system=system, distance=0.0, arrival=None, kind="", pad="?")
-        self.ctl.plot_course(st, from_click=True)
+        self.ctl.open_galaxy_map(st, from_click=True)
 
 
 # ---- engineering materials -----------------------------------------------------------------
@@ -342,7 +343,7 @@ class MaterialsPanel(EDPage):
         row = tk.Frame(left, bg=ED["bg"])
         row.pack(fill="x", pady=(0, 4))
         groups = L.data()["groups"]
-        self.types = sorted([(g, "Armour" if g == "bh" else groups.get(g, g)) for g in L.data()["blueprints_for"]],
+        self.types = sorted([(g, "Armor" if g == "bh" else groups.get(g, g)) for g in L.data()["blueprints_for"]],
                             key=lambda x: x[1])
         self.type_var, self.bp_var, self.grade_var, self.rolls_var = (tk.StringVar(), tk.StringVar(),
                                                                       tk.StringVar(), tk.StringVar(value="1"))
@@ -473,7 +474,7 @@ class MaterialsPanel(EDPage):
         m = self.cmdr.materials
         groups = self.L.data()["groups"]
         self.fill(self.wish_tv, [(str(i), (self.L.blueprint_name(w["blueprint"]),
-                                           "Armour" if w.get("grp") == "bh" else groups.get(w.get("grp"), ""),
+                                           "Armor" if w.get("grp") == "bh" else groups.get(w.get("grp"), ""),
                                            f"G{w['grade']}", w.get("rolls", 1)), ()) for i, w in enumerate(self.wishes)])
         rows = C.shopping_list(self.wishes, m)
         self.fill(self.need_tv, [(r["name"], (r["name"], r["need"], r["have"], r["short"] or "✓"),
@@ -505,7 +506,7 @@ class MiningPanel(EDPage):
                         height=13)
         self.fill(gt, [(k, (k, v[0] + " rings", v[1].capitalize()), ()) for k, v in finder.HOTSPOTS.items()])
         tk.Label(g, text="Laser mining: fit mining lasers, a refinery and collector limpets, and mine in a hotspot. "
-                         "Core mining: fit a pulse wave analyser, seismic charges and abrasion blasters, and crack "
+                         "Core mining: fit a pulse wave analyzer, seismic charges and abrasion blasters, and crack "
                          "motherlode asteroids. Prospector limpets show what an asteroid holds (and if it has a "
                          "motherlode) before you start. Pristine reserves hold the most.", bg=ED["bg"], fg=ED["dim"],
                  font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(8, 0))
@@ -566,7 +567,7 @@ class MiningPanel(EDPage):
         self.hot_tv.bind("<Double-1>", lambda e: self.plot_hotspot())
         brow = tk.Frame(fd, bg=ED["bg"])
         brow.pack(fill="x", pady=(6, 0))
-        self.button(brow, "PLOT COURSE", self.plot_hotspot, primary=True).pack(side="left")
+        self.button(brow, "OPEN GALAXY MAP", self.plot_hotspot, primary=True).pack(side="left")
         self.button(brow, "COPY SYSTEM NAME", self.copy_hotspot).pack(side="left", padx=6)
         self.heading(fd, "RINGS IN THIS SYSTEM (FROM YOUR SCANS)")
         self.local_tv = self.table(fd, [("ring", "RING", 260, "w"), ("type", "TYPE", 110, "w"),
@@ -606,7 +607,7 @@ class MiningPanel(EDPage):
                                           f"{h.arrival:,.0f}" if isinstance(h.arrival, (int, float)) else "–"), ())
                                 for i, h in enumerate(self.hotspots)], keep=False)
         self.hint.configure(text=err or f"{len(self.hotspots)} rings with {self.what_var.get()} hotspots, nearest first. "
-                                        "Double-click one to plot a course.")
+                                        "Double-click one to open the galaxy map with it copied.")
 
     def _hotspot(self):
         i = self.selected(self.hot_tv)
@@ -615,7 +616,7 @@ class MiningPanel(EDPage):
     def plot_hotspot(self):
         h = self._hotspot()
         if h:
-            self.plot_to(h.system)
+            self.open_map(h.system)
 
     def copy_hotspot(self):
         from . import keys
@@ -633,11 +634,11 @@ class MiningPanel(EDPage):
         cap = self.cmdr.cargo_capacity
         held = sum(hold.values())
         self.stats["hold"].configure(text=f"{held:,}" + (f" / {cap:,} t" if cap else " t"))
-        names = sorted(set(mi.refined) | {n for n in hold if n in mi.refined})
+        names = sorted(set(mi.refined))
         rows = []
         for n in sorted(names, key=lambda n: -mi.refined.get(n, 0)):
             share, count = mi.target_share(n)
-            rows.append((n, (n, mi.refined.get(n, 0), hold.get(n, 0), f"{share:.1f}%" if count else "–"), ()))
+            rows.append((n, (n, mi.refined.get(n, 0), self.cmdr.held(n), f"{share:.1f}%" if count else "–"), ()))
         for n, t in sorted(hold.items()):
             if n not in mi.refined and t:
                 rows.append((n, (n, 0, t, "–"), ("dim",)))
@@ -747,7 +748,7 @@ class SessionPanel(EDPage):
         self.run_bg(check, done)
 
     def reset(self):
-        self.cmdr.session.reset()
+        self.cmdr.session.reset(time.time())     # from now on
         self.cmdr.version += 1
 
     # ---- session log: every game session's earnings, from your journals
@@ -868,7 +869,7 @@ class CarrierPanel(EDPage):
         self.fuel_cv.pack(fill="x", pady=(2, 6))
         row = tk.Frame(body, bg=ED["bg"])
         row.pack(fill="x")
-        self.button(row, "PLOT COURSE TO CARRIER", self.plot, primary=True).pack(side="left")
+        self.button(row, "OPEN GALAXY MAP", self.plot, primary=True).pack(side="left")
         self.button(row, "COPY SYSTEM NAME", self.copy).pack(side="left", padx=6)
         cols = tk.Frame(body, bg=ED["bg"])
         cols.pack(fill="both", expand=True)
@@ -943,7 +944,7 @@ class CarrierPanel(EDPage):
     def plot(self):
         c = self.cmdr.carrier
         if c.system:
-            self.plot_to(c.system, c.callsign)
+            self.open_map(c.system, c.callsign)
 
     def copy(self):
         from . import keys
@@ -951,64 +952,108 @@ class CarrierPanel(EDPage):
             keys.set_clipboard(self.cmdr.carrier.system)
 
 
-# ---- colonisation --------------------------------------------------------------------------
+# ---- colonization --------------------------------------------------------------------------
 class ColonyPanel(EDPage):
-    TITLE = "COLONISATION"
+    TITLE = "COLONIZATION"
     HELP_KEY = "colony"
 
     def build(self):
         body = tk.Frame(self, bg=ED["bg"])
         body.pack(fill="both", expand=True, padx=16, pady=(6, 10))
+        self.heading(body, "YOUR COLONIES")
+        self.col_tv = self.table(body, [("sys", "SYSTEM", 220, "w"), ("claimed", "CLAIMED", 110, "w"),
+                                        ("building", "BUILDING", 230, "w"), ("built", "FINISHED", 90, "e"),
+                                        ("stations", "STATIONS YOU'VE DOCKED AT", 300, "w")], height=4, expand=False)
+        self.col_tv.bind("<<TreeviewSelect>>", lambda e: self._pick_colony())
         row = tk.Frame(body, bg=ED["bg"])
-        row.pack(fill="x")
+        row.pack(fill="x", pady=(10, 0))
         tk.Label(row, text="CONSTRUCTION SITE", bg=ED["bg"], fg=ED["mid"], font=self.f(10, True)).pack(side="left")
         self.site_var = tk.StringVar()
-        self.site_box = ttk.Combobox(row, textvariable=self.site_var, state="readonly", width=50)
+        self.site_box = ttk.Combobox(row, textvariable=self.site_var, state="readonly", width=64)
         self.site_box.pack(side="left", padx=6)
-        self.site_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+        self.site_box.bind("<<ComboboxSelected>>", lambda e: self._picked())
         self.stats = self.stat_row(body, [("PROGRESS", "prog"), ("TONNES STILL NEEDED", "left"),
                                           ("IN YOUR HOLD", "hold"), ("TRIPS LEFT", "trips")])
         self.bar = tk.Canvas(body, height=18, bg=ED["bg"], highlightthickness=0)
         self.bar.pack(fill="x", pady=(0, 6))
         self.tv = self.table(body, [("name", "COMMODITY", 260, "w"), ("req", "REQUIRED", 100, "e"),
                                     ("done", "DELIVERED", 100, "e"), ("left", "STILL NEEDED", 110, "e"),
-                                    ("hold", "IN HOLD", 90, "e")], height=14)
+                                    ("hold", "IN HOLD", 90, "e"), ("pay", "PAYS PER T", 110, "e")], height=12)
         row2 = tk.Frame(body, bg=ED["bg"])
         row2.pack(fill="x", pady=(8, 0))
         self.button(row2, "WHERE TO BUY", self.where_to_buy, primary=True).pack(side="left")
-        self.button(row2, "PLOT COURSE TO SITE", self.plot).pack(side="left", padx=6)
-        tk.Label(body, text="Dock at a construction site in Elite to load its list. Deliveries update as you "
-                            "make them.", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w").pack(fill="x", pady=(4, 0))
+        self.button(row2, "OPEN GALAXY MAP", self.open_map_to_site).pack(side="left", padx=6)
+        self.note = tk.Label(body, text="", bg=ED["bg"], fg=ED["dim"], font=self.f(9), anchor="w", justify="left",
+                             wraplength=1100)
+        self.note.pack(fill="x", pady=(4, 0))
         self._sites = []
+        self._chosen = None          # MarketID you picked yourself (otherwise the page follows the active site)
+
+    def _picked(self):
+        self._chosen = next((m for m, lab in self._sites if lab == self.site_var.get()), None)
+        self.refresh()
+
+    def _pick_colony(self):
+        sysname = self.selected(self.col_tv)
+        col = self.cmdr.colony
+        c = next((c for c in col.colonies() if c["system"] == sysname), None)
+        if c and c["sites"]:
+            mid = (c["building"] or c["sites"])[0][0]
+            if mid != self._chosen:
+                self._chosen = mid
+                self.refresh()
 
     def _site(self):
         col = self.cmdr.colony
-        name = self.site_var.get()
-        mid = next((m for m, label in self._sites if label == name), None)
+        mid = next((m for m, label in self._sites if label == self.site_var.get()), None)
         return col.depots.get(mid) if mid is not None else None
 
     def refresh(self):
         col = self.cmdr.colony
-        sites = sorted(col.depots.items(), key=lambda kv: (kv[1]["complete"], -kv[1]["updated"]))
-        self._sites = [(mid, f"{d['name'] or 'Construction site'}  ·  {d['system'] or '?'}"
-                             + ("  (complete)" if d["complete"] else "  (failed)" if d["failed"] else ""))
+        cm = self.cmdr
+        # your colonies
+        rows = []
+        for c in col.colonies():
+            building = ", ".join(f"{d['progress'] * 100:.0f}%" for _m, d in c["building"]) or "–"
+            when = time.strftime("%d %b %Y", time.localtime(c["claimed"])) if c["claimed"] else ""
+            rows.append((c["system"], (c["system"], when, (f"{len(c['building'])} site"
+                                                           f"{'s' if len(c['building']) != 1 else ''}: {building}")
+                                       if c["building"] else "–", f"{len(c['built'])}", ", ".join(c["stations"]) or "–"),
+                         ("good",) if c["building"] else ()))
+        self.fill(self.col_tv, rows)
+        # construction sites: yours first, unfinished first, newest first
+        sites = sorted(col.depots.items(), key=lambda kv: (kv[1]["complete"] or kv[1]["failed"],
+                                                           not col.is_yours(kv[1]), -kv[1]["updated"]))
+        self._sites = [(mid, ("★ " if col.is_yours(d) else "") + f"{d['name'] or 'Construction site'}  ·  "
+                             f"{d['system'] or '?'}" + ("  (finished)" if d["complete"] else "  (failed)" if d["failed"]
+                                                        else f"  ({d['progress'] * 100:.0f}%)"))
                        for mid, d in sites]
-        self.site_box.configure(values=[lab for _m, lab in self._sites])
-        if self._sites and self.site_var.get() not in [lab for _m, lab in self._sites]:
-            self.site_var.set(self._sites[0][1])
+        labels = [lab for _m, lab in self._sites]
+        self.site_box.configure(values=labels)
+        want = self._chosen if self._chosen in col.depots else (col.active() or (None,))[0]
+        lab = next((lab for m, lab in self._sites if m == want), None) or (labels[0] if labels else "")
+        if self.site_var.get() != lab:
+            self.site_var.set(lab)
         d = self._site()
-        hold = self.cmdr.cargo
+        nyours = len(col.claims)
         if not d:
-            self.sub.configure(text="No construction sites in your journal yet")
+            self.sub.configure(text=(f"{nyours} colon{'ies' if nyours != 1 else 'y'}  ·  " if nyours else "")
+                               + "no construction sites in your journals yet")
             self.fill(self.tv, [])
+            for k in self.stats:
+                self.stats[k].configure(text="–")
+            self.bar.delete("all")
+            self.note.configure(text="Dock at a construction site (or your System Colonization Ship) in Elite to load "
+                                     "its list. Claims and sites are read from all your journals.")
             return
         left = sum(max(0, r["required"] - r["provided"]) for r in d["resources"])
-        held = sum(min(hold.get(r["name"], 0), max(0, r["required"] - r["provided"])) for r in d["resources"])
-        cap = self.cmdr.cargo_capacity
+        held = sum(min(cm.held(r), max(0, r["required"] - r["provided"])) for r in d["resources"])
+        cap = cm.cargo_capacity
         self.stats["prog"].configure(text=f"{d['progress'] * 100:.1f}%")
-        self.stats["left"].configure(text=f"{left:,} t")
-        self.stats["hold"].configure(text=f"{held:,} t")
-        self.stats["trips"].configure(text=f"{-(-max(0, left - held) // cap):,}" if cap else "–")
+        self.stats["left"].configure(text=f"{left:,} t" if d["resources"] else "–")
+        self.stats["hold"].configure(text=f"{held:,} t" + (f" of {sum(cm.cargo.values()):,} t"
+                                                          if sum(cm.cargo.values()) != held else ""))
+        self.stats["trips"].configure(text=f"{-(-max(0, left - held) // cap):,}" if cap and d["resources"] else "–")
         w = max(50, self.bar.winfo_width())
         self.bar.delete("all")
         self.bar.create_rectangle(0, 2, w - 1, 16, outline=ED["faint"], fill=ED["bg"])
@@ -1016,11 +1061,18 @@ class ColonyPanel(EDPage):
         rows = []
         for r in sorted(d["resources"], key=lambda r: -(r["required"] - r["provided"])):
             need = max(0, r["required"] - r["provided"])
+            have = cm.held(r)
             rows.append((r["name"], (r["name"], f"{r['required']:,}", f"{r['provided']:,}", f"{need:,}" if need else "✓",
-                                     f"{hold.get(r['name'], 0):,}" if hold.get(r["name"]) else ""),
-                         ("dim",) if not need else (("good",) if hold.get(r["name"]) else ())))
+                                     f"{have:,}" if have else "", cr(r["payment"]) if r.get("payment") else ""),
+                         ("dim",) if not need else (("good",) if have else ())))
         self.fill(self.tv, rows)
-        self.sub.configure(text=f"{d['name'] or 'Construction site'} in {d['system'] or '?'}")
+        whose = "your colony" if col.is_yours(d) else "a system you don't have a claim on"
+        self.sub.configure(text=f"{d['name'] or 'Construction site'} in {d['system'] or '?'} ({whose})")
+        hold_note = ("" if cm.cargo_known or cm.cargo else
+                     "  Your hold shows once Elite writes it (load into the game, or buy or sell something).")
+        self.note.configure(text=("Its list loads when you dock there. " if not d["resources"] else
+                                  "Deliveries update as you make them; IN HOLD is what you're carrying that the site "
+                                  "still needs.") + hold_note)
 
     def where_to_buy(self):
         name = self.selected(self.tv)
@@ -1031,10 +1083,10 @@ class ColonyPanel(EDPage):
             return
         self.find_commodity(name, False, f"{name} to buy")
 
-    def plot(self):
+    def open_map_to_site(self):
         d = self._site()
         if d and d["system"]:
-            self.plot_to(d["system"], d["name"])
+            self.open_map(d["system"], d["name"])
 
 
 # ---- exobiology ----------------------------------------------------------------------------
@@ -1050,7 +1102,7 @@ EXOBIO_GUIDE = [
                      "planets. Bodies with life show Biological signals and a count. Landable bodies with a thin "
                      "atmosphere are the best bets. VoxPilot lists them on this page as you scan."),
     ("3. MAP THE PLANET", "Fly close and fire probes from the Detailed Surface Scanner to map the body. That shows "
-                          "which genuses are there (for example Bacterium or Stratum) and colours the regions where "
+                          "which genuses are there (for example Bacterium or Stratum) and colors the regions where "
                           "they grow. VoxPilot shows each genus and what its species pay."),
     ("4. TAKE THREE SAMPLES", "Land, get out on foot, aim the Genetic Sampler at the plant and fire it. Each species "
                               "needs three samples, and each sample must be at least the colony range away from the "
@@ -1087,7 +1139,7 @@ class ExobioPanel(EDPage):
                        key=lambda n: -(C.species_info(name=n) or {}).get("value", 0))
         loc = self.locator(fr["find"], names, self._find_species,
                            "Find the nearest bodies where players have logged a species (most valuable first in the "
-                           "list), leaving out bodies where you've already analysed it. Data: Spansh, from players' "
+                           "list), leaving out bodies where you've already analyzed it. Data: Spansh, from players' "
                            "Codex entries.")
         self.unsold_only = tk.BooleanVar(value=False)
         tk.Checkbutton(loc["row"], text="Only planets without a first footfall that suit this species", variable=self.unsold_only,
@@ -1136,7 +1188,7 @@ class ExobioPanel(EDPage):
         self.note.pack(fill="x", pady=(6, 0))
 
     def _find_species(self, species, ref):
-        """Spansh search, minus bodies where you've already analysed this species (from your journals)."""
+        """Spansh search, minus bodies where you've already analyzed this species (from your journals)."""
         from . import finder
         hist = C.bio_history(getattr(self.ctl, "store", None))
         radius = self.exobio_radius()
@@ -1153,7 +1205,7 @@ class ExobioPanel(EDPage):
             yours = set()
 
             def skip(r):
-                # you've scanned it yourself (so it's not untouched any more), set foot on it, or analysed there
+                # you've scanned it yourself (so it's not untouched any more), set foot on it, or analyzed there
                 if hist.has_scanned(*ids(r)):
                     yours.add(ids(r))
                     return True
@@ -1174,15 +1226,15 @@ class ExobioPanel(EDPage):
                          "footfall, so the first footfall should still be free; someone who shares no data could "
                          "still have been there. The species is a best guess from the planet."
                        + (" It also depends on where in the galaxy it is." if exoenv.needs_place(species) else "")
-                       + " Double-click one to plot a course.")
+                       + " Double-click one to open the galaxy map with it copied.")
             return places, err
         places, err = finder.search_species(species, ref, size=60, skip=done, max_ly=radius)
         hidden = getattr(places, "hidden", 0)
         if places and hidden:
-            err = (f"{len(places)} found {near}, nearest first ({hidden} where you've already analysed {species} "
-                   "left out). Double-click one to plot a course.")
+            err = (f"{len(places)} found {near}, nearest first ({hidden} where you've already analyzed {species} "
+                   "left out). Double-click one to open the galaxy map with it copied.")
         elif places and not err:
-            err = f"{len(places)} found {near}, nearest first. Double-click one to plot a course."
+            err = f"{len(places)} found {near}, nearest first. Double-click one to open the galaxy map with it copied."
         return places, err
 
     def exobio_radius(self) -> float | None:
@@ -1249,7 +1301,7 @@ class ExobioPanel(EDPage):
                     worth = "map it to see"
                 done = sg["samples"]
                 rows.append((f"{bid}:{i}", (name if i == 0 else "", f"{i + 1} of {len(sigs)}", life,
-                                            "✓ analysed" if done >= 3 else f"{done}/3" if done else "–", worth),
+                                            "✓ analyzed" if done >= 3 else f"{done}/3" if done else "–", worth),
                              ("good",) if done >= 3 else ("dim",) if not sg["genus"] and not sg["species"] else ()))
         self.fill(self.bio_tv, rows)
         self.fill(self.unsold_tv, [(f"u{i}", (u["species"], u["body"].replace(u.get("system", ""), "").strip() or u["body"],
@@ -1317,7 +1369,7 @@ class CombatPanel(EDPage):
         self.service_buttons(sv, [("INTERSTELLAR FACTORS", "Interstellar Factors Contact"), ("REARM", "Restock"),
                                   ("REPAIR", "Repair"), ("REFUEL", "Refuel"), ("BLACK MARKET", "Black Market")])
         tk.Label(sv, text="Interstellar Factors hand in bounty vouchers from other factions and clear your own fines and "
-                          "bounties (for a fee). Results open on the Stations page, ready to plot a course.",
+                          "bounties (for a fee). Results open on the Stations page, ready to open in the galaxy map.",
                  bg=ED["bg"], fg=ED["dim"], font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(
             fill="x", pady=(8, 0))
 
@@ -1394,9 +1446,9 @@ class AlienPanel(EDPage):
         arow = tk.Frame(sh, bg=ED["bg"])
         arow.pack(fill="x")
         for name, why in finder.THARGOID_AREAS:
-            b = self.button(arow, name.upper(), lambda n=name: self.plot_to(n))
+            b = self.button(arow, name.upper(), lambda n=name: self.open_map(n))
             b.pack(side="left", padx=(0, 6))
-        tk.Label(sh, text="  ·  ".join(f"{n}: {w}" for n, w in finder.THARGOID_AREAS) + ". Click one to plot a course.",
+        tk.Label(sh, text="  ·  ".join(f"{n}: {w}" for n, w in finder.THARGOID_AREAS) + ". Click one to open the galaxy map with it copied.",
                  bg=ED["bg"], fg=ED["faint"], font=self.f(9), anchor="w", justify="left", wraplength=1100).pack(
             fill="x", pady=(4, 0))
 
@@ -1418,9 +1470,9 @@ class AlienPanel(EDPage):
         def plot_seen():
             i = self.selected(self.seen_tv)
             if i is not None and int(i) < len(self.seen):
-                self.plot_to(self.seen[int(i)]["system"])
+                self.open_map(self.seen[int(i)]["system"])
         self.seen_tv.bind("<Double-1>", lambda e: plot_seen())
-        self.button(b2, "PLOT COURSE", plot_seen, primary=True).pack(side="left")
+        self.button(b2, "OPEN GALAXY MAP", plot_seen, primary=True).pack(side="left")
 
         # one search radius for every locator on the page (blank: any distance), remembered between sessions
         for loc in (self.g_loc, self.t_loc, self.s_loc):
@@ -1479,7 +1531,7 @@ class AlienPanel(EDPage):
                                       ("short",) if s["threats"] and max(s["threats"]) >= 6 else ())
                                      for i, s in enumerate(r)], keep=False)
             self.seen_hint.configure(text=f"{len(r)} system{'s' if len(r) != 1 else ''} where you've seen "
-                                          "non-human signals, newest first. Double-click one to plot a course."
+                                          "non-human signals, newest first. Double-click one to open the galaxy map with it copied."
                                      if r else "No non-human signal sources in your journals yet.")
         self.run_bg(lambda: jr.nonhuman_sightings(d), done)
 
@@ -1579,8 +1631,8 @@ class ExplorationPanel(EDPage):
         self.n_tv.bind("<Double-1>", lambda e: self.plot_waypoint(False))
         b = tk.Frame(parent, bg=ED["bg"])
         b.pack(fill="x", pady=(6, 0))
-        self.button(b, "PLOT COURSE TO NEXT STOP", lambda: self.plot_waypoint(True), primary=True).pack(side="left")
-        self.button(b, "PLOT COURSE TO SELECTED", lambda: self.plot_waypoint(False)).pack(side="left", padx=6)
+        self.button(b, "GALAXY MAP: NEXT STOP", lambda: self.plot_waypoint(True), primary=True).pack(side="left")
+        self.button(b, "GALAXY MAP: SELECTED", lambda: self.plot_waypoint(False)).pack(side="left", padx=6)
         self.button(b, "COPY SYSTEM NAME", self.copy_waypoint).pack(side="left")
         self.button(b, "CLEAR ROUTE", self.clear_neutron).pack(side="right")
         tk.Label(parent, text="Fly through a neutron star's jet cone to supercharge your FSD: the next jump goes 4× as "
@@ -1639,7 +1691,7 @@ class ExplorationPanel(EDPage):
     def plot_waypoint(self, nxt):
         w = self._waypoint(nxt)
         if w:
-            self.plot_to(w.system)
+            self.open_map(w.system)
 
     def copy_waypoint(self):
         from . import keys

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-# (pattern, replacement) on normalised lower-case text. Keep these specific: each one should only ever
+# (pattern, replacement) on normalized lower-case text. Keep these specific: each one should only ever
 # turn a mis-hearing into the Elite word, never change something you might really have said.
 SOUNDS_LIKE = [
     (r"\bmaterial traitors?\b", "material trader"),

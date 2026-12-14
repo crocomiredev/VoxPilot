@@ -1,8 +1,17 @@
 # Changelog
 
+## 1.35.0
+- **Colonization page sees your colony.** Your claimed systems and every construction site are now read from all your journals, not just the last 12, so colonies claimed weeks ago show up (and stay). A new **YOUR COLONIES** list shows each claimed system, when you claimed it, the sites still being built with their progress, how many are finished, and the stations there you've docked at. The site list puts yours first (★) and follows the site you're docked at. Starting the game while docked at a site now counts too, and so does your System Colonisation Ship before its list loads.
+- **Colonization page sees your cargo hold.** Elite only lists the hold in the journal when the game loads; after that it's only in Cargo.json. VoxPilot now reads Cargo.json whenever it changes and tracks every purchase, sale, delivery, scoop and refine in between, so IN YOUR HOLD is always current. Commodities are matched on Elite's own names, so ones whose readable name differs (Agri-Medicines, for example) are counted too. The page also shows what each site pays per tonne.
+- **Earnings count colony deliveries.** Delivering to a construction site pays at the site's price, and that's now counted (under **Colonization**) in the session totals, credits per hour, the session log and the overlay, with the profit over what you paid for the goods in "of which trade profit". Before, buying the goods counted as spending and the delivery counted as nothing, so hauling for a colony looked like a loss.
+- **Other earnings fixes:** moving credits between you and your fleet carrier is no longer counted as spending or earning (it's your money either way); selling your old ship or module when you buy a new one in its place counts as income; module storage and retrieval, on-foot suits, weapons and goods, Apex taxis and dropships, Powerplay pay, legacy fines, exploration and trade data and buying a carrier are now counted; unredeemed vouchers are cleared when you die. Your session log is read again once so older sessions get these fixes too.
+- **Plot course is gone: OPEN GALAXY MAP instead.** VoxPilot no longer clicks through Elite's galaxy map to plot routes. Every Plot course button is now **OPEN GALAXY MAP** (or **GALAXY MAP: NEXT STOP / SELECTED**): it copies the system name and opens the map with your key, so you paste it into the search (Ctrl+V) and plot the route yourself. "Navigator, take me to the nearest one" (and "plot a course to…") does the same. The Plot steps editor and its settings are removed. If the map's already open, only the name is copied.
+- **Settings > Overlay info: Colonization progress.** Keeps the site you're docked at (or your newest one still being built) on the overlay: percent built, tonnes still to go, what you're carrying for it and trips left.
+- **American English** throughout the app, help and README (colonization, color, armor, analyzed, center…). Elite's own names where VoxPilot has to match them (journal fields, Spansh module and commodity names) are unchanged. The overlay's corner setting moves from "centre" to "center" by itself.
+
 ## 1.34.0
-- **VoxPilot in your ship's colours:** the app's HUD orange now follows the HUD colour you see in game. It reads Elite's own HUD colour setting (the Classic method, GraphicsConfigurationOverride.xml) and the theme VoxPilot's HUD mod uses for the ship you're flying, and changes live when you switch ships or change a theme. Green, yellow, red and blue keep their meaning, and colours that would be hard to read are lightened. Switch: Settings > General > Colours.
-- **The in-game overlay** follows your HUD colour too (its own switch on Settings > In-game overlay).
+- **VoxPilot in your ship's colors:** the app's HUD orange now follows the HUD color you see in game. It reads Elite's own HUD color setting (the Classic method, GraphicsConfigurationOverride.xml) and the theme VoxPilot's HUD mod uses for the ship you're flying, and changes live when you switch ships or change a theme. Green, yellow, red and blue keep their meaning, and colors that would be hard to read are lightened. Switch: Settings > General > Colors.
+- **The in-game overlay** follows your HUD color too (its own switch on Settings > In-game overlay).
 - The Aliens helper is now called **Xeno**.
 
 ## 1.33.0
@@ -27,7 +36,7 @@
 - **In-game overlay.** See-through HUD-style text over Elite: whether VoxPilot is listening (who's awake, or "HOLD <key> TO TALK" / "LISTENING · PUSH-TO-TALK"), the command it just ran and what the crew said back, fading after a few seconds. Clicks go straight through to the game and it never takes focus or shows in the taskbar; by default it only shows while Elite is the window in front. **Settings > In-game overlay** chooses what it shows, the corner, text size, opacity, how long lines stay and the distance from the edge. **Ctrl+F11** shows or hides it (change it on the Hotkeys tab). Elite has to be in Borderless or Windowed mode: exclusive Fullscreen draws over it.
 
 ## 1.28.3
-- **Fixed: push-to-talk often did nothing.** With the Smart and Vosk engines, the speech recogniser closes a phrase at every pause, including the moment after you finish speaking but before you let go of the key, and that phrase was thrown away, so only what came after the pause (usually nothing) was used. Everything you say while the key is held is now kept and joined. With Windows Speech, switching to push-to-talk while already listening now works too.
+- **Fixed: push-to-talk often did nothing.** With the Smart and Vosk engines, the speech recognizer closes a phrase at every pause, including the moment after you finish speaking but before you let go of the key, and that phrase was thrown away, so only what came after the pause (usually nothing) was used. Everything you say while the key is held is now kept and joined. With Windows Speech, switching to push-to-talk while already listening now works too.
 - **The listener shows push-to-talk:** while listening in push-to-talk it says "HOLD <key> TO TALK", and while the key is held it lights up as "LISTENING · PUSH-TO-TALK" with the mic level (top right, the home page and the pop-out listener).
 
 ## 1.28.2
@@ -51,7 +60,7 @@
 - **Switch off speech for actions that aren't voice commands.** Untick **Also speak for actions that aren't voice commands** on the Voice lines tab and VoxPilot stays quiet when you click Plot course (Station finder, Commander and Road to Riches pages) and when you arrive at a Road to Riches stop. Anything you ask for by voice is still answered. Each line on the tab says whether it's said after voice commands, after clicks too, or on its own.
 
 ## 1.25.0
-- **Exobiology: every signal gets its own row.** The Sampling list now shows each biological signal on a planet separately instead of one line per planet: its genus once you've mapped the planet, the species of that genus that suit the planet (from its atmosphere, gravity, temperature and so on), the species once you've scanned it, your samples (0–3, ✓ when analysed) and what it pays. Signals you haven't mapped yet show as unknown.
+- **Exobiology: every signal gets its own row.** The Sampling list now shows each biological signal on a planet separately instead of one line per planet: its genus once you've mapped the planet, the species of that genus that suit the planet (from its atmosphere, gravity, temperature and so on), the species once you've scanned it, your samples (0–3, ✓ when analyzed) and what it pays. Signals you haven't mapped yet show as unknown.
 
 ## 1.24.1
 - **Exobiology: fewer planets that already have a first footfall.** The footfall search now only lists planets nobody has reported since Odyssey (or that your own scan said were untouched). Planets reported since may well have been landed on, so they're left out unless you tick **Include planets reported since Odyssey (less sure)**. Any Codex site on a planet, geology included, now counts as someone having been down there. It reads deeper into Spansh's results to make up the numbers. Planets you find already footfalled drop out on their own: your scan of them goes into your journal, and the next search leaves them out.
@@ -73,39 +82,39 @@
 - **Fixed: voice commands stopped pressing keys** ("Action failed ... expected LP_INPUT instance instead of pointer to INPUT"). The HUD mod's theme keys made a second key sender, which re-declared Windows' SendInput and broke the first one. VoxPilot now makes one sender, on its own handle to Windows, and shares it.
 
 ## 1.21.0
-- **HUD mod: square nebulae fixed for good, and less work for the game.** The mod was still changing world shaders that only end like the HUD: dust and particle clouds, sky reflections, the scene seen through refraction, planets, and about 60 big shared 3D shaders that only needed the hologram patch for 3 of them. Every changed shader is rebuilt by 3DMigoto, so those are now left exactly as Elite made them: the HUD patch skips shaders with particle buffers, sprite arrays, cube maps, 3D textures, scene colour or planet data (none of EDHM's HUD shaders use any of them), and the hologram patch only goes into hologram shaders. Restart Elite once after updating so the old patches go away.
-- **HUD mod: the cockpit side panels' main lines take the theme**, as in EDHM: their glowing lines are recoloured only while the side panel's own line texture is drawn (EDHM's texture filter), so nothing else in the cockpit changes.
+- **HUD mod: square nebulae fixed for good, and less work for the game.** The mod was still changing world shaders that only end like the HUD: dust and particle clouds, sky reflections, the scene seen through refraction, planets, and about 60 big shared 3D shaders that only needed the hologram patch for 3 of them. Every changed shader is rebuilt by 3DMigoto, so those are now left exactly as Elite made them: the HUD patch skips shaders with particle buffers, sprite arrays, cube maps, 3D textures, scene color or planet data (none of EDHM's HUD shaders use any of them), and the hologram patch only goes into hologram shaders. Restart Elite once after updating so the old patches go away.
+- **HUD mod: the cockpit side panels' main lines take the theme**, as in EDHM: their glowing lines are recolored only while the side panel's own line texture is drawn (EDHM's texture filter), so nothing else in the cockpit changes.
 - **Exobiology: the "not sold yet" search uses the species you pick.** Unlogged planets are ranked by how well they suit that species' preferred environment (planet type, atmosphere, gravity, temperature, pressure, volcanism): planets that suit it first, nearest first, then ones that miss on one thing, with what misses. The hint under the species list shows where it grows.
 
 ## 1.20.1
-- **Menus: the window's main colour is back.** 1.20.0 also recoloured flat shapes that Elite uses as layers and tints again when it builds a window, which left the main colour almost black. Those are left alone again.
-- **Menus: orange icons take the theme.** Icons and images drawn in strong HUD orange (mission board icons, faction logos, your ship's picture) now change with the theme. Portraits and photos aren't that saturated, so they keep their colours.
+- **Menus: the window's main color is back.** 1.20.0 also recolored flat shapes that Elite uses as layers and tints again when it builds a window, which left the main color almost black. Those are left alone again.
+- **Menus: orange icons take the theme.** Icons and images drawn in strong HUD orange (mission board icons, faction logos, your ship's picture) now change with the theme. Portraits and photos aren't that saturated, so they keep their colors.
 - **Cockpit light:** every light right by you now goes through the theme (as EDHM's "XML" cabin lighting does), not just orange ones, so ships whose cabin glow isn't the classic orange (such as the Mandalay) change too.
-- Everything the mod changes takes its colours from the selected theme, so switching theme or ship changes all of it together.
+- Everything the mod changes takes its colors from the selected theme, so switching theme or ship changes all of it together.
 
 ## 1.20.0
-- **HUD mod: the cockpit light matches the HUD.** The orange light the HUD casts around your cockpit now takes the theme's colour. Like EDHM, only lights right by you (your cockpit) that are HUD orange change, so white cabin lights and lights outside stay as they are.
-- **Menus: flat panels and highlights take the theme.** The main menu's highlighted buttons, panel backgrounds and bars in starport services and other menus are drawn by a flat-colour shader the mod didn't recognise. It now does (with Panels and menus on), so every menu follows the current ship's theme.
+- **HUD mod: the cockpit light matches the HUD.** The orange light the HUD casts around your cockpit now takes the theme's color. Like EDHM, only lights right by you (your cockpit) that are HUD orange change, so white cabin lights and lights outside stay as they are.
+- **Menus: flat panels and highlights take the theme.** The main menu's highlighted buttons, panel backgrounds and bars in starport services and other menus are drawn by a flat-color shader the mod didn't recognize. It now does (with Panels and menus on), so every menu follows the current ship's theme.
 
 ## 1.19.5
 - Hologram shaders a shader check learned on your PC no longer override VoxPilot's own settings for the same shaders (so the 1.19.4 hologram fix applies everywhere).
 
 ## 1.19.4
-- **HUD mod: in-cockpit holograms.** The hologram hull shaders now take the theme for all they draw (they only draw holograms, in the HUD's colours, as Elite's own colour setting treats them), not just their pure-red parts.
-- **Shader check keeps more:** copies of menu shaders the mod doesn't recognise yet, HUD-like ones it misses, and cockpit-lighting candidates, to extend the mod to the main menu, starport services and the light the HUD casts in the cockpit.
+- **HUD mod: in-cockpit holograms.** The hologram hull shaders now take the theme for all they draw (they only draw holograms, in the HUD's colors, as Elite's own color setting treats them), not just their pure-red parts.
+- **Shader check keeps more:** copies of menu shaders the mod doesn't recognize yet, HUD-like ones it misses, and cockpit-lighting candidates, to extend the mod to the main menu, starport services and the light the HUD casts in the cockpit.
 
 ## 1.19.3
-- **HUD mod: blocky nebulae fixed.** A shader check showed the nebulae are drawn by a shader that ends exactly like a HUD shader, so the HUD part recoloured it and rebuilt it, which made the nebulae blocky. Shaders that read a 3D texture (as nebulae do) are now never patched; no HUD shader uses one. With every part of the mod back on, the nebulae should look as they do without it.
+- **HUD mod: blocky nebulae fixed.** A shader check showed the nebulae are drawn by a shader that ends exactly like a HUD shader, so the HUD part recolored it and rebuilt it, which made the nebulae blocky. Shaders that read a 3D texture (as nebulae do) are now never patched; no HUD shader uses one. With every part of the mod back on, the nebulae should look as they do without it.
 
 ## 1.19.2
-- **Classic HUD colour: no more per-ship themes.** The Classic tab now sets one colour for every ship, and VoxPilot never changes Elite's own colour setting when you switch ships. Per-ship themes stay on the VoxPilot mod tab.
-- **Elite's own colour setting goes back to standard orange** (once, the next time VoxPilot starts while Elite is closed). Earlier versions changed it per ship, and it mixes with the mod's colours. The old file is backed up, and the Classic tab can still set a colour on purpose.
+- **Classic HUD color: no more per-ship themes.** The Classic tab now sets one color for every ship, and VoxPilot never changes Elite's own color setting when you switch ships. Per-ship themes stay on the VoxPilot mod tab.
+- **Elite's own color setting goes back to standard orange** (once, the next time VoxPilot starts while Elite is closed). Earlier versions changed it per ship, and it mixes with the mod's colors. The old file is backed up, and the Classic tab can still set a color on purpose.
 
 ## 1.19.1
 - Shader check keeps copies of every shader the mod would patch (as well as the hologram candidates) in `data\hudmod\check-shaders`, to track down shaders the HUD patterns catch by mistake (such as the blocky nebulae).
 
 ## 1.19.0
-- **Customise the navigation bar.** A new **Navigation bar** tab in Settings lets you choose which pages get a tab across the top (any page, such as Exobiology or HUD colour), remove the ones you don't use, and change their order, up to 9 tabs. Ctrl+1 to Ctrl+9 follow your order. SETTINGS always stays so you can change it back, and **Default** restores HOME · VOICE · CREW BOARD · STATIONS · SETTINGS. In a narrow window the bar shortens names, then leaves out tabs from the end (never the page you're on).
+- **Customize the navigation bar.** A new **Navigation bar** tab in Settings lets you choose which pages get a tab across the top (any page, such as Exobiology or HUD color), remove the ones you don't use, and change their order, up to 9 tabs. Ctrl+1 to Ctrl+9 follow your order. SETTINGS always stays so you can change it back, and **Default** restores HOME · VOICE · CREW BOARD · STATIONS · SETTINGS. In a narrow window the bar shortens names, then leaves out tabs from the end (never the page you're on).
 
 ## 1.18.2
 - **Troubleshoot needs an Elite restart.** 3DMigoto can add patches while the game runs but can't take one back out until it restarts, so unticking a part seemed to do nothing. The tab and help now say to restart Elite after changing them, and suggest unticking all three first.
@@ -114,31 +123,31 @@
 - **HUD mod: Troubleshoot.** New checkboxes on the mod tab switch the mod's parts (the HUD, holograms, panels and menus) off one at a time, live, to find which one is behind a graphics problem (such as blocky nebulae). A part that's off leaves those shaders exactly as the game made them; with all three off, 3DMigoto runs with no changes to the game at all.
 
 ## 1.18.0
-- **Exobiology: find planets whose bio data hasn't been sold yet.** A new checkbox in FIND SPECIES lists planets with biological signals where nobody has logged any of the biology (so nobody has sold it, and the first-logged bonus should be there), leaving out planets where you've analysed anything. What grows there isn't known until someone scans it, so the species picked isn't used for this. It goes by players' shared data (Spansh), so a commander who shares nothing could have been there first.
+- **Exobiology: find planets whose bio data hasn't been sold yet.** A new checkbox in FIND SPECIES lists planets with biological signals where nobody has logged any of the biology (so nobody has sold it, and the first-logged bonus should be there), leaving out planets where you've analyzed anything. What grows there isn't known until someone scans it, so the species picked isn't used for this. It goes by players' shared data (Spansh), so a commander who shares nothing could have been there first.
 
 ## 1.17.3
 - **Earnings: sessions end when you close the game.** Before, THIS SESSION carried on counting time after you quit, so credits per hour kept dropping. Now it stops at the moment the game closed and says so; the next session starts when you load in. If Elite crashes or is killed without saying it's closing, VoxPilot notices the game is gone (after 5 quiet minutes) and ends the session at the last thing that happened.
 - The session log never joins a closed session onto the next one, even when the next journal starts without a game load.
 
 ## 1.17.2
-- **Ship hologram recoloured again after the December game update.** The update gave the hologram shaders new fingerprints; the mod now knows the new ones (found with a shader check).
-- **The shader check now finds hologram shaders itself.** It recognises them by their structure, not only by fingerprint. Any it finds are remembered on your PC and switched on in the mod straight away, so the next game update that changes them only needs a shader check, not a VoxPilot update.
+- **Ship hologram recolored again after the December game update.** The update gave the hologram shaders new fingerprints; the mod now knows the new ones (found with a shader check).
+- **The shader check now finds hologram shaders itself.** It recognizes them by their structure, not only by fingerprint. Any it finds are remembered on your PC and switched on in the mod straight away, so the next game update that changes them only needs a shader check, not a VoxPilot update.
 
 ## 1.17.1
 - **Nebula detail** on the Skybox detail tab: fixes nebulae that look blocky or striped until you get close. Elite only draws the nearest nebula in full detail and the rest at a quarter of the resolution. **Sharp** draws distant ones in full detail and three at the highest level; **Very sharp** also doubles the nearest ones' detail. Your own nebula values in the file stay unless you pick a level.
 
 ## 1.17.0
-- **Sharper skybox.** A new **Skybox detail** tab in Ship HUD colour fixes the low-resolution background (blurry or blocky Milky Way, nebulae and dust clouds). It raises the texture Elite draws them into from 2048 to 4096 or 8192 pixels. It only changes that one setting in Elite's graphics settings file (backed up first), and **Elite's default** puts it back. Restart Elite to see it.
+- **Sharper skybox.** A new **Skybox detail** tab in Ship HUD color fixes the low-resolution background (blurry or blocky Milky Way, nebulae and dust clouds). It raises the texture Elite draws them into from 2048 to 4096 or 8192 pixels. It only changes that one setting in Elite's graphics settings file (backed up first), and **Elite's default** puts it back. Restart Elite to see it.
 
 ## 1.16.4
 - **Shader check finds possible hologram shaders.** When a check finishes, VoxPilot lists the shaders that could draw holograms (marking the ones it already knows) and keeps copies of them in `data\hudmod\check-shaders`. This makes it possible to add new hologram shaders after a game update changes them.
 
 ## 1.16.3
-- **HUD mod: holograms recolour again, and stars and lights don't.** The game draws holograms with the same shaders it uses for stars, lights and ships, so telling them apart by colour wasn't reliable. Now the mod only touches those shaders while the game is drawing a known hologram shader (picked out by its fingerprint), and then applies that hologram's own colour test: HUD red for your ship's hull, orange for the target hologram, all of it for the outline. Every other draw passes through those shaders unchanged, at no extra cost.
-- If a future game update changes a hologram shader, that hologram just stops changing colour; nothing else gets recoloured by mistake.
+- **HUD mod: holograms recolor again, and stars and lights don't.** The game draws holograms with the same shaders it uses for stars, lights and ships, so telling them apart by color wasn't reliable. Now the mod only touches those shaders while the game is drawing a known hologram shader (picked out by its fingerprint), and then applies that hologram's own color test: HUD red for your ship's hull, orange for the target hologram, all of it for the outline. Every other draw passes through those shaders unchanged, at no extra cost.
+- If a future game update changes a hologram shader, that hologram just stops changing color; nothing else gets recolored by mistake.
 
 ## 1.16.2
-- **HUD mod: the hologram fix no longer recolours other things.** Before, the shared 3D shaders that draw the holograms recoloured any pixel with no blue in it. That caught orange, red and yellow lights, glows and surfaces as well as the hologram. Now they only recolour the exact colour Elite draws HUD elements in (pure red before its colour matrix), the same test EDHM uses there.
+- **HUD mod: the hologram fix no longer recolors other things.** Before, the shared 3D shaders that draw the holograms recolored any pixel with no blue in it. That caught orange, red and yellow lights, glows and surfaces as well as the hologram. Now they only recolor the exact color Elite draws HUD elements in (pure red before its color matrix), the same test EDHM uses there.
 
 ## 1.16.1
 - **Course plotting gets into the galaxy map search box.** New default steps, based on a sequence known to work in the current galaxy map:
@@ -167,25 +176,25 @@
 - VoxPilot's GitHub home moved to **github.com/crocomiredev/VoxPilot** (the old address redirects). Updates, links and the app's web identifier now use the new address.
 
 ## 1.15.0
-- **Ship hologram recoloured.** Your ship's and your target's holograms now take your HUD theme. They're drawn by shared shaders that also draw other things, so the mod changes only HUD-coloured pixels there (Elite's HUD colours have a blue channel of exactly 0) and leaves the rest alone. The flat HUD shaders are matched exactly as before.
-- **Starport services window in your theme, text in an accent colour.** The window and panels take the theme's main colour, and text in Elite's orange takes a new **accent** colour. Pick it per theme on the Themes tab (**Pick accent…**), or **Default** for a lighter shade of the theme. Instant theme keys carry each theme's accent. White text and portraits are unchanged.
-- Fixed: editing a theme that sits on an instant key now rewrites the keys (before, the key could keep the old colours).
+- **Ship hologram recolored.** Your ship's and your target's holograms now take your HUD theme. They're drawn by shared shaders that also draw other things, so the mod changes only HUD-colored pixels there (Elite's HUD colors have a blue channel of exactly 0) and leaves the rest alone. The flat HUD shaders are matched exactly as before.
+- **Starport services window in your theme, text in an accent color.** The window and panels take the theme's main color, and text in Elite's orange takes a new **accent** color. Pick it per theme on the Themes tab (**Pick accent…**), or **Default** for a lighter shade of the theme. Instant theme keys carry each theme's accent. White text and portraits are unchanged.
+- Fixed: editing a theme that sits on an instant key now rewrites the keys (before, the key could keep the old colors).
 
 ## 1.14.0
 - **Earnings: session log.** A new **SESSION LOG** tab lists every game session's earnings (date, length, earned, spent, net, per hour), built from all your journals, including sessions from before this update. Pick one to see its earnings by activity and every event, and filter the events by activity. The log is saved in VoxPilot's data, so it survives old journals being deleted; each journal is read once.
-- **Exobiology: no repeat visits.** Find species leaves out bodies where you've already analysed that species (all three samples), from your journals. Other species on the same body still show, and the hint says how many bodies were left out.
+- **Exobiology: no repeat visits.** Find species leaves out bodies where you've already analyzed that species (all three samples), from your journals. Other species on the same body still show, and the hint says how many bodies were left out.
 
 ## 1.13.0
 For Elite's **Law & Disorder** update (9 December 2026):
-- **Station finder:** new contacts **Record Cleaner** ("clear my notoriety", "clean my record") and **Syndicate Administrator**; new modules **Scanner Scrambler** and **FSD Destabiliser**, plus the Copperhead's **Manifest Scan Neutraliser** and **Emissions Sink Stabiliser**. Spansh's names for these aren't published yet, so VoxPilot searches several spellings.
+- **Station finder:** new contacts **Record Cleaner** ("clear my notoriety", "clean my record") and **Syndicate Administrator**; new modules **Scanner Scrambler** and **FSD Destabilizer**, plus the Copperhead's **Manifest Scan Neutraliser** and **Emissions Sink Stabilizer**. Spansh's names for these aren't published yet, so VoxPilot searches several spellings.
 - **New ships:** the **Copperhead** and **Anaconda Mk II** (both ARX early access: the finder says so, and still searches in case they're on sale for credits), plus the **Type-11 Prospector**, **Kestrel Mk II** and **Lynx Highliner**, which VoxPilot didn't know yet. They're named correctly, need the right landing pad, and can be searched for.
 - **Future ships name themselves:** VoxPilot now uses the ship name Elite writes in the journal for any ship newer than its own list.
 - "Type 11 Prospector" no longer finds the Prospector Limpet Controller.
-- HUD mod help: after a game update, run a Shader check; the docked menu may keep old colours until it redraws.
+- HUD mod help: after a game update, run a Shader check; the docked menu may keep old colors until it redraws.
 
 ## 1.12.0
-- **The HUD mod now recolours panels and menus**: starport services, ship panels and other 2D menus take your theme too. **Portraits and other pictures keep their own colours**: Elite's UI shaders already know whether a pixel comes from a flat fill, text or a picture, so the mod recolours fills, text and lines, and only recolours a picture when Elite tints it with a HUD colour (like a white icon shown in orange). An untinted portrait is never touched.
-- **Recolour panels and menus too** on the mod tab switches this on or off live.
+- **The HUD mod now recolors panels and menus**: starport services, ship panels and other 2D menus take your theme too. **Portraits and other pictures keep their own colors**: Elite's UI shaders already know whether a pixel comes from a flat fill, text or a picture, so the mod recolors fills, text and lines, and only recolors a picture when Elite tints it with a HUD color (like a white icon shown in orange). An untinted portrait is never touched.
+- **Recolor panels and menus too** on the mod tab switches this on or off live.
 - The shader check now reports panel/menu shaders as well as HUD shaders.
 
 ## 1.11.2
@@ -193,18 +202,18 @@ For Elite's **Law & Disorder** update (9 December 2026):
 
 ## 1.11.1
 - **EDHM no longer blocks the HUD mod.** If EDHM (or another 3DMigoto mod) is in your game folder, the button now reads **Move EDHM aside and install**: VoxPilot moves EDHM's files to a backup folder (nothing is deleted) and installs its mod. **Uninstall** offers to put EDHM back exactly as it was. If anything fails partway, EDHM is put back automatically.
-- Greyed-out buttons on the mod tab no longer look clickable.
+- Grayed-out buttons on the mod tab no longer look clickable.
 
 ## 1.11.0
-- **VoxPilot's own live HUD mod.** The Ship HUD colour page now has its own HUD mod, written from scratch on the open-source 3DMigoto engine. Colours change in game straight away, and switching ships fades the HUD to that ship's theme in half a second. **Install the mod** downloads the engine once from its official GitHub release; **Uninstall** removes exactly what it added. It won't overwrite another mod (EDHM, ReShade).
+- **VoxPilot's own live HUD mod.** The Ship HUD color page now has its own HUD mod, written from scratch on the open-source 3DMigoto engine. Colors change in game straight away, and switching ships fades the HUD to that ship's theme in half a second. **Install the mod** downloads the engine once from its official GitHub release; **Uninstall** removes exactly what it added. It won't overwrite another mod (EDHM, ReShade).
 - **Built to last and to stay light.** No copies of Elite's shaders: a few lines of pattern add 7 instructions to the HUD's shaders as the game loads them, so game updates are less likely to break it. Nothing outside the HUD is touched, logging and debug are off, and patched shaders are cached.
 - **Instant theme keys.** The themes your ships use sit on F13–F22 (keys no keyboard has), so switching needs no reload.
-- **Shader check** shows which of Elite's HUD shaders the mod recolours on your PC, with a local report.
-- **The old method is the fallback.** Elite's own colour setting moved to a **Classic** tab, used automatically when the mod isn't installed (or when you turn off **Use the VoxPilot mod for my ships**).
+- **Shader check** shows which of Elite's HUD shaders the mod recolors on your PC, with a local report.
+- **The old method is the fallback.** Elite's own color setting moved to a **Classic** tab, used automatically when the mod isn't installed (or when you turn off **Use the VoxPilot mod for my ships**).
 
 ## 1.10.4
-- **Per-ship HUD colours are more reliable.** When Elite quits, VoxPilot waits until the game has fully closed, then saves the current ship's theme again. So if the game writes its own settings back on the way out, your ship's colours still show next launch.
-- **Clearer message:** switching ships says plainly that Elite only reads HUD colours when it starts, so the new colours appear after you restart Elite. The HUD colour page shows that too.
+- **Per-ship HUD colors are more reliable.** When Elite quits, VoxPilot waits until the game has fully closed, then saves the current ship's theme again. So if the game writes its own settings back on the way out, your ship's colors still show next launch.
+- **Clearer message:** switching ships says plainly that Elite only reads HUD colors when it starts, so the new colors appear after you restart Elite. The HUD color page shows that too.
 
 ## 1.10.3
 - **Back button** in the navigation bar (and **Alt+Left**): steps back through the pages you've visited, like a web browser, all the way to Home. It's dimmed when there's nowhere to go back to. "Close the crew board" goes back the same way.
@@ -216,13 +225,13 @@ For Elite's **Law & Disorder** update (9 December 2026):
 - **Hangars by name:** you can search for these hangars directly. "Mk II" is no longer mistaken for a size.
 
 ## 1.10.1
-- **Popups open on VoxPilot's monitor:** help windows, the command editors, the plot-steps editor and the add-app dialog now open centred over VoxPilot's window, in front, instead of wherever Windows put new windows (usually the main monitor). This works for monitors to the left of or above the main one too: one dialog used to be pushed off those.
+- **Popups open on VoxPilot's monitor:** help windows, the command editors, the plot-steps editor and the add-app dialog now open centered over VoxPilot's window, in front, instead of wherever Windows put new windows (usually the main monitor). This works for monitors to the left of or above the main one too: one dialog used to be pushed off those.
 - **Pop-out windows:** the first time you pop out the crew board or the mini listener, it opens over VoxPilot's window rather than on the main monitor. After that they remember where you left them, as before.
 
 ## 1.10.0
 - **Help on every tool:** a **? HELP** button next to each tool's title opens two tabs.
   - **How to use the tool.**
-  - **Getting started with the activity in Elite:** mining, engineering, trading, exploration, exobiology, combat, outfitting, fleet carriers, colonisation, making credits, HUD colours, voice control and recognition.
+  - **Getting started with the activity in Elite:** mining, engineering, trading, exploration, exobiology, combat, outfitting, fleet carriers, colonization, making credits, HUD colors, voice control and recognition.
 - **Exploration** (new tool; Road to Riches is now one of its tabs):
   - **THIS SYSTEM:** bodies worth mapping, plus your trip so far.
   - **FIND:** the nearest Earth-like worlds, black holes, neutron stars, Guardian or Thargoid sites and more.
@@ -260,8 +269,8 @@ For Elite's **Law & Disorder** update (9 December 2026):
 ## 1.8.0
 - **Navigation bar** now has tabs only for what you need quickly: **HOME · CREW BOARD · STATIONS** (Ctrl+1 to Ctrl+3). Everything else opens from a Home tile, under **VoxPilot** or the new **Commander tools** section.
 - **Ship loadout:**
-  - **Engineering:** blueprint, grade and roll for each module and the armour, with the engineers who offer it and the materials per roll. Effects on power, mass, power plant, FSD, shields, boosters, armour and hull reinforcement are counted.
-  - **Jump range** (empty hold, full hold, longest jump), **shield strength**, armour, cargo and fuel in the tally.
+  - **Engineering:** blueprint, grade and roll for each module and the armor, with the engineers who offer it and the materials per roll. Effects on power, mass, power plant, FSD, shields, boosters, armor and hull reinforcement are counted.
+  - **Jump range** (empty hold, full hold, longest jump), **shield strength**, armor, cargo and fuel in the tally.
   - **Where to buy:** ranks the nearest outfitters by how much of the build they stock, and shows what's missing.
   - **Import from game** reads each module's engineering too.
 - **Engineering materials** (new): your materials from the journal, a wish list of blueprints (or straight from your loadout), and a shopping list of what you're short.
@@ -269,13 +278,13 @@ For Elite's **Law & Disorder** update (9 December 2026):
 - **Mining** (new): tonnes refined and per hour, prospected asteroids with motherlodes, limpets used, what's in the hold, and a best-price search for what you mined.
 - **Earnings** (new): credits in and out this session by activity, per hour, unredeemed bounties and bonds, and a full log.
 - **Fleet carrier** (new): location, tritium, jump countdown, finances, capacity and market orders, from the journal.
-- **Colonisation** (new): construction site progress, what's still needed, what's in your hold, trips left, and where to buy each commodity.
+- **Colonization** (new): construction site progress, what's still needed, what's in your hold, trips left, and where to buy each commodity.
 - None of the new tools is voice-controlled. They only read Elite's journal; nothing in the game's files is changed.
 
 ## 1.7.0
 - **Ship loadout builder** (new **LOADOUT** tab and Home tile, Ctrl+7):
-  - **Fitting:** all 47 ships, stock or empty. Fit armour, core internals, hardpoints, utility mounts and optional internals, following Elite's fitting rules (sizes, military and planetary-approach slots, fighter bays, luxury cabins, Type-11 mining hardpoints, only-one-per-ship modules).
-  - **Average cost:** hull, armour, modules, total and 5% rebuy at list prices. Stock builds match the shop price.
+  - **Fitting:** all 47 ships, stock or empty. Fit armor, core internals, hardpoints, utility mounts and optional internals, following Elite's fitting rules (sizes, military and planetary-approach slots, fighter bays, luxury cabins, Type-11 mining hardpoints, only-one-per-ship modules).
+  - **Average cost:** hull, armor, modules, total and 5% rebuy at list prices. Stock builds match the shop price.
   - **Power draw:** output against retracted and deployed draw, as bars by priority group. Per-module priority and power on/off. Modules Elite would switch off when you're over capacity are shown in red.
   - **Mass:** hull plus modules.
   - **Import from game:** load any of your ships from the journal, with priorities, on/off settings and engineered power, capacity and mass. Nothing in the game files is changed.
@@ -300,8 +309,8 @@ For Elite's **Law & Disorder** update (9 December 2026):
   - **Voice:** "Navigator, plot a road to riches", "Navigator, next riches system" ("where to next"), "Navigator, show the road to riches" and "Navigator, clear the road to riches". These lines use the free voice.
   - The route is kept between sessions (`data\riches_route.json`).
 - **Taskbar icon:** VoxPilot has its own icon (an Elite-orange "V" with sound waves) on every window and the taskbar. On Windows it also shows as VoxPilot rather than Python.
-- Navigation tabs: HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOUR (Ctrl+1 to Ctrl+6).
-- Fixed: a few long VoxPilot command phrasings (e.g. "show me my last search results") had more variants than the phrase limit and weren't all recognised. They're split up now, and a test checks every phrase fits.
+- Navigation tabs: HOME · VOICE · CREW BOARD · STATIONS · ROAD TO RICHES · HUD COLOR (Ctrl+1 to Ctrl+6).
+- Fixed: a few long VoxPilot command phrasings (e.g. "show me my last search results") had more variants than the phrase limit and weren't all recognized. They're split up now, and a test checks every phrase fits.
 
 ## 1.5.11
 - **Elite vocabulary for better recognition:**
@@ -314,7 +323,7 @@ For Elite's **Law & Disorder** update (9 December 2026):
 - **Clear results:** a **CLEAR RESULTS** button, or **"Navigator, clear the search results"**.
 
 ## 1.5.10
-- **"Computer, open the crew board" now switches to the Crew board tab** in VoxPilot's window instead of opening a separate window. If VoxPilot is minimised it comes back up, and if Elite had keyboard focus it's handed straight back, so your next commands still reach the game. **"Computer, close the crew board"** returns to the tab you were on before (and closes the pop-out window if that's open). The pop-out window is still there: right-click the board.
+- **"Computer, open the crew board" now switches to the Crew board tab** in VoxPilot's window instead of opening a separate window. If VoxPilot is minimized it comes back up, and if Elite had keyboard focus it's handed straight back, so your next commands still reach the game. **"Computer, close the crew board"** returns to the tab you were on before (and closes the pop-out window if that's open). The pop-out window is still there: right-click the board.
 
 ## 1.5.9
 - **"Computer, open the crew board":** reopens the crew board in its own always-on-top window, so you can bring it back over the game by voice. Other phrasings work too: "show/reopen/bring up the crew board" and "show me my crew". **"Computer, close the crew board"** hides it. Existing profiles get both commands added.
@@ -374,7 +383,7 @@ For Elite's **Law & Disorder** update (9 December 2026):
 - A test checks that none of the starter profile's 1,357 command phrasings are mistaken for a search or a course request.
 
 ## 1.5.0
-- **One window with a navigation bar:** Home, Voice commands, Crew board, Station finder and HUD colour are pages of the same window (Ctrl+1 to Ctrl+5).
+- **One window with a navigation bar:** Home, Voice commands, Crew board, Station finder and HUD color are pages of the same window (Ctrl+1 to Ctrl+5).
   - The listener status (listening, awake crew member, mic level, Listen/Stop) sits in the navigation bar's corner on every page, and pops out as an always-on-top mini widget.
   - Listening keeps running on every page.
 - **Consistent styling:** every page now uses the same Elite palette and Bahnschrift lettering, including the voice-commands settings.
@@ -385,11 +394,11 @@ For Elite's **Law & Disorder** update (9 December 2026):
   - **Understands everyday wording:** sizes, ratings, mounts and nicknames ("gatling guns" → multi-cannons), ships for sale, commodities to buy or sell, material traders, tech brokers, services and distance limits.
   - **Filtered for you:** leaves out stations your ship can't land at and fleet carriers. Results are double-checked locally.
 - **Plot a course:** "Navigator, plot a course to the nearest station". It also understands "the second closest one", "the farthest result", "result number 3" or a station or system name from the list, plus "set a course for", "take me to" and "navigate to". A double-click in the finder works too. It opens the galaxy map, pastes the system name and plots the route using your Elite keys. The steps can be edited, and copying the system name is the fallback.
-- **Ship HUD colour:**
-  - Uses Elite's own colour setting (no injection, so no frame-rate cost).
-  - 16 premade themes, your own saved themes, Reset to default and an advanced colour matrix.
+- **Ship HUD color:**
+  - Uses Elite's own color setting (no injection, so no frame-rate cost).
+  - 16 premade themes, your own saved themes, Reset to default and an advanced color matrix.
   - Per-ship themes with automatic ship-change detection.
-  - Preview on an Elite-style cockpit mock, or recoloured on your own screenshot or one from the web ("taken with" says which colours that screenshot shows).
+  - Preview on an Elite-style cockpit mock, or recolored on your own screenshot or one from the web ("taken with" says which colors that screenshot shows).
 - **Many more phrases:** every Elite command in the starter profile has natural ways to say it, such as "Computer, drop the gear", "get us out of here", "cut the engines", "Tactical, we're overheating", "pop some chaff", "who's shooting at us", "Fighter, watch my six" and "come back to the ship". Fillers like "could you … please" are ignored. Saved profiles get the new phrases added, and your own phrases are kept. A test checks that none of the 1,357 phrase variants reaches the wrong command.
 - Requires Pillow (installed by `setup.bat`) for the screenshot preview.
 
@@ -403,7 +412,7 @@ For Elite's **Law & Disorder** update (9 December 2026):
 - **All your binds:** optionally adds a command for every other action you've bound (switched off until you turn them on). Flight axes and other held controls are skipped.
 - **Mouse buttons:** commands can press mouse buttons (left, right, middle, back, forward), and Elite mouse binds are imported.
 - **Joystick buttons via vJoy:** commands can press buttons on the free vJoy virtual joystick, and vJoy binds in Elite are imported. The import can also give vJoy buttons to Elite actions that have no keyboard, mouse or vJoy bind. It fills empty slots only, never replaces your binds, and backs up your controls file first. A "Teach Elite my vJoy device" helper covers setups where Elite names the device differently.
-- **More Elite commands:** quarter throttle, full reverse, reverse thrust, eject all cargo, orbit lines, head look, VR re-centre, mic mute, codex, friends menu, hostile-target cycling, previous subsystem, wingman's target and the field neutralizer.
+- **More Elite commands:** quarter throttle, full reverse, reverse thrust, eject all cargo, orbit lines, head look, VR re-center, mic mute, codex, friends menu, hostile-target cycling, previous subsystem, wingman's target and the field neutralizer.
 - **Crew board in Elite style:** HUD orange on black, panels with cut corners, solid title tabs, condensed upper-case lettering, segmented countdown, corner brackets and scan lines. A fired command lights up as a full orange bar, like a selected menu item.
 
 ## 1.3.0
@@ -413,11 +422,11 @@ For Elite's **Law & Disorder** update (9 December 2026):
   - It stays on top of borderless or windowed games without taking keyboard focus. Right-click it for always-on-top and opacity. It reopens where you left it.
 
 ## 1.2.0
-- **New VoxPilot Smart engine (now the default):** Vosk writes down what you actually said, a strict recogniser checks it against your commands, and a new intent matcher works out which command you meant. "Navigator, open the left panel" opens the left panel instead of whatever phrase was nearest. When it isn't sure, it presses nothing and tells you why.
+- **New VoxPilot Smart engine (now the default):** Vosk writes down what you actually said, a strict recognizer checks it against your commands, and a new intent matcher works out which command you meant. "Navigator, open the left panel" opens the left panel instead of whatever phrase was nearest. When it isn't sure, it presses nothing and tells you why.
 - **Intent matcher:** ignores filler words, weights distinctive words (like "left" or "galaxy") over common ones (like "open" or "panel"), tolerates small mis-hearings and allows for a mis-heard activation word. Whisper now uses it too.
 - **Windows Speech fixes:** it waits longer at pauses, so it no longer cuts you off after "open". Optional offline dictation sends anything that isn't an exact phrase through the intent matcher, and near-ties between two commands are rejected instead of guessed.
 - **Explains instead of mis-firing:** if you say a command that isn't set up yet (for example Galaxy Map with no keyboard key in Elite), the log says so instead of pressing something else.
-- **Crew stop listening once a command fires:** say the activation word again for the next command. To keep the old behaviour, tick "Keep listening after a command".
+- **Crew stop listening once a command fires:** say the activation word again for the next command. To keep the old behavior, tick "Keep listening after a command".
 - **Phrases:** panels also accept "open/show/focus (the) …", and the fighter accepts "come back". Existing profiles are upgraded, and edited phrases are kept.
 - **Try a phrase** shows how your words are understood.
 

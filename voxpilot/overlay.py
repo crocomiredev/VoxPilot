@@ -17,7 +17,7 @@ DEFAULTS = {"on": True, "corner": "top right", "size": 11, "opacity": 0.9, "elit
             "commands": True, "replies": True, "samples": True, "seconds": 7, "offset_x": 24, "offset_y": 120,
             "panel": None, "panel_opacity": 0.94, "info": None,
             "match_hud": True}
-CORNERS = ["top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right"]
+CORNERS = ["top left", "top center", "top right", "bottom left", "bottom center", "bottom right"]
 WIDTH = 460
 KEY_COLOUR = "#010101"          # see-through: the window's background, and anything drawn in it, is invisible
 
@@ -25,6 +25,8 @@ KEY_COLOUR = "#010101"          # see-through: the window's background, and anyt
 def settings(all_settings: dict) -> dict:
     out = dict(DEFAULTS)
     out.update({k: v for k, v in (all_settings.get("overlay") or {}).items() if k in DEFAULTS})
+    if isinstance(out.get("corner"), str):
+        out["corner"] = out["corner"].replace("centre", "center")      # saved before 1.35.0
     return out
 
 
@@ -89,8 +91,8 @@ INFO = [
      "While you sample a species: your samples (1/3, 2/3) and how far you are from the last one, red until it's "
      "far enough."),
     ("bio_here", "Exobiology", "Biological signals here",
-     "Planets with biological signals in this system, and how many species you've analysed on them."),
-    ("bio_unsold", "Exobiology", "Unsold exobiology data", "What your analysed samples are worth at Vista Genomics."),
+     "Planets with biological signals in this system, and how many species you've analyzed on them."),
+    ("bio_unsold", "Exobiology", "Unsold exobiology data", "What your analyzed samples are worth at Vista Genomics."),
     ("net", "Earnings", "Net profit this session", "Credits earned minus credits spent since you loaded the game."),
     ("per_hour", "Earnings", "Credits per hour", "Your net profit per hour this session."),
     ("balance", "Earnings", "Credit balance", "The credits you have now."),
@@ -99,11 +101,14 @@ INFO = [
     ("rebuy", "Combat", "Rebuy", "Your ship's insurance cost, red if it's more than your credits."),
     ("system", "Exploration", "Bodies in this system",
      "Bodies you've scanned out of the system's total, and how many are worth mapping."),
-    ("trip", "Exploration", "Jumps this session", "Jumps and light years travelled since you loaded the game."),
+    ("trip", "Exploration", "Jumps this session", "Jumps and light years traveled since you loaded the game."),
     ("route", "Navigation", "Route", "Jumps left on your plotted route, and whether the next star can be scooped."),
     ("location", "Navigation", "Where you are", "The system, and the station or planet you're at."),
     ("fuel", "Ship", "Fuel", "Fuel in the main tank, red below a quarter."),
     ("cargo", "Ship", "Cargo", "Tonnes in your hold, out of your capacity."),
+    ("colony", "Colonization", "Colonization progress",
+     "The construction site you're docked at (or your newest one still being built): how far it's got, the tonnes "
+     "it still needs, what you're carrying for it and the trips left."),
     ("mining", "Mining", "Mining", "Tonnes refined this session and tonnes per hour."),
     ("carrier", "Fleet carrier", "Carrier jump", "Your carrier's jump countdown and its tritium."),
 ]
@@ -151,7 +156,7 @@ def info_line(ctl, key: str, now: float | None = None) -> tuple[str, str] | None
         sig = sum(int(b["count"]) for b in bodies)
         done = sum(1 for b in bodies for v in (b.get("done") or {}).values() if v >= 3)
         return "info", (f"BIO SIGNALS  {sig} on {len(bodies)} planet{'s' if len(bodies) != 1 else ''}"
-                        f"  ·  {done} analysed")
+                        f"  ·  {done} analyzed")
     if key == "bio_unsold":
         v = cm.exobio.unsold_value()
         return ("info", f"UNSOLD EXOBIOLOGY  {money(v)}  ·  {len(cm.exobio.unsold)} samples") if v else None
@@ -233,6 +238,8 @@ def info_line(ctl, key: str, now: float | None = None) -> tuple[str, str] | None
         if not n and not cap:
             return None
         return "info", f"CARGO  {n}" + (f" / {cap} t" if cap else " t")
+    if key == "colony":
+        return colony_line(cm)
     if key == "mining":
         m = cm.mining
         if not m.tonnes:
@@ -250,6 +257,30 @@ def info_line(ctl, key: str, now: float | None = None) -> tuple[str, str] | None
         mins, secs = divmod(int(left), 60)
         return ("info_warn" if left < 120 else "info"), f"CARRIER JUMP  {mins}:{secs:02d} to {where}{fuel}"
     return None
+
+
+def colony_line(cm) -> tuple[str, str] | None:
+    """The colonization site to follow (docked at it, else your newest one still being built): progress, tonnes
+    still needed, what you carry for it and trips left. Finished: says so until you leave."""
+    col = getattr(cm, "colony", None)
+    act = col.active() if col is not None else None
+    if not act:
+        return None
+    _mid, d = act
+    name = d.get("name") or "Construction site"
+    for pre in ("Orbital Construction Site: ", "Planetary Construction Site: "):
+        name = name.replace(pre, "")
+    head = f"COLONY  {name}" + (f" ({d['system']})" if d.get("system") and d["system"] not in name else "")
+    if d.get("complete"):
+        return "info", f"{head}  ·  FINISHED"
+    if not d.get("resources"):
+        return "info", f"{head}  ·  dock there to load its list"
+    left = sum(max(0, r["required"] - r["provided"]) for r in d["resources"])
+    carried = sum(min(cm.held(r), max(0, r["required"] - r["provided"])) for r in d["resources"])
+    cap = cm.cargo_capacity
+    trips = f"  ·  {-(-max(0, left - carried) // cap):,} trips" if cap else ""
+    aboard = f"  ·  {carried:,} t aboard" if carried else ""
+    return "info", f"{head}  {d['progress'] * 100:.1f}%  ·  {left:,} t to go{aboard}{trips}"
 
 
 def info_lines(ctl, opts: dict, now: float | None = None) -> list[tuple[str, str]]:
@@ -296,7 +327,7 @@ def corner_for(x: int, y: int, w: int, h: int, sw: int, sh: int) -> tuple[str, i
     """Where a dragged overlay sits, as a corner and distances from the edges (so it stays put at another
     resolution): the screen third its middle is in, top or bottom half."""
     cx, cy = x + w / 2, y + h / 2
-    side = "left" if cx < sw / 3 else "right" if cx > sw * 2 / 3 else "centre"
+    side = "left" if cx < sw / 3 else "right" if cx > sw * 2 / 3 else "center"
     top = cy < sh / 2
     corner = ("top " if top else "bottom ") + side
     dx = max(0, x) if side == "left" else max(0, sw - x - w) if side == "right" else 0
@@ -305,7 +336,7 @@ def corner_for(x: int, y: int, w: int, h: int, sw: int, sh: int) -> tuple[str, i
 
 
 def panel_rect(saved, sw: int, sh: int) -> tuple[int, int, int, int]:
-    """The helpers panel: where you last left it (kept on screen), or 72% of the screen, centred."""
+    """The helpers panel: where you last left it (kept on screen), or 72% of the screen, centered."""
     if isinstance(saved, (list, tuple)) and len(saved) == 4:
         x, y, w, h = (int(v) for v in saved)
         w, h = max(520, min(w, sw)), max(360, min(h, sh))
@@ -315,7 +346,7 @@ def panel_rect(saved, sw: int, sh: int) -> tuple[int, int, int, int]:
 
 
 def _mix(hex_colour: str, k: float) -> str:
-    """The colour faded towards the see-through background (k=1 full, 0 gone)."""
+    """The color faded toward the see-through background (k=1 full, 0 gone)."""
     c = hex_colour.lstrip("#")
     r, g, b = (int(c[i:i + 2], 16) for i in (0, 2, 4))
     k = max(0.0, min(1.0, k))
@@ -470,7 +501,7 @@ class Overlay:
         cv = self.cv
         cv.delete("all")
         right = "right" in opts["corner"]
-        centre = "centre" in opts["corner"]
+        centre = "center" in opts["corner"]
         anchor = "ne" if right else "n" if centre else "nw"
         x = WIDTH - 4 if right else WIDTH // 2 if centre else 4
         y = 2

@@ -231,7 +231,7 @@ def test_shader_check(tmp_path):
     assert res["total"] == 3 and res["patched"] == ["aaaaaaaaaaaaaaaa"] and res["patches"] == 2
     assert res["missed"] == ["cccccccccccccccc"]
     rep = hm.check_report(g, res)
-    assert "HUD shaders recoloured: 1" in rep and "cb1[90].xxxx" in rep
+    assert "HUD shaders recolored: 1" in rep and "cb1[90].xxxx" in rep
     hm.set_checking(g, False)
     assert not hm.status(g)["checking"] and not list(cache.glob("*.txt")) and list(cache.glob("*.bin"))
 

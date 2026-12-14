@@ -1,12 +1,12 @@
 """VoxPilot Smart engine: Vosk listening two ways at once, plus the intent matcher.
 
-Why: a grammar-only recogniser (plain Vosk, Windows Speech) must answer with one
+Why: a grammar-only recognizer (plain Vosk, Windows Speech) must answer with one
 of your phrases, so anything you say slightly differently ("navigator open the
 left panel") gets forced onto the nearest phrase, which may be the wrong command.
 
 How it works on each utterance:
-  1. A free recogniser writes down what you actually said (in memory only).
-  2. A strict grammar recogniser, fed the same audio, picks its best command phrase.
+  1. A free recognizer writes down what you actually said (in memory only).
+  2. A strict grammar recognizer, fed the same audio, picks its best command phrase.
   3. The intent matcher (voxpilot/intent.py) works out which command the free text means.
   4. If they agree, it's accepted with high confidence. If they disagree, the
      matcher's answer wins when it's clear-cut. The grammar answer is only used
@@ -220,7 +220,7 @@ def decide(intent: IntentMatcher, heard: str, strict_phrase: str, strict_conf: f
         agree = strict_phrase and _same(intent, m.phrase, strict_phrase)
         return ("final", m.phrase, max(m.score, 0.97 if agree else 0.0))
     if strict_phrase and heard:
-        # the strict recogniser only wins if what you actually said supports it
+        # the strict recognizer only wins if what you actually said supports it
         if intent.supports(strict_phrase, heard) >= 0.6 and strict_conf >= 0.6:
             return ("final", strict_phrase, min(strict_conf, 0.9))
     if m and m.disabled:

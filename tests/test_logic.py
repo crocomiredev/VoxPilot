@@ -835,7 +835,7 @@ def test_finder_search_retries_other_filter_layout():
     assert "internet" in bad.error
 
 
-def test_finder_location_and_plot_steps():
+def test_finder_location_and_galaxy_map_keys():
     from voxpilot import finder as f
     w = f.location_from_events([
         {"event": "LoadGame", "Ship": "Anaconda"},
@@ -843,13 +843,10 @@ def test_finder_location_and_plot_steps():
         {"event": "Undocked"}, {"event": "FSDJump", "StarSystem": "Wolf 359", "StarPos": [3.9, 6.5, -1.7]}])
     assert (w.system, w.coords, w.ship_kind, w.docked_at) == ("Wolf 359", (3.9, 6.5, -1.7), "anaconda", None)
     assert f.pad_for_ship("anaconda") == "L" and f.pad_for_ship("python") == "M" and f.pad_for_ship("eagle") == "S"
-    acts, problems = f.plot_actions(f.DEFAULT_PLOT_STEPS, {"GalaxyMapOpen": {"type": "key", "key": "M", "mods": []},
-                                                          "UI_Select": {"type": "joy", "button": 7, "mods": []}})
-    kinds = [a["type"] for a in acts]
-    assert kinds[0] == "key" and "wait" in kinds and {"type": "key", "key": "V", "mods": ["LeftCtrl"],
-                                                       "hold_ms": 100} in acts
-    assert acts[-1] == {"type": "joy", "button": 7, "mods": [], "times": 1, "hold_ms": 1000}   # hold UI_Select
-    assert any("UI_Up" in p for p in problems)                                    # fell back to a default key
+    acts, problems = f.map_actions({"GalaxyMapOpen": {"type": "key", "key": "M", "mods": []}})
+    assert acts == [{"type": "key", "key": "M", "mods": [], "times": 1, "hold_ms": 150}] and not problems
+    acts, problems = f.map_actions({})
+    assert acts[0]["key"] == "M" and any("GalaxyMapOpen" in p for p in problems)   # fell back to Elite's default
 
 
 def test_engines_route_searches_but_not_commands():
@@ -1192,24 +1189,23 @@ def test_crew_doesnt_hear_itself(tmp_path):
         assert "self._muted()" in (ROOT / "voxpilot" / "engines" / name).read_text(), name
 
 
-def test_plot_course_in_current_system_targets_the_station(tmp_path):
+def test_galaxy_map_in_current_system_points_at_the_station(tmp_path):
     import time as _t
     from voxpilot import finder as f
     from voxpilot.controller import Controller
-    from voxpilot.profiles import Store
     ctl = Controller(_store(tmp_path))
     said, pressed = [], []
     ctl.speaker.say = lambda text, *a, **k: said.append(text)
     ctl.kb.press = lambda *a, **k: pressed.append(a[0])
     st = f.Station("Big Port", "Wolf 359", 0.0, 80, "Orbis Starport", "L")
     ctl.whereabouts = lambda: f.Whereabouts(system="wolf 359")
-    assert ctl.plot_course(st, word="navigator")
+    assert ctl.open_galaxy_map(st, word="navigator")
     _t.sleep(1.0)
-    assert "already in Wolf 359" in said[-1] and "80 light seconds" in said[-1]
-    assert pressed == ["1"]                                        # navigation panel, not the galaxy map
+    assert "already in Wolf 359" in said[-1] and "navigation panel" in said[-1]
+    assert pressed == ["M"]                                        # the galaxy map, nothing typed or plotted
     said.clear(); pressed.clear()
     ctl.whereabouts = lambda: f.Whereabouts(system="Wolf 359", docked_at="Big Port")
-    ctl.plot_course(st, word="navigator")
+    ctl.open_galaxy_map(st, word="navigator")
     assert said == ["We're already docked at Big Port, sir."] and pressed == []
     assert f.same_system("Wolf 359", "WOLF 359") and not f.same_system("Wolf 359", "Wolf 1061")
 
@@ -2354,7 +2350,7 @@ def test_exobio_search_skips_bodies_you_have_analysed(tmp_path):
     assert [p.name for p in places] == ["Synuefe XY 4 c"] and places.hidden == 1 and not err
     places, err = f.search_species("Bacterium Aurasus", "Sol", post=lambda b: {"results": rows[:1]},
                                    skip=lambda r: h.analysed("Bacterium Aurasus", r["name"]))
-    assert places == [] and "already analysed" in err
+    assert places == [] and "already analyzed" in err
     # other species on that body still show
     places, _ = f.search_species("Stratum Tectonicas", "Sol", post=lambda b: {"results": [
         dict(rows[0], landmarks=[{"subtype": "Stratum Tectonicas"}])]},
@@ -2413,40 +2409,27 @@ def test_earnings_session_log(tmp_path):
     assert again.update([a, b]) is False and again.sessions()[0]["net"] == 290000
 
 
-def test_plot_course_knows_when_the_galaxy_map_is_open():
+def test_galaxy_map_button_knows_when_the_map_is_open():
     from voxpilot import finder as f
     binds = {"GalaxyMapOpen": {"type": "key", "key": "M", "mods": []},
              "GalaxyMapOpen_Humanoid": {"type": "key", "key": "N", "mods": []},
              "UI_Back": {"type": "key", "key": "Backspace", "mods": []}}
-    closed, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=0, map_check=lambda: 6)
-    assert closed[0]["key"] == "M" and closed[1]["type"] == "waitfor" and closed[1]["check"]() is True
-    # already open: no M (it would close the map) and no waiting for it
-    open_, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=f.GALAXY_MAP, map_check=lambda: 6)
-    assert all(a.get("key") != "M" for a in open_) and all(a["type"] != "waitfor" for a in open_)
-    # ...but the cursor goes back to the top-left menus first: left twice, hold up
-    assert open_[0]["key"] == "A" and open_[0]["times"] == 2 and open_[2]["key"] == "W" and open_[2]["hold_ms"] == 2000
-    assert open_[4:] == closed[2:]
-    # in-system steps (navigation panel) with the map open: close the map first
-    insys, _ = f.plot_actions(f.DEFAULT_INSYSTEM_STEPS, binds, focus=f.GALAXY_MAP)
-    assert insys[0]["key"] == "M" and insys[1]["type"] == "wait"
-    # the map's search waits for the map to finish loading, and taps are long enough for it
-    assert closed[1]["settle_ms"] == 2500 and all(a["hold_ms"] >= 150 for a in closed if a["type"] == "key" and not a.get("mods"))
-    # optional steps: no zoom key -> skipped with a tip, not an error
-    _, probs = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds)
-    assert any("CamZoomIn" in p for p in probs)
-    # a control that's only on a HOTAS: say so
-    _, probs = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, other_device={"UI_Up": "ThrustMasterWarthogJoystick"})
-    assert any("UI_Up is only bound to your ThrustMasterWarthogJoystick" in p for p in probs)
+    closed, _ = f.map_actions(binds, focus=0)
+    assert [a["key"] for a in closed] == ["M"] and closed[0]["hold_ms"] >= 150
+    # already open: nothing pressed (M would close it)
+    assert f.map_actions(binds, focus=f.GALAXY_MAP) == ([], [])
     # a cockpit panel is open: back out of it first
-    panel, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, focus=2)
+    panel, _ = f.map_actions(binds, focus=2)
     assert panel[0]["key"] == "Backspace" and panel[2]["key"] == "M"
     # on foot the map has its own key
-    foot, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds, vehicle=f.vehicle_from_status({"Flags2": 1}))
+    foot, _ = f.map_actions(binds, vehicle=f.vehicle_from_status({"Flags2": 1}))
     assert foot[0]["key"] == "N"
     assert f.vehicle_from_status({"Flags": 0x04000000}) == "srv" and f.vehicle_from_status(None) == "ship"
-    # no Status.json: waitmap falls back to a plain wait
-    blind, _ = f.plot_actions(f.DEFAULT_PLOT_STEPS, binds)
-    assert blind[1]["type"] == "waitfor" and blind[1]["check"] is None
+    # the map only on a HOTAS: say so
+    _, probs = f.map_actions({}, other_device={"GalaxyMapOpen": "ThrustMasterWarthogJoystick"})
+    assert any("only bound to your ThrustMasterWarthogJoystick" in p for p in probs)
+    # nothing left of the old automatic plotting
+    assert not hasattr(f, "plot_actions") and not hasattr(f, "DEFAULT_PLOT_STEPS")
 
 
 def test_executor_stops_when_the_map_never_opens():
@@ -2698,16 +2681,17 @@ def test_voice_lines_editable_with_placeholders():
     from voxpilot import voicelines as VL
     from voxpilot.replies import ReplyPicker
     s, rp = {}, ReplyPicker(random.Random(2))
-    assert VL.pick(s, rp, "course.plotting", system="Sol") == "Plotting a course to Sol, sir."
-    VL.set_lines(s, "course.plotting", ["Laying in a course for {system}.", "  "])
-    assert VL.is_custom(s, "course.plotting")
-    assert VL.pick(s, rp, "course.plotting", system="Sol") == "Laying in a course for Sol."
-    VL.set_lines(s, "course.plotting", list(VL.BY_KEY["course.plotting"].defaults))   # same as default: forgotten
-    assert not VL.is_custom(s, "course.plotting") and "course.plotting" not in s.get("voice_lines", {})
-    VL.set_lines(s, "course.plotted", [])                                             # empty = silent
-    assert VL.pick(s, rp, "course.plotted", jumps_text="3 jumps") is None
-    VL.reset(s, "course.plotted")
-    assert VL.pick(s, rp, "course.plotted", jumps_text="3 jumps") == "Course plotted. 3 jumps."
+    assert VL.pick(s, rp, "map.opened", system="Sol") == "Galaxy map's open, sir. Sol is on the clipboard."
+    VL.set_lines(s, "map.opened", ["Map's up for {system}.", "  "])
+    assert VL.is_custom(s, "map.opened")
+    assert VL.pick(s, rp, "map.opened", system="Sol") == "Map's up for Sol."
+    VL.set_lines(s, "map.opened", list(VL.BY_KEY["map.opened"].defaults))   # same as default: forgotten
+    assert not VL.is_custom(s, "map.opened") and "map.opened" not in s.get("voice_lines", {})
+    VL.set_lines(s, "map.docked", [])                                       # empty = silent
+    assert VL.pick(s, rp, "map.docked", station="Port") is None
+    VL.reset(s, "map.docked")
+    assert VL.pick(s, rp, "map.docked", station="Port") == "We're already docked at Port, sir."
+    assert not any(k.startswith("course.") for k in VL.BY_KEY)
     VL.set_enabled(s, "search.searching", False)
     assert VL.pick(s, rp, "search.searching") is None
     VL.set_enabled(s, "search.searching", True)
@@ -2727,11 +2711,11 @@ def test_voice_lines_for_actions_that_arent_voice_commands():
     """Clicks and game events follow "Also speak for actions that aren't voice commands"; voice never does."""
     from voxpilot import voicelines as VL
     s = {"speak_unprompted": False}
-    assert VL.pick(s, None, "course.plotting", voiced=True, system="Sol")
-    assert VL.pick(s, None, "course.plotting", voiced=False, system="Sol") is None
+    assert VL.pick(s, None, "map.opened", voiced=True, system="Sol")
+    assert VL.pick(s, None, "map.opened", voiced=False, system="Sol") is None
     assert VL.pick(s, None, "riches.arrived", voiced=False, stop=1) is None
     s["speak_unprompted"] = True
-    assert VL.pick(s, None, "course.plotting", voiced=False, system="Sol")
+    assert VL.pick(s, None, "map.opened", voiced=False, system="Sol")
 
 
 def test_search_summary_uses_voice_lines():
@@ -2751,7 +2735,7 @@ def test_search_summary_uses_voice_lines():
     assert VL.search_summary(s, None, f.SearchResult(q, st, "Sol")) is None
 
 
-def test_plot_course_lines_editable_and_quiet_for_clicks(tmp_path):
+def test_galaxy_map_lines_editable_and_quiet_for_clicks(tmp_path):
     import time as _t
     from voxpilot import finder as f, voicelines as VL
     from voxpilot.controller import Controller
@@ -2760,25 +2744,32 @@ def test_plot_course_lines_editable_and_quiet_for_clicks(tmp_path):
     ctl.speaker.say = lambda text, *a, **k: said.append(text)
     ctl.test_mode = True
     ctl.executor.test_mode = True
-    ctl._confirm_route = lambda *a, **k: None
     ctl.whereabouts = lambda: f.Whereabouts(system="Sol")
-    VL.set_lines(ctl.settings, "course.plotting", ["Course for {system}, commander."])
-    assert ctl.plot_course("Wolf 359", word="navigator")                       # by voice
-    assert said == ["Course for Wolf 359, commander."]
+    VL.set_lines(ctl.settings, "map.opened", ["Map for {system}, commander."])
+    assert ctl.open_galaxy_map("Wolf 359", word="navigator")                       # by voice
+    assert said == ["Map for Wolf 359, commander."]
     said.clear()
     ctl.settings["speak_unprompted"] = False
-    assert ctl.plot_course("Wolf 359", word="navigator", from_click=True)      # a Plot course button
+    assert ctl.open_galaxy_map("Wolf 359", word="navigator", from_click=True)      # an Open galaxy map button
     assert said == []
-    ctl.plot_course("Wolf 359", word="navigator")                              # voice still answered
-    assert said == ["Course for Wolf 359, commander."]
+    ctl.open_galaxy_map("Wolf 359", word="navigator")                              # voice still answered
+    assert said == ["Map for Wolf 359, commander."]
     said.clear()
     ctl.whereabouts = lambda: f.Whereabouts(system="Wolf 359", docked_at="Big Port")
-    ctl.plot_course(f.Station("Big Port", "Wolf 359", 0.0, 80, "Orbis Starport", "L"), word="navigator",
-                    from_click=True)
+    ctl.open_galaxy_map(f.Station("Big Port", "Wolf 359", 0.0, 80, "Orbis Starport", "L"), word="navigator",
+                        from_click=True)
     _t.sleep(0.1)
     assert said == []
 
 
+def test_old_plot_settings_are_dropped(tmp_path):
+    import json as js
+    st = _store(tmp_path)
+    st.settings_file.parent.mkdir(parents=True, exist_ok=True)
+    st.settings_file.write_text(js.dumps({"finder_plot_steps": "bind X", "voice_lines": {
+        "course.plotting": {"lines": ["x"]}, "search.searching": {"enabled": False}}}))
+    s = st.load_settings()
+    assert "finder_plot_steps" not in s and list(s["voice_lines"]) == ["search.searching"]
 
 
 def test_first_footfall_search_uses_the_template():
@@ -2903,7 +2894,7 @@ def test_in_game_overlay_lines():
     ctl.listening = False
     assert ov.status_line(ctl) == ("VOXPILOT · NOT LISTENING", False)
     assert ov.place("top right", 1920, 1080, 460, 80, 24, 120) == (1436, 120)
-    assert ov.place("bottom centre", 1920, 1080, 460, 80, 24, 120) == (730, 880)
+    assert ov.place("bottom center", 1920, 1080, 460, 80, 24, 120) == (730, 880)
     assert ov.place("top left", 1920, 1080, 460, 80, 24, 120) == (24, 120)
 
 
@@ -2911,7 +2902,7 @@ def test_overlay_placement_after_dragging():
     from voxpilot import overlay as ov
     assert ov.corner_for(1400, 100, 460, 80, 1920, 1080) == ("top right", 60, 100)
     assert ov.corner_for(30, 900, 460, 80, 1920, 1080) == ("bottom left", 30, 100)
-    assert ov.corner_for(700, 950, 460, 80, 1920, 1080)[0] == "bottom centre"
+    assert ov.corner_for(700, 950, 460, 80, 1920, 1080)[0] == "bottom center"
     # dragging it then placing it again lands it in the same spot
     corner, dx, dy = ov.corner_for(1400, 100, 460, 80, 1920, 1080)
     assert ov.place(corner, 1920, 1080, 460, 80, dx, dy) == (1400, 100)
@@ -3094,3 +3085,112 @@ def test_ship_hud_colours():
     rc.log_style("configure", "X.TLabel", {"foreground": new, "font": "x"})
     assert rc.styles == {("configure", "X.TLabel", "foreground"): "#ff7100"}
     assert rc.set_primary(None) and pal["a"] == "#ff7100"
+
+
+def test_colony_hold_and_delivery_profit(tmp_path):
+    """Your colony is found from any journal, the hold follows Cargo.json and every purchase/delivery, and
+    deliveries to a construction site count as earnings (at the site's price) with their trade profit."""
+    import json
+    from voxpilot import commander as C
+    ts = lambda m: f"2026-12-08T10:{m:02d}:00Z"
+    depot = {"timestamp": ts(3), "event": "ColonisationConstructionDepot", "MarketID": 77, "ConstructionProgress": 0.1,
+             "ResourcesRequired": [
+                 {"Name": "$steel_name;", "Name_Localised": "Steel", "RequiredAmount": 1000, "ProvidedAmount": 100,
+                  "Payment": 6000},
+                 {"Name": "$agriculturalmedicines_name;", "Name_Localised": "Agri-Medicines", "RequiredAmount": 50,
+                  "ProvidedAmount": 0, "Payment": 2000}]}
+    old = [{"timestamp": ts(0), "event": "ColonisationSystemClaim", "StarSystem": "HIP 9"},
+           {"timestamp": ts(1), "event": "ColonisationBeaconDeployed", "StarSystem": "HIP 9", "BodyName": "HIP 9 A 1"},
+           {"timestamp": ts(2), "event": "Docked", "MarketID": 77, "StarSystem": "HIP 9", "StationType": "SurfaceStation",
+            "StationName": "$EXT_PANEL_ColonisationShip; Orbital Construction Site: Hub",
+            "StationName_Localised": "Orbital Construction Site: Hub"},
+           depot]
+    d = tmp_path / "journals"
+    d.mkdir()
+    for i in range(15):                                   # the claim is older than the last 12 journals
+        (d / f"Journal.2026-12-{i + 1:02d}T000000.01.log").write_text(
+            "\n".join(json.dumps(e, separators=(',', ':')) for e in (old if i == 0 else [{"timestamp": ts(1), "event": "Music"}])) + "\n")
+    import os
+    for i, f in enumerate(sorted(d.glob("Journal.*"))):
+        os.utime(f, (1_700_000_000 + i, 1_700_000_000 + i))
+    from voxpilot.journal import journals
+    files = journals(d)
+    col = C.colony_history(None, files)
+    assert col.claims == ["HIP 9"] and col.beacons["HIP 9"] == "HIP 9 A 1"
+    site = col.depots[77]
+    assert site["system"] == "HIP 9" and site["name"] == "Orbital Construction Site: Hub" and col.is_yours(site)
+    mine = col.colonies()[0]
+    assert mine["system"] == "HIP 9" and len(mine["building"]) == 1 and col.active()[0] == 77
+    cached = {}
+
+    class Store:
+        def load_data(self, n): return cached.get(n)
+        def save_data(self, n, v): cached[n] = json.loads(json.dumps(v))
+    C.colony_history(Store(), files)
+    assert C.colony_history(Store(), files).claims == ["HIP 9"] and "colony_log" in cached
+
+    c = C.Commander()
+    c.colony = col
+    c.feed({"timestamp": ts(4), "event": "LoadGame", "Credits": 1000})
+    c.feed(depot)
+    # the journal's Cargo lines only list the hold at load; Cargo.json has it after that
+    c.feed({"timestamp": ts(5), "event": "Cargo", "Vessel": "Ship", "Count": 0, "Inventory": []})
+    c.feed({"timestamp": ts(6), "event": "MarketBuy", "Type": "steel", "Type_Localised": "Steel", "Count": 400,
+            "BuyPrice": 4000, "TotalCost": 1_600_000})
+    c.feed({"timestamp": ts(6), "event": "MarketBuy", "Type": "agriculturalmedicines",
+            "Type_Localised": "Agri-Medicines", "Count": 50, "BuyPrice": 1000, "TotalCost": 50_000})
+    c.feed({"timestamp": ts(6), "event": "Cargo", "Vessel": "Ship", "Count": 450})       # no Inventory
+    assert c.held("Steel") == 400 and c.held(site["resources"][1]) == 50 and c.held("$steel_name;") == 400
+    assert c.cargo_file({"event": "Cargo", "Vessel": "Ship", "Inventory": [
+        {"Name": "steel", "Name_Localised": "Steel", "Count": 400},
+        {"Name": "agriculturalmedicines", "Name_Localised": "Agri-Medicines", "Count": 50}]}) is False   # same
+    c.feed({"timestamp": ts(8), "event": "ColonisationContribution", "MarketID": 77, "Contributions": [
+        {"Name": "$steel_name;", "Name_Localised": "Steel", "Amount": 400},
+        {"Name": "$agriculturalmedicines_name;", "Name_Localised": "Agri-Medicines", "Amount": 50}]})
+    assert c.held("Steel") == 0 and not c.cargo
+    assert c.colony.depots[77]["resources"][0]["provided"] == 500
+    s = c.session
+    assert s.spent == 1_650_000 and s.income == 400 * 6000 + 50 * 2000
+    assert s.by_category()["Colonization"] == 2_500_000
+    assert s.trade_profit == 400 * 2000 + 50 * 1000
+    # moving credits to your carrier isn't profit or loss; selling your old ship is income
+    c.feed({"timestamp": ts(9), "event": "CarrierBankTransfer", "Deposit": 5_000_000, "PlayerBalance": 1,
+            "CarrierBalance": 5_000_000})
+    c.feed({"timestamp": ts(9), "event": "ShipyardBuy", "ShipType": "python", "ShipPrice": 56_000_000,
+            "SellOldShip": "adder", "SellShipID": 3, "SellPrice": 80_000})
+    assert s.spent == 1_650_000 + 56_000_000 and s.income == 2_500_000 + 80_000
+    c.feed({"timestamp": ts(10), "event": "Bounty", "TotalReward": 9000})
+    c.feed({"timestamp": ts(11), "event": "Died"})
+    assert s.pending["Bounties"] == 0 and c.docked is None
+
+    # the session log reads it from the journals the same way (site prices carry across journals)
+    j1, j2 = d / "Journal.2026-12-20T000000.01.log", d / "Journal.2026-12-21T000000.01.log"
+    j1.write_text("\n".join(json.dumps(e, separators=(',', ':')) for e in [
+        {"timestamp": "2026-12-20T10:00:00Z", "event": "LoadGame", "Commander": "X", "Credits": 1}, depot]) + "\n")
+    j2.write_text("\n".join(json.dumps(e, separators=(',', ':')) for e in [
+        {"timestamp": "2026-12-21T10:00:00Z", "event": "LoadGame", "Commander": "X", "Credits": 1},
+        {"timestamp": "2026-12-21T10:01:00Z", "event": "ColonisationContribution", "MarketID": 77,
+         "Contributions": [{"Name": "$steel_name;", "Amount": 10}]}]) + "\n")
+    log = C.EarningsLog()
+    log.update([j1, j2])
+    assert log.sessions()[0]["by_category"] == {"Colonization": 60_000}
+
+
+def test_overlay_colonization_progress():
+    import types
+    from voxpilot import commander as C, overlay as ov
+    c = C.Commander()
+    ctl = types.SimpleNamespace(commander=c)
+    assert ov.info_line(ctl, "colony") is None                     # no sites yet: nothing shown
+    c.feed({"timestamp": "2026-12-08T10:00:00Z", "event": "Docked", "MarketID": 5, "StarSystem": "HIP 9",
+            "StationName": "Orbital Construction Site: Hub", "StationType": "SpaceConstructionDepot"})
+    assert ov.info_line(ctl, "colony") == ("info", "COLONY  Hub (HIP 9)  ·  dock there to load its list")
+    c.feed({"timestamp": "2026-12-08T10:01:00Z", "event": "ColonisationConstructionDepot", "MarketID": 5,
+            "ConstructionProgress": 0.25, "ResourcesRequired": [
+                {"Name": "$steel_name;", "Name_Localised": "Steel", "RequiredAmount": 1000, "ProvidedAmount": 250}]})
+    c.feed({"timestamp": "2026-12-08T10:02:00Z", "event": "Cargo", "Vessel": "Ship",
+            "Inventory": [{"Name": "steel", "Count": 300}]})
+    c.feed({"timestamp": "2026-12-08T10:02:00Z", "event": "Loadout", "Ship": "type9", "CargoCapacity": 200})
+    assert ov.info_line(ctl, "colony") == ("info", "COLONY  Hub (HIP 9)  25.0%  ·  750 t to go  ·  300 t aboard  ·  "
+                                                   "3 trips")
+    assert "colony" in ov.INFO_KEYS and ov.info_keys({"info": ["colony", "net"]}) == ["net", "colony"]

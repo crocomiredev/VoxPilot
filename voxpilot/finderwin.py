@@ -1,7 +1,7 @@
 """Station finder page, styled like Elite's own panels.
 
 Type what you need (or ask your crew: "navigator, find the nearest station with a 4A FSD"),
-pick a result and plot a course to it in the galaxy map.
+pick a result and open the galaxy map with its system copied.
 """
 from __future__ import annotations
 
@@ -184,17 +184,16 @@ class FinderPanel(tk.Frame):
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.tree.bind("<Double-1>", lambda e: self.plot())
+        self.tree.bind("<Double-1>", lambda e: self.open_map())
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._sel_changed())
 
         # actions
         bot = tk.Frame(self, bg=ED["bg"])
         bot.pack(fill="x", padx=16, pady=(8, 4))
-        self.plot_btn = self._button(bot, "PLOT COURSE", self.plot, primary=True)
-        self.plot_btn.pack(side="left")
+        self.map_btn = self._button(bot, "OPEN GALAXY MAP", self.open_map, primary=True)
+        self.map_btn.pack(side="left")
         self._button(bot, "COPY SYSTEM NAME", self.copy).pack(side="left", padx=8)
         self._button(bot, "CLEAR RESULTS", self.clear).pack(side="left")
-        self._button(bot, "PLOT STEPS…", self.edit_steps).pack(side="right")
         self.status = tk.Label(self, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(10), anchor="w",
                                justify="left", wraplength=940)
         self.status.pack(fill="x", padx=16, pady=(2, 12))
@@ -289,7 +288,7 @@ class FinderPanel(tk.Frame):
             self._sel_changed()
 
     def select(self, index: int):
-        """Highlight a result (e.g. the one you asked the navigator to plot a course to)."""
+        """Highlight a result (e.g. the one you asked the navigator to take you to)."""
         iid = str(index)
         if self.tree.exists(iid):
             self.tree.selection_set(iid)
@@ -319,25 +318,22 @@ class FinderPanel(tk.Frame):
         if s:
             self.status.configure(text=f"{s.name} · {s.system} · {s.kind}"
                                        + (f" · {s.arrival:,.0f} ls from the star" if isinstance(s.arrival, (int, float))
-                                          else "") + ".   Double-click or PLOT COURSE to set it in the galaxy map.")
+                                          else "") + ".   Double-click or OPEN GALAXY MAP: the map opens with the system copied.")
 
-    def plot(self):
+    def open_map(self):
         s = self._selected()
         if not s:
             self.status.configure(text="Pick a station first.")
             return
         here = finder.same_system(self.ctl.whereabouts().system, s.system)
-        ok = self.ctl.plot_course(s, from_click=True)
+        ok = self.ctl.open_galaxy_map(s, from_click=True)
         if not ok:
             self.copy()
         elif here:
-            self.status.configure(text=f"You're already in {s.system}, so there's no route to plot. VoxPilot opened "
-                                       f"your navigation panel: select {s.name} there and lock it as your "
-                                       "destination (its name is copied).")
+            self.status.configure(text=f"You're already in {s.system}: {s.name} is in your navigation panel.")
         else:
-            self.status.configure(text=f"Plotting a course to {s.name}, {s.system} in Elite… (the galaxy map opens "
-                                       "and searches for it). If it doesn't land on the right button, adjust "
-                                       "PLOT STEPS.")
+            self.status.configure(text=f"Galaxy map opened with \"{s.system}\" copied: click the search box, press "
+                                       "Ctrl+V and plot the route.")
 
     def copy(self):
         s = self._selected()
@@ -348,49 +344,3 @@ class FinderPanel(tk.Frame):
         self.status.configure(text=f"Copied \"{s.system}\". In Elite's galaxy map, click the search box and press "
                                    "Ctrl+V.")
 
-    def edit_steps(self):
-        win = tk.Toplevel(self)
-        win.title("Plot course steps")
-        win.configure(bg=ED["bg"])
-        from .popups import popup
-        popup(win, self, 580, 640)
-        tk.Label(win, text="How VoxPilot plots a course in the galaxy map. It uses your Elite keys. "
-                           "Lengthen the waits if your PC loads the map slowly.",
-                 bg=ED["bg"], fg=ED["mid"], font=self.f(10), wraplength=520, justify="left").pack(anchor="w", padx=12,
-                                                                                               pady=(10, 4))
-        txt = tk.Text(win, bg=ED["panel"], fg=ED["bright"], insertbackground=ED["orange"], relief="flat",
-                      font=("Consolas", 10), height=16)
-        txt.pack(fill="both", expand=True, padx=12)
-        txt.insert("1.0", self.ctl.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS)
-        tk.Label(win, text="WHEN THE STATION IS IN THE SYSTEM YOU'RE ALREADY IN", bg=ED["bg"], fg=ED["mid"],
-                 font=self.f(9, True)).pack(anchor="w", padx=12, pady=(8, 2))
-        txt2 = tk.Text(win, bg=ED["panel"], fg=ED["bright"], insertbackground=ED["orange"], relief="flat",
-                       font=("Consolas", 10), height=6)
-        txt2.pack(fill="x", padx=12)
-        txt2.insert("1.0", self.ctl.settings.get("finder_insystem_steps") or finder.DEFAULT_INSYSTEM_STEPS)
-        row = tk.Frame(win, bg=ED["bg"])
-        row.pack(fill="x", padx=12, pady=10)
-        msg = tk.Label(win, text="", bg=ED["bg"], fg=ED["orange"], font=self.f(10), wraplength=520, justify="left")
-
-        def save():
-            steps = txt.get("1.0", "end").strip() + "\n"
-            steps2 = txt2.get("1.0", "end").strip() + "\n"
-            _acts, problems = finder.plot_actions(steps, self.ctl.elite_binds())
-            _a2, problems2 = finder.plot_actions(steps2, self.ctl.elite_binds())
-            problems = list(dict.fromkeys(problems + problems2))
-            self.ctl.settings["finder_plot_steps"] = "" if steps.strip() == finder.DEFAULT_PLOT_STEPS.strip() \
-                else steps
-            self.ctl.settings["finder_insystem_steps"] = "" if steps2.strip() == \
-                finder.DEFAULT_INSYSTEM_STEPS.strip() else steps2
-            self.ctl.save_settings()
-            msg.configure(text=("Saved. " + " ".join(problems)) if problems else "Saved.")
-
-        def reset():
-            txt.delete("1.0", "end")
-            txt.insert("1.0", finder.DEFAULT_PLOT_STEPS)
-            txt2.delete("1.0", "end")
-            txt2.insert("1.0", finder.DEFAULT_INSYSTEM_STEPS)
-
-        self._button(row, "SAVE", save, primary=True).pack(side="left")
-        self._button(row, "RESET TO DEFAULT", reset).pack(side="left", padx=8)
-        msg.pack(fill="x", padx=12, pady=(0, 10))

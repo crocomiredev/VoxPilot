@@ -1,16 +1,16 @@
-"""Ship HUD colour for Elite Dangerous.
+"""Ship HUD color for Elite Dangerous.
 
-Elite recolours its HUD with a 3×3 colour matrix in
+Elite recolors its HUD with a 3×3 color matrix in
     %LOCALAPPDATA%\\Frontier Developments\\Elite Dangerous\\Options\\Graphics\\GraphicsConfigurationOverride.xml
 
     <GraphicsConfig><GUIColour><Default>
       <LocalisationName>Standard</LocalisationName>
-      <MatrixRed>   1, 0, 0 </MatrixRed>     where the red   part of each HUD colour goes (R, G, B)
+      <MatrixRed>   1, 0, 0 </MatrixRed>     where the red   part of each HUD color goes (R, G, B)
       <MatrixGreen> 0, 1, 0 </MatrixGreen>   where the green part goes
       <MatrixBlue>  0, 0, 1 </MatrixBlue>    where the blue  part goes
     </Default></GUIColour></GraphicsConfig>
 
-So a HUD colour (r, g, b) becomes  r·MatrixRed + g·MatrixGreen + b·MatrixBlue.
+So a HUD color (r, g, b) becomes  r·MatrixRed + g·MatrixGreen + b·MatrixBlue.
 Elite reads it when the game starts. VoxPilot backs up the file before changing it,
 and keeps anything else in the file.
 """
@@ -26,7 +26,7 @@ from .profiles import DATA_DIR
 
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
-# colours of typical HUD elements before recolouring (approximate), for the preview
+# colors of typical HUD elements before recoloring (approximate), for the preview
 SAMPLES = {
     "hud": (1.0, 0.45, 0.0),        # the orange HUD itself
     "shield": (0.25, 0.6, 1.0),     # shields / blue elements
@@ -37,7 +37,7 @@ SAMPLES = {
 
 PRESETS = {
     "Standard orange": IDENTITY,
-    # community favourites (Elite forums / Arkku's HUD editor)
+    # community favorites (Elite forums / Arkku's HUD editor)
     "Ice blue": ((0.0, 0.17, 0.75), (0.37, 1.0, 0.0), (1.0, 0.0, 0.0)),
     "Blue, red enemies, green friends": ((0.0, 0.2, 1.0), (0.0, 1.0, 0.0), (0.5, 0.0, 0.0)),
     "Deep blue, green friends": ((0.2, 0.05, 2.0), (-0.15, 2.0, -0.5), (1.75, -1.0, -0.3)),
@@ -138,7 +138,7 @@ def override_path() -> Path:
 
 
 def transform(rgb, m) -> tuple:
-    """Apply a HUD colour matrix to an (r, g, b) colour (0–1); result is clamped to 0–1."""
+    """Apply a HUD color matrix to an (r, g, b) color (0–1); result is clamped to 0–1."""
     r, g, b = rgb
     out = [r * m[0][i] + g * m[1][i] + b * m[2][i] for i in range(3)]
     return tuple(max(0.0, min(1.0, v)) for v in out)
@@ -196,7 +196,7 @@ def _fmt(row) -> str:
 
 
 def write_matrix(matrix, path: Path | None = None, backup_dir: Path | None = None) -> dict:
-    """Save the HUD colour. Backs up the existing file and keeps everything else in it."""
+    """Save the HUD color. Backs up the existing file and keeps everything else in it."""
     path = path or override_path()
     tree, root, backup = _open_override(path, backup_dir)
     gui = root.find("GUIColour")
@@ -358,10 +358,10 @@ def _hue(rgb) -> float:
 
 
 def recolour_image(img, new_matrix, current_matrix=IDENTITY):
-    """Recolour the HUD in a screenshot the way Elite would.
+    """Recolor the HUD in a screenshot the way Elite would.
 
-    HUD pixels are found by colour (near the current HUD hue, saturated and bright).
-    Their original colours are recovered with the inverse of the matrix the screenshot
+    HUD pixels are found by color (near the current HUD hue, saturated and bright).
+    Their original colors are recovered with the inverse of the matrix the screenshot
     was taken with, then the new matrix is applied. Space, planets and the cockpit stay
     as they are. Needs Pillow + numpy; returns a new PIL image."""
     import numpy as np
@@ -372,7 +372,7 @@ def recolour_image(img, new_matrix, current_matrix=IDENTITY):
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     d = np.maximum(mx - mn, 1e-6)
     hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6.0
-    # HUD elements come in a few colours (main HUD, shields, hostiles, friendlies): find each one's hue
+    # HUD elements come in a few colors (main HUD, shields, hostiles, friendlies): find each one's hue
     # as the screenshot shows it, and weight pixels near any of them
     w = np.zeros(hue.shape, dtype=np.float32)
     seen = []
@@ -380,7 +380,7 @@ def recolour_image(img, new_matrix, current_matrix=IDENTITY):
         rgb = transform(SAMPLES[key], current_matrix)
         cmx, cmn = max(rgb), min(rgb)
         if cmx <= 0 or (cmx - cmn) / cmx < 0.35:
-            continue                  # a grey-ish element can't be told apart from the scene
+            continue                  # a gray-ish element can't be told apart from the scene
         target = _hue(rgb)
         if any(min(abs(target - t), 1 - abs(target - t)) < 0.02 for t in seen):
             continue

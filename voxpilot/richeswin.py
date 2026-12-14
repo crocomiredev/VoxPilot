@@ -88,8 +88,8 @@ class RichesPanel(tk.Frame):
 
         bot = tk.Frame(self, bg=ED["bg"])
         bot.pack(fill="x", padx=16, pady=(8, 4))
-        self._button(bot, "PLOT COURSE TO NEXT STOP", self.plot_next, primary=True).pack(side="left")
-        self._button(bot, "PLOT COURSE TO SELECTED", self.plot_selected).pack(side="left", padx=8)
+        self._button(bot, "GALAXY MAP: NEXT STOP", self.plot_next, primary=True).pack(side="left")
+        self._button(bot, "GALAXY MAP: SELECTED", self.plot_selected).pack(side="left", padx=8)
         self._button(bot, "COPY SYSTEM NAME", self.copy).pack(side="left")
         self._button(bot, "CLEAR ROUTE", self.clear).pack(side="left", padx=8)
         self.status = tk.Label(self, text="", bg=ED["bg"], fg=ED["mid"], font=self.f(10), anchor="w", justify="left",
@@ -225,7 +225,8 @@ class RichesPanel(tk.Frame):
     def plot_next(self):
         if self.ctl.riches_next():
             nxt = self.ctl.riches.next_system() if self.ctl.riches else None
-            self.status.configure(text=f"Plotting a course to {nxt.name}…" if nxt else "")
+            self.status.configure(text=f"Galaxy map opened with \"{nxt.name}\" copied: paste it into the search "
+                                            "with Ctrl+V." if nxt else "")
 
     def plot_selected(self):
         s = self._selected_system()
@@ -233,7 +234,8 @@ class RichesPanel(tk.Frame):
             self.status.configure(text="Pick a stop first.")
             return
         if self.ctl.riches_next(system=s.name):
-            self.status.configure(text=f"Plotting a course to {s.name}…")
+            self.status.configure(text=f"Galaxy map opened with \"{s.name}\" copied: paste it into the search with "
+                                       "Ctrl+V.")
 
     def copy(self):
         s = self._selected_system() or (self.ctl.riches.next_system() if self.ctl.riches else None)

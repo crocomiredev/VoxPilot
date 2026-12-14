@@ -57,7 +57,7 @@ APP_ACTIONS = {
     "finder_clear": "Clear the station search results",
     "riches_open": "Show the Road to Riches planner",
     "riches_plot": "Plot a Road to Riches route from here",
-    "riches_next": "Plot a course to the next Road to Riches stop",
+    "riches_next": "Open the galaxy map for the next Road to Riches stop",
     "riches_clear": "Clear the Road to Riches route",
     "test_mode_on": "Turn test mode on",
     "test_mode_off": "Turn test mode off",

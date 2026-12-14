@@ -1,8 +1,8 @@
 """Windows Speech Recognition engine (System.Speech), built into Windows.
 
-This is the same desktop recogniser VoiceAttack uses. It runs offline and needs
+This is the same desktop recognizer VoiceAttack uses. It runs offline and needs
 no download. It runs in a small PowerShell helper process that prints what it
-recognised. The microphone is whatever Windows has set as its default recording
+recognized. The microphone is whatever Windows has set as its default recording
 device.
 
 Grammars:
@@ -13,7 +13,7 @@ Grammars:
     (or always, if you tick "also try free dictation" - less accurate, usually not needed).
 It also waits longer at pauses, so "navigator open…" isn't cut off after "open".
 
-PRIVACY: Windows' desktop recogniser runs locally. VoxPilot never receives audio
+PRIVACY: Windows' desktop recognizer runs locally. VoxPilot never receives audio
 from it. Dictated text is matched to a command in memory and discarded right
 away: it's never shown, logged or saved.
 """

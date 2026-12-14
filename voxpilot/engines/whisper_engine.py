@@ -1,4 +1,4 @@
-"""Whisper engine via faster-whisper (MIT): the most accurate free recogniser.
+"""Whisper engine via faster-whisper (MIT): the most accurate free recognizer.
 
 Whisper transcribes freely, so VoxPilot snaps each utterance onto your closest
 command phrase and throws the raw transcript away. Only the matched command

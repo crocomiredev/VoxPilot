@@ -290,7 +290,7 @@ class LoadoutPanel(tk.Frame):
         sl = lo.slot(key)
         flt = self.filter_var.get().strip().lower()
         if sl.kind == "armour":
-            self.pick_lbl.configure(text="ARMOUR")
+            self.pick_lbl.configure(text="ARMOR")
             for i, bh in enumerate(lo.info["bulkheads"]):
                 if flt and flt not in bh["name"].lower():
                     continue
@@ -549,7 +549,7 @@ class LoadoutPanel(tk.Frame):
 
         head("AVERAGE COST")
         line("Hull", L.credits(t.hull_cost))
-        line("Armour", L.credits(t.armour_cost))
+        line("Armor", L.credits(t.armour_cost))
         line("Modules", L.credits(t.module_cost))
         line("Total", L.credits(t.total), bold=True)
         line("Rebuy (5%)", L.credits(t.rebuy))
@@ -611,7 +611,7 @@ class LoadoutPanel(tk.Frame):
         line("Jump range, full hold", f"{t.jump_laden:.2f} ly")
         line("Max single jump", f"{t.jump_max:.2f} ly")
         line("Shields", f"{t.shields:,.0f} MJ" if t.shields else "none")
-        line("Armour", f"{t.armour:,.0f}")
+        line("Armor", f"{t.armour:,.0f}")
         line("Cargo  ·  fuel", f"{t.cargo:,.0f} t  ·  {t.fuel:,.0f} t")
         line("Mass (hull + modules)", f"{t.mass:,.1f} t")
         y += 6

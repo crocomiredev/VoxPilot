@@ -37,13 +37,11 @@ DEFAULT_SETTINGS = {
     "finder_voice": True,          # "navigator, find the nearest ..." station searches by voice
     "finder_speak": True,          # crew reads out the nearest result
     "finder_open": True,           # open the Station finder window with the results
-    "finder_plot_steps": "",       # custom galaxy-map steps for "plot a course" (blank = default)
-    "finder_insystem_steps": "",   # steps when the station is in your current system (blank = default)
     "finder_role": "navigator",
     "riches": {},                  # road to riches planner choices (radius, min value, mapping, loop ...)
     "riches_announce": True,       # navigator tells you about each stop when you arrive    # who answers searches when you didn't say an activation word
     "hud_auto_apply": True,        # apply your ship's HUD theme when you switch ships
-    "match_hud": True,             # VoxPilot's own colours follow your ship's HUD colour
+    "match_hud": True,             # VoxPilot's own colors follow your ship's HUD color
     "hub_apps": [],                # your own apps/links on the hub: {"name", "target", "args"}
     "hub_geometry": "",
     "settings_version": 5,
@@ -151,6 +149,14 @@ class Store:
             if saved.get("settings_version", 1) < 5:  # 1.5.4: free dictation hurt Windows Speech accuracy
                 saved["settings_version"] = 5
                 saved["windows_dictation"] = False
+            # 1.35.0: VoxPilot no longer plots courses itself (it opens the galaxy map), so the custom plot steps
+            # and the old plotting voice lines go
+            for k in ("finder_plot_steps", "finder_insystem_steps"):
+                saved.pop(k, None)
+            vl = saved.get("voice_lines")
+            if isinstance(vl, dict):
+                for k in [k for k in vl if str(k).startswith("course.") or k == "search.nearest_plot"]:
+                    vl.pop(k, None)
             s.update(saved)
         except (OSError, ValueError):
             pass

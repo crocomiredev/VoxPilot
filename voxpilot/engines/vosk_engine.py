@@ -2,7 +2,7 @@
 
 PRIVACY
   * Microphone audio lives only in a small in-memory queue (a few seconds at
-    most) and is discarded right after the recogniser has read it.
+    most) and is discarded right after the recognizer has read it.
   * Nothing here writes audio or transcripts to disk, and nothing goes over
     the network.
   * Grammar mode: it can only output phrases from your command list or "[unk]".
@@ -138,7 +138,7 @@ class VoskListener(BaseListener):
                                 self._emit("partial", partial)
                                 if self.options.get("show_words"):
                                     self._emit("said_partial", partial.replace("[unk]", "").strip())
-                    del data  # audio is gone once the recogniser has read it
+                    del data  # audio is gone once the recognizer has read it
         except Exception as e:
             self._emit("error", f"Audio error: {e}")
         finally:

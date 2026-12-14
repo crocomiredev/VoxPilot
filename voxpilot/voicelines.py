@@ -1,17 +1,17 @@
-"""VoxPilot's own spoken lines (station search, plotting a course, Road to Riches), editable in
+"""VoxPilot's own spoken lines (station search, the galaxy map, Road to Riches), editable in
 Settings > Voice lines.
 
 Each line has a key, the words it says by default (one is picked at random if there are several) and the
-{placeholders} VoxPilot fills in, e.g. "Plotting a course to {system}, sir.". Your changes are saved in
-settings["voice_lines"]:
-    {"course.plotting": {"lines": ["Laying in a course for {system}."], "enabled": True}}
+{placeholders} VoxPilot fills in, e.g. "Galaxy map's open, sir. {system} is on the clipboard.". Your
+changes are saved in settings["voice_lines"]:
+    {"map.opened": {"lines": ["Map's up. Paste {system} in the search."], "enabled": True}}
 A key that isn't there uses the defaults. An empty list of lines, or enabled False, means silence.
 
 These lines are always spoken in the role's free voice (never ElevenLabs), because they change every time.
 
 trigger says what makes VoxPilot say the line:
     "voice"   only in answer to something you said
-    "both"    after a voice command, or after you click a button (e.g. Plot course in the Station finder)
+    "both"    after a voice command, or after you click a button (e.g. Open galaxy map in the Station finder)
     "auto"    on its own, when something happens in the game (e.g. arriving at a Road to Riches stop)
 Lines said after a click or a game event are skipped while settings["speak_unprompted"] is off.
 """
@@ -38,7 +38,7 @@ class LineDef:
     fields: dict = field(default_factory=dict)   # placeholder -> example value (also used for previews)
 
 
-GROUPS = ("Station search", "Plotting a course", "Road to Riches")
+GROUPS = ("Station search", "Galaxy map", "Road to Riches")
 
 CATALOGUE: tuple[LineDef, ...] = (
     # ---- station search ------------------------------------------------------------------------
@@ -71,43 +71,36 @@ CATALOGUE: tuple[LineDef, ...] = (
     LineDef("search.offline", "Station search", "Galaxy database unreachable",
             "VoxPilot couldn't reach the galaxy database (no internet, or the site is down).", "voice",
             ("I couldn't reach the galaxy database, sir.",)),
-    LineDef("search.nearest_plot", "Station search", "Nearest result, plotting",
-            '"Take me to the nearest…": the search found a station and VoxPilot plots a course to it.', "voice",
-            ("Nearest is {station} in {system}. Plotting a course, sir.",),
+    LineDef("search.nearest_map", "Station search", "Nearest result, opening the galaxy map",
+            '"Take me to the nearest…": the search found a station and VoxPilot opens the galaxy map with its '
+            'system copied.', "voice",
+            ("Nearest is {station} in {system}. Galaxy map's open and the system is on the clipboard, sir.",),
             {"station": "Jameson Memorial", "system": "Shinrarta Dezhra"}),
-    LineDef("search.nothing_to_plot", "Station search", "No results to plot to",
-            '"Plot a course to the nearest one" before any search.', "voice",
-            ("There's nothing to plot a course to yet, sir. Ask me to find something first.",)),
+    LineDef("search.nothing_to_plot", "Station search", "No results yet",
+            '"Take me to the nearest one" before any search.', "voice",
+            ("There's nothing to go to yet, sir. Ask me to find something first.",)),
     LineDef("search.only_n", "Station search", "Not that many results",
-            '"Plot a course to the fifth one" when there are fewer results.', "voice",
+            '"Take me to the fifth one" when there are fewer results.', "voice",
             ("I only have {count} results, sir.",),
             {"count": "3"}),
     LineDef("search.not_found", "Station search", "Station not in the results",
-            '"Plot a course to <name>" when that station isn\'t in the results.', "voice",
+            '"Take me to <name>" when that station isn\'t in the results.', "voice",
             ("I don't see {target} in the results, sir.",),
             {"target": "Jameson Memorial"}),
-    # ---- plotting a course ---------------------------------------------------------------------
-    LineDef("course.plotting", "Plotting a course", "Plotting a course",
-            "VoxPilot opens the galaxy map and plots a route to a system.", "both",
-            ("Plotting a course to {system}, sir.",),
+    # ---- galaxy map ---------------------------------------------------------------------------
+    LineDef("map.opened", "Galaxy map", "Galaxy map open",
+            "VoxPilot opens the galaxy map with a system's name on the clipboard (paste it into the search).",
+            "both",
+            ("Galaxy map's open, sir. {system} is on the clipboard.",),
             {"system": "Shinrarta Dezhra"}),
-    LineDef("course.plotted", "Plotting a course", "Course plotted",
-            "Elite has plotted the route.", "both",
-            ("Course plotted. {jumps_text}.",),
-            {"jumps": "3", "jumps_text": "3 jumps", "system": "Shinrarta Dezhra"}),
-    LineDef("course.not_confirmed", "Plotting a course", "Route not confirmed",
-            "No route turned up within 45 seconds (out of range, or the map didn't open).", "both",
-            ("I couldn't confirm the route to {system}, sir.",),
-            {"system": "Shinrarta Dezhra"}),
-    LineDef("course.docked", "Plotting a course", "Already docked there",
-            "You asked for a course to the station you're docked at.", "both",
+    LineDef("map.docked", "Galaxy map", "Already docked there",
+            "You asked to go to the station you're docked at.", "both",
             ("We're already docked at {station}, sir.",),
             {"station": "Jameson Memorial"}),
-    LineDef("course.in_system", "Plotting a course", "Already in that system",
-            "The station is in the system you're in, so VoxPilot opens the navigation panel instead.", "both",
-            ("We're already in {system}, sir. {arrival}I've opened the navigation panel so you can select it.",),
-            {"system": "Shinrarta Dezhra", "station": "Jameson Memorial", "light_seconds": "348",
-             "arrival": "Jameson Memorial is 348 light seconds from the star. "}),
+    LineDef("map.in_system", "Galaxy map", "Already in that system",
+            "The station is in the system you're in: it's in your navigation panel.", "both",
+            ("We're already in {system}, sir. {station} is in the navigation panel.",),
+            {"system": "Shinrarta Dezhra", "station": "Jameson Memorial"}),
     # ---- road to riches ------------------------------------------------------------------------
     LineDef("riches.planning", "Road to Riches", "Planning a route",
             '"Plot a road to riches", while the route is planned.', "voice",
@@ -130,10 +123,11 @@ CATALOGUE: tuple[LineDef, ...] = (
     LineDef("riches.done", "Road to Riches", "Route finished",
             '"Next riches system" when every stop has been reached.', "voice",
             ("That's the whole route done, sir. Time to cash in.",)),
-    LineDef("riches.next", "Road to Riches", "Plotting to the next stop",
-            '"Next riches system": VoxPilot plots a course to it. (Clicking Plot on the Road to Riches page says '
-            '"Plotting a course" instead.)', "voice",
-            ("Plotting a course to {system}, sir. Stop {stop} of {stops}, {bodies} bodies worth about {value}.",),
+    LineDef("riches.next", "Road to Riches", "Next stop",
+            '"Next riches system": VoxPilot opens the galaxy map with the next stop copied. (Clicking Open galaxy '
+            'map on the Road to Riches page says "Galaxy map open" instead.)', "voice",
+            ("Next stop is {system}, sir, on the clipboard. Stop {stop} of {stops}, {bodies} bodies worth about "
+             "{value}.",),
             {"system": "Col 285 Sector AB-C d13-2", "stop": "3", "stops": "12", "bodies": "4",
              "value": "9 million credits"}),
     LineDef("riches.arrived", "Road to Riches", "Arrived at a stop",

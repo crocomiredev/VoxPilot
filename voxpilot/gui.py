@@ -301,7 +301,7 @@ class App:
         ttk.Label(rp, text="…and reply", style="CardH3.TLabel").pack(side="left")
         self.reply_mode = tk.StringVar()
         self.reply_box = ttk.Combobox(rp, textvariable=self.reply_mode, state="readonly", width=24,
-                                      values=["Random acknowledgement", "Custom lines", "Silent"])
+                                      values=["Random acknowledgment", "Custom lines", "Silent"])
         self.reply_box.pack(side="left", padx=8)
         self.reply_box.bind("<<ComboboxSelected>>", lambda e: self.on_reply_change())
         self.reply_who = ttk.Label(rp, text="", style="CardDim.TLabel")
@@ -462,7 +462,7 @@ class App:
     # =====================================================================
     # Voices & replies tab
     # =====================================================================
-    REPLY_MODES = {"ack": "Random acknowledgement", "custom": "Custom lines", "none": "Silent"}
+    REPLY_MODES = {"ack": "Random acknowledgment", "custom": "Custom lines", "none": "Silent"}
 
     def _voices_tab(self):
         s = self.ctl.settings
@@ -595,7 +595,7 @@ class App:
             t.bind("<FocusOut>", lambda e, k=kind: self.on_role_lines(k))
             self.role_txt[kind] = t
         ttk.Label(right, text="One line per row; one is picked at random each time. Leave a box empty for silence. "
-                              "Commands set to \"Random acknowledgement\" use the first box.",
+                              "Commands set to \"Random acknowledgment\" use the first box.",
                   style="CardDim.TLabel", wraplength=560, justify="left").pack(anchor="w", pady=(6, 0))
 
     def refresh_roles(self):
@@ -852,7 +852,7 @@ class App:
     # --- per-command reply
     def _load_reply(self):
         r = (self.cur or {}).get("reply") or {"mode": "ack", "lines": []}
-        self.reply_mode.set(self.REPLY_MODES.get(r.get("mode", "ack"), "Random acknowledgement"))
+        self.reply_mode.set(self.REPLY_MODES.get(r.get("mode", "ack"), "Random acknowledgment"))
         self.reply_txt.configure(state="normal")
         self.reply_txt.delete("1.0", "end")
         self.reply_txt.insert("1.0", "\n".join(r.get("lines", [])))
@@ -874,7 +874,7 @@ class App:
         else:
             self.reply_txt.configure(state="disabled", fg=C["dim"])
             ack = ", ".join(f'"{a}"' for a in (role or {}).get("acks", [])[:3])
-            self.reply_hint.configure(text=(f"Says one of the role's acknowledgements: {ack}…" if mode == "ack" and ack
+            self.reply_hint.configure(text=(f"Says one of the role's acknowledgments: {ack}…" if mode == "ack" and ack
                                             else "No spoken reply." if mode == "none" else ""))
 
     def on_reply_change(self):
@@ -1052,16 +1052,16 @@ class App:
                            "and models are kept, and the old version is backed up first.",
                   style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
 
-        # --- colours
+        # --- colors
         col = ttk.Frame(right, style="Card.TFrame", padding=14)
         col.pack(fill="x", pady=(12, 0))
-        ttk.Label(col, text="Colours", style="CardH3.TLabel").pack(anchor="w")
+        ttk.Label(col, text="Colors", style="CardH3.TLabel").pack(anchor="w")
         self.match_hud_var = tk.BooleanVar(value=bool(s.get("match_hud", True)))
-        ttk.Checkbutton(col, text="Match VoxPilot's colours to your ship's HUD", variable=self.match_hud_var,
+        ttk.Checkbutton(col, text="Match VoxPilot's colors to your ship's HUD", variable=self.match_hud_var,
                         style="Card.TCheckbutton", command=self._match_hud_changed).pack(anchor="w", pady=(4, 0))
         self.match_hud_lbl = ttk.Label(col, text="", style="CardDim.TLabel", wraplength=420, justify="left")
         self.match_hud_lbl.pack(anchor="w", pady=(4, 0))
-        ttk.Label(col, text="Reads Elite's own HUD colour setting (the Classic method) and the theme VoxPilot's HUD "
+        ttk.Label(col, text="Reads Elite's own HUD color setting (the Classic method) and the theme VoxPilot's HUD "
                             "mod uses for the ship you're flying, and changes as you switch ships. Green, yellow, "
                             "red and blue keep their meaning. The in-game overlay has its own switch on the "
                             "In-game overlay tab.", style="CardDim.TLabel", wraplength=420, justify="left").pack(
@@ -1072,7 +1072,7 @@ class App:
         card.pack(fill="both", expand=True, pady=(12, 0))
         ttk.Label(card, text="Privacy", style="CardH3.TLabel").pack(anchor="w")
         for line in (
-            "• Every speech engine runs on this PC. Audio is held in memory only while it's recognised, then "
+            "• Every speech engine runs on this PC. Audio is held in memory only while it's recognized, then "
             "discarded. It's never recorded, saved or sent anywhere.",
             "• What you say is matched to a command in memory and thrown away. It's never logged or saved. "
             "If you turn on the option below, the last few words appear in the listener's ticker, on screen only.",
@@ -2095,7 +2095,7 @@ class App:
             keep.update(new)                               # keeps where the helpers panel is, the live info…
             self.ctl.settings["overlay"] = keep
             if getattr(self, "overlay", None) is not None:
-                self.overlay._last = None                  # redraw (its colour may have changed)
+                self.overlay._last = None                  # redraw (its color may have changed)
             self.ctl.save_settings()
 
         def check(key, text, parent):
@@ -2109,7 +2109,7 @@ class App:
         check("status", "Listening status (who's awake, push-to-talk)", f)
         check("commands", "Commands as they run", f)
         check("replies", "What the crew says", f)
-        check("match_hud", "Colour it like your ship's HUD (Elite's own colour setting and your ship's HUD theme)", f)
+        check("match_hud", "Color it like your ship's HUD (Elite's own color setting and your ship's HUD theme)", f)
         ttk.Label(f, text="Live information (exobiology sample distance, net profit, fuel, route…): pick it on the "
                           "Overlay info tab.", style="PanelDim.TLabel").pack(anchor="w", pady=(2, 0))
         ttk.Label(f, text="Look", style="PanelH3.TLabel").pack(anchor="w", pady=(10, 2))
@@ -2154,8 +2154,8 @@ class App:
         self._ship_colours(force=True)
 
     def _ship_colours(self, force: bool = False):
-        """Keep VoxPilot (and the in-game overlay) in your ship's HUD colour: checked every couple of seconds,
-        worked out again when the ship, the HUD themes or Elite's colour file change."""
+        """Keep VoxPilot (and the in-game overlay) in your ship's HUD color: checked every couple of seconds,
+        worked out again when the ship, the HUD themes or Elite's color file change."""
         from . import overlay as ov
         from . import shipcolours as sc
         s = self.ctl.settings
@@ -2168,10 +2168,10 @@ class App:
         except Exception as e:
             if not getattr(self, "_colour_err", False):
                 self._colour_err = True
-                self.ctl.log(f"Couldn't read your HUD colour: {e}", "dim")
+                self.ctl.log(f"Couldn't read your HUD color: {e}", "dim")
             return
         if sc.CURRENT["primary"] != before and getattr(self, "overlay", None) is not None:
-            self.overlay._last = None                     # redraw the HUD text in the new colour
+            self.overlay._last = None                     # redraw the HUD text in the new color
         if hasattr(self, "match_hud_lbl"):
             self.match_hud_lbl.configure(text=sc.summary() if app else "Off: VoxPilot stays HUD orange.")
         if sc.RECOLOURER.set_primary(sc.CURRENT["primary"] if app else None):
@@ -2537,7 +2537,7 @@ class App:
                 b.set_listening(data[1])
 
     # =====================================================================
-    # Station finder & HUD colour
+    # Station finder & HUD color
     # =====================================================================
     def open_finder(self):
         if self.shell is not None:
@@ -2549,7 +2549,7 @@ class App:
             return
         from .hudeditor import HudPage
         win = tk.Toplevel(self.root)
-        win.title("VoxPilot · Ship HUD colour")
+        win.title("VoxPilot · Ship HUD color")
         win.configure(bg=C["bg"])
         from .popups import popup
         popup(win, self.root, 1120, 680)

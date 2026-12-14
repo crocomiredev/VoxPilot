@@ -1,7 +1,7 @@
 """Settings > Voice lines: every line VoxPilot can say, in one place.
 
-The list on the left has each crew role's own lines (acknowledgements, when woken, ...), each command's reply,
-and VoxPilot's own lines for station searches, plotting a course and Road to Riches (voicelines.py). Pick one
+The list on the left has each crew role's own lines (acknowledgments, when woken, ...), each command's reply,
+and VoxPilot's own lines for station searches, the galaxy map and Road to Riches (voicelines.py). Pick one
 to edit its words on the right. The same role and command lines are also on the Voices & replies and
 Commands tabs; edits show on both.
 """
@@ -17,7 +17,7 @@ from .replies import GENERIC_ACKS, ROLE_LINE_KINDS, parse_lines, role_for
 from .theme import C, UF
 
 ROLE_WHEN = {
-    "acks": ("After a voice command whose reply is set to \"Random acknowledgement\".", "voice"),
+    "acks": ("After a voice command whose reply is set to \"Random acknowledgment\".", "voice"),
     "wake": ("When you say the activation word and pause (Activation words & listening > When woken: "
              "Role answers).", "voice"),
     "prompt": ("You said the activation word, then stayed quiet (Activation words & listening > If I pause).",
@@ -25,7 +25,7 @@ ROLE_WHEN = {
     "timeout": ("The listening window closes without a command (Activation words & listening > Sign off when the "
                 "listening window ends).", "voice"),
 }
-REPLY_MODES = {"ack": "Random acknowledgement", "custom": "Custom lines", "none": "Silent"}
+REPLY_MODES = {"ack": "Random acknowledgment", "custom": "Custom lines", "none": "Silent"}
 
 
 class VoiceLinesEditor(ttk.Frame):
@@ -52,8 +52,8 @@ class VoiceLinesEditor(ttk.Frame):
         self.unprompted_var = tk.BooleanVar(value=bool(s.get("speak_unprompted", True)))
         ttk.Checkbutton(sw, text="Also speak for actions that aren't voice commands", variable=self.unprompted_var,
                         style="Panel.TCheckbutton", command=self.on_unprompted).pack(anchor="w", pady=(4, 0))
-        ttk.Label(sw, text="For example clicking Plot course in the Station finder, Commander or Road to Riches "
-                           "pages (\"Plotting a course…\", \"Course plotted\"), or arriving at a Road to Riches stop. "
+        ttk.Label(sw, text="For example clicking Open galaxy map in the Station finder, Commander or Road to Riches "
+                           "pages (\"Galaxy map's open…\"), or arriving at a Road to Riches stop. "
                            "Lines you ask for by voice are still spoken when this is off.",
                   style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", padx=(24, 0))
 
@@ -193,7 +193,7 @@ class VoiceLinesEditor(ttk.Frame):
                 self.tree.delete(g)
         # VoxPilot's own lines
         for name in VL.GROUPS:
-            gid = "g:" + {"Station search": "search", "Plotting a course": "course",
+            gid = "g:" + {"Station search": "search", "Galaxy map": "map",
                           "Road to Riches": "riches"}.get(name, name)
             rows = [d for d in VL.CATALOGUE if d.group == name
                     and self._matches(d.label + " " + d.when, VL.lines(self.ctl.settings, d.key))]
@@ -309,7 +309,7 @@ class VoiceLinesEditor(ttk.Frame):
                                              "on the Commands tab.")
             elif mode == "ack":
                 self._set_text((role or {}).get("acks") or GENERIC_ACKS, editable=False)
-                self.hint_lbl.configure(text=f"Says one of {word.title() if word else 'the role'}'s acknowledgements "
+                self.hint_lbl.configure(text=f"Says one of {word.title() if word else 'the role'}'s acknowledgments "
                                              "(edit them under Crew roles), or pick Custom lines.")
             else:
                 self._set_text([], editable=False)

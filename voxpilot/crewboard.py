@@ -51,7 +51,7 @@ def ease_in_out(t: float) -> float:
 
 
 def mix(c1: str, c2: str, t: float) -> str:
-    """Blend two #rrggbb colours (t=0 → c1, t=1 → c2)."""
+    """Blend two #rrggbb colors (t=0 → c1, t=1 → c2)."""
     t = max(0.0, min(1.0, t))
     a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]

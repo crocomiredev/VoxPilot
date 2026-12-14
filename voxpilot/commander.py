@@ -1,5 +1,5 @@
 """What Elite's journal says about you, kept up to date for the commander pages: engineering materials,
-mining, earnings this session, your fleet carrier and colonisation construction sites.
+mining, earnings this session, your fleet carrier and colonization construction sites.
 
 Pure logic: feed() takes journal events one at a time (from journal.JournalWatcher), prime() rebuilds the
 picture from your recent journals at startup. Nothing here writes to the game's files.
@@ -24,7 +24,7 @@ def _ts(ev) -> float:
 
 
 def _loc(d: dict, key: str = "Name") -> str:
-    """The readable name: Elite's localised one if there is one."""
+    """The readable name: Elite's localized one if there is one."""
     return str(d.get(key + "_Localised") or d.get(key) or "").strip()
 
 
@@ -196,14 +196,26 @@ INCOME = {
     "SellOrganicData": ("Exobiology", lambda ev: sum(int(b.get("Value", 0)) + int(b.get("Bonus", 0))
                                                      for b in ev.get("BioData", []))),
     "ShipyardSell": ("Ships & modules", lambda ev: ev.get("ShipPrice", 0)),
+    "SellShipOnRebuy": ("Ships & modules", lambda ev: ev.get("ShipPrice", 0)),
     "ModuleSell": ("Ships & modules", lambda ev: ev.get("SellPrice", 0)),
     "ModuleSellRemote": ("Ships & modules", lambda ev: ev.get("SellPrice", 0)),
     "SellDrones": ("Trade", lambda ev: ev.get("TotalSale", 0)),
     "SearchAndRescue": ("Missions", lambda ev: ev.get("Reward", 0)),
     "DatalinkVoucher": ("Vouchers", lambda ev: 0),
     "CommunityGoalReward": ("Missions", lambda ev: ev.get("Reward", 0)),
-    "CarrierBankTransfer": ("Carrier", lambda ev: ev.get("Withdraw", 0)),
+    "PowerplaySalary": ("Missions", lambda ev: ev.get("Amount", 0)),
+    "SellMicroResources": ("On foot", lambda ev: ev.get("Price", 0)),
+    "SellSuit": ("On foot", lambda ev: ev.get("Price", 0)),
+    "SellWeapon": ("On foot", lambda ev: ev.get("Price", 0)),
+    "CancelTaxi": ("Running costs", lambda ev: ev.get("Refund", 0)),
+    "CancelDropship": ("Running costs", lambda ev: ev.get("Refund", 0)),
+    # selling the old ship or module when you buy a new one in its place
+    "ShipyardBuy": ("Ships & modules", lambda ev: ev.get("SellPrice", 0) if ev.get("SellOldShip") else 0),
+    "ModuleBuy": ("Ships & modules", lambda ev: ev.get("SellPrice", 0) if ev.get("SellItem") else 0),
 }
+# Moving credits between you and your fleet carrier (CarrierBankTransfer) isn't earning or spending: it's your
+# money either way, so it's left out. Deliveries to colonization construction sites are paid by the site
+# (ColonisationContribution, at each commodity's price on the site's list): see Session.feed.
 SPENDING = {
     "MarketBuy": ("Trade", lambda ev: ev.get("TotalCost", 0)),
     "BuyDrones": ("Running costs", lambda ev: ev.get("TotalCost", 0)),
@@ -223,20 +235,35 @@ SPENDING = {
     "EngineerContribution": ("Running costs", lambda ev: ev.get("Credits", 0) if ev.get("Type") == "Credits" else 0),
     "CrewHire": ("Crew", lambda ev: ev.get("Cost", 0)),
     "NpcCrewPaidWage": ("Crew", lambda ev: ev.get("Amount", 0)),
-    "CarrierBankTransfer": ("Carrier", lambda ev: ev.get("Deposit", 0)),
-    "CarrierDepositFuel": ("Carrier", lambda ev: 0),
     "PowerplayFastTrack": ("Running costs", lambda ev: ev.get("Cost", 0)),
+    "PayLegacyFines": ("Rebuys & fines", lambda ev: ev.get("Amount", 0)),
+    "ModuleRetrieve": ("Ships & modules", lambda ev: ev.get("Cost", 0)),
+    "ModuleStore": ("Ships & modules", lambda ev: ev.get("Cost", 0)),
+    "BuyExplorationData": ("Exploration", lambda ev: ev.get("Cost", 0)),
+    "BuyTradeData": ("Trade", lambda ev: ev.get("Cost", 0)),
+    "BuyMicroResources": ("On foot", lambda ev: ev.get("TotalCost", ev.get("Price", 0))),
+    "BuySuit": ("On foot", lambda ev: ev.get("Price", 0)),
+    "BuyWeapon": ("On foot", lambda ev: ev.get("Price", 0)),
+    "UpgradeSuit": ("On foot", lambda ev: ev.get("Cost", 0)),
+    "UpgradeWeapon": ("On foot", lambda ev: ev.get("Cost", 0)),
+    "BookTaxi": ("Running costs", lambda ev: ev.get("Cost", 0)),
+    "BookDropship": ("Running costs", lambda ev: ev.get("Cost", 0)),
+    "CarrierBuy": ("Carrier", lambda ev: ev.get("Price", 0)),
 }
 
 
 class Session:
     """Credits in and out since the game was loaded (or since you pressed reset)."""
 
-    def __init__(self):
+    def __init__(self, pay: dict | None = None):
+        # kept across sessions (the hold and the construction sites outlive a game session):
+        self.pay: dict = {} if pay is None else pay     # construction site MarketID -> {commodity id: credits per t}
+        self.cost: dict = {}                            # commodity id -> [tonnes bought, average price paid]
         self.reset()
 
     def reset(self, at: float | None = None):
         self.started = at or time.time()
+        self.loaded = at is not None            # started at a game load (else it starts at the first event seen)
         self.last = self.started                # time of the latest journal event in this session
         self.ended: float | None = None         # when the game was closed (the session is over)
         self.entries: list[tuple] = []          # (time, category, amount, what)
@@ -254,7 +281,19 @@ class Session:
         if e == "Shutdown":
             self.end(t)
             return True
+        if not self.loaded and t < self.started:
+            self.started = t                     # a journal that continues a session (no LoadGame in it)
         self.last = max(self.last, t)
+        if e == "Died":
+            self.pending = {k: 0 for k in self.pending}     # unredeemed vouchers are lost with the ship
+            self.cost.clear()                               # and so is the cargo
+            return True
+        if e == "ColonisationConstructionDepot":
+            self.pay[str(ev.get("MarketID"))] = {commodity_id(r.get("Name")): int(r.get("Payment", 0) or 0)
+                                                 for r in ev.get("ResourcesRequired", [])}
+            return False
+        if e == "ColonisationContribution":
+            return self._delivered(ev, t)
         if e == "Bounty":
             self.pending["Bounties"] += int(ev.get("TotalReward", ev.get("Reward", 0)) or 0)
             return True
@@ -273,15 +312,23 @@ class Session:
                 if key:
                     self.pending[key] = max(0, self.pending[key] - amt)
             if amt:
-                self.entries.append((t, cat, amt, self._what(ev)))
+                self.entries.append((t, cat, amt, self._what(ev, True)))
                 changed = True
             if e == "MarketSell":
-                self.trade_profit += int(ev.get("TotalSale", 0)) - int(ev.get("AvgPricePaid", 0)) * int(ev.get("Count", 0))
+                n = int(ev.get("Count", 0) or 0)
+                self.trade_profit += int(ev.get("TotalSale", 0)) - int(ev.get("AvgPricePaid", 0)) * n
+                self._used(commodity_id(ev.get("Type")), n)
+        if e == "MarketBuy":
+            self._bought(commodity_id(ev.get("Type")), int(ev.get("Count", 0) or 0),
+                         int(ev.get("BuyPrice", 0) or 0) or (int(ev.get("TotalCost", 0) or 0)
+                                                             // max(1, int(ev.get("Count", 1) or 1))))
+        elif e == "EjectCargo":
+            self._used(commodity_id(ev.get("Type")), int(ev.get("Count", 0) or 0))
         if e in SPENDING:
             cat, fn = SPENDING[e]
             amt = int(fn(ev) or 0)
             if amt:
-                self.entries.append((t, cat, -amt, self._what(ev)))
+                self.entries.append((t, cat, -amt, self._what(ev, False)))
                 changed = True
         if e == "MissionCompleted" and ev.get("Donated"):
             self.entries.append((t, "Missions", -int(ev["Donated"]), "Donation"))
@@ -289,18 +336,71 @@ class Session:
         del self.entries[:-2000]
         return changed
 
+    # ---- what your cargo cost (for the profit on colonization deliveries)
+    def _bought(self, cid: str, n: int, price: int):
+        if not cid or n <= 0:
+            return
+        have, avg = self.cost.get(cid, (0, 0))
+        self.cost[cid] = [have + n, (have * avg + n * price) / (have + n)]
+
+    def _used(self, cid: str, n: int) -> float | None:
+        """n tonnes left the hold: their average price paid, or None if VoxPilot didn't see them bought."""
+        c = self.cost.get(cid)
+        if not c or n <= 0:
+            return None
+        avg = c[1]
+        c[0] -= n
+        if c[0] <= 0:
+            self.cost.pop(cid, None)
+        return avg
+
+    def _delivered(self, ev: dict, t: float) -> bool:
+        """A delivery to a colonization construction site: the site pays each commodity's price on its list."""
+        prices = self.pay.get(str(ev.get("MarketID"))) or {}
+        total = profit = 0
+        known = True
+        tonnes, names = 0, []
+        for c in ev.get("Contributions", []):
+            cid, n = commodity_id(c.get("Name")), int(c.get("Amount", 0) or 0)
+            if n <= 0:
+                continue
+            tonnes += n
+            names.append(_commodity(c))
+            price = prices.get(cid)
+            paid = self._used(cid, n)
+            if price is None:
+                known = False
+                continue
+            total += price * n
+            if paid is not None:
+                profit += round((price - paid) * n)
+        if not tonnes:
+            return False
+        what = f"Delivered {tonnes:,} t " + (names[0] if len(names) == 1 else f"({len(names)} commodities)")
+        if total:
+            self.entries.append((t, "Colonization", total, what))
+            self.trade_profit += profit
+        elif not known:
+            self.entries.append((t, "Colonization", 0, what + " (dock at the site again to see its price list)"))
+        return True
+
     @staticmethod
-    def _what(ev) -> str:
+    def _what(ev, income: bool = True) -> str:
         e = ev.get("event")
+        if e == "ShipyardBuy":
+            ship = lambda k: str(ev.get(k + "_Localised") or ev.get(k) or "").replace("_", " ").title()
+            return f"Sold your {ship('SellOldShip')}" if income else f"Bought a {ship('ShipType')}"
+        if e == "ModuleBuy":
+            return ("Sold " + _loc(ev, "SellItem")) if income else _loc(ev, "BuyItem")
         if e in ("MarketSell", "MarketBuy"):
             return f"{ev.get('Count', '')} t {_commodity(ev, 'Type')}"
         if e == "MissionCompleted":
             return _loc(ev, "LocalisedName") or ev.get("Name", "Mission")
         if e == "RedeemVoucher":
             return f"{ev.get('Type', '').title()} vouchers"
-        if e in ("ModuleBuy", "ModuleSell", "ModuleSellRemote"):
-            return _loc(ev, "BuyItem" if e == "ModuleBuy" else "SellItem")
-        if e in ("ShipyardBuy", "ShipyardSell"):
+        if e in ("ModuleSell", "ModuleSellRemote"):
+            return _loc(ev, "SellItem")
+        if e == "ShipyardSell":
             return str(ev.get("ShipType_Localised") or ev.get("ShipType") or "")
         return re.sub(r"(?<!^)([A-Z])", r" \1", e)
 
@@ -338,15 +438,17 @@ class EarningsLog:
     that continues a session (Elite splits long ones into .02, .03 files) is joined onto it. Each journal is
     read once, unless it has grown since."""
 
-    EVENTS = tuple(INCOME) + tuple(SPENDING) + ("LoadGame", "Shutdown", "Bounty", "FactionKillBond", "FSDJump",
-                                                "Docked", "Undocked", "Touchdown", "Liftoff")
+    EVENTS = tuple(dict.fromkeys(tuple(INCOME) + tuple(SPENDING) + (
+        "LoadGame", "Shutdown", "Bounty", "FactionKillBond", "FSDJump", "Docked", "Undocked", "Touchdown", "Liftoff",
+        "Died", "EjectCargo", "ColonisationConstructionDepot", "ColonisationContribution")))
     MAX_ENTRIES = 3000                 # per session, newest kept
+    VERSION = 2                        # what's counted changed: journals read under an older version are read again
 
     def __init__(self):
         self.files: dict = {}           # journal file name -> {"sig": [size, mtime], "segments": [...]}
+        self.pay: dict = {}             # construction site MarketID -> {commodity id: credits per tonne}
 
-    @staticmethod
-    def _segments(events) -> list[dict]:
+    def _segments(self, events) -> list[dict]:
         """Cut one journal's events at each game load: [{"load": {...} or None, "first", "last", "entries",
         "trade_profit"}]. A segment without "load" continues the session from the journal before."""
         segs, sess, cur = [], None, None
@@ -366,7 +468,7 @@ class EarningsLog:
                            "first": t, "last": t, "entries": [], "trade_profit": 0}
                 else:
                     cur = {"load": None, "first": t, "last": t, "entries": [], "trade_profit": 0}
-                sess = Session()
+                sess = Session(self.pay)
             if ev.get("event") == "Shutdown":
                 cur["shutdown"] = True
             sess.feed(ev)
@@ -431,13 +533,14 @@ class EarningsLog:
         return list(reversed(result))
 
     def to_dict(self) -> dict:
-        return {"files": self.files}
+        return {"v": self.VERSION, "files": self.files, "pay": self.pay}
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "EarningsLog":
         log = cls()
-        if d:
+        if d and d.get("v") == cls.VERSION:
             log.files = dict(d.get("files") or {})
+            log.pay = dict(d.get("pay") or {})
         return log
 
 
@@ -528,52 +631,193 @@ class Carrier:
         return t - (now or time.time())
 
 
-# ---- colonisation ------------------------------------------------------------------------
+# ---- colonization ------------------------------------------------------------------------
+def commodity_id(raw) -> str:
+    """Elite's own name for a commodity, the same in every event: "$aluminium_name;", "aluminium" and
+    "Aluminium" are all "aluminium". The readable names can differ from it (Agri-Medicines is
+    "agriculturalmedicines"), so holds and construction lists are matched on this."""
+    return norm(re.sub(r"^\$|_name;$", "", str(raw or "")))
+
+
+def is_construction_site(name: str = "", station_type: str = "") -> bool:
+    """A colonization construction site (or the System Colonization Ship) from its Docked name and type."""
+    n, t = str(name or "").lower(), str(station_type or "").lower()
+    return "construction" in t or "construction site" in n or "colonisationship" in n or "colonisation ship" in n
+
+
 class Colony:
+    """Your colonies (systems you've claimed) and every construction site you've docked at, from the journal."""
+
     def __init__(self):
-        self.depots: dict = {}                 # MarketID -> {"name","system","progress","complete","failed","resources","updated"}
-        self.stations: dict = {}               # MarketID -> (station, system), from Docked events
-        self.claims: list[str] = []
+        self.depots: dict = {}       # MarketID -> {"name","system","progress","complete","failed","resources","updated"}
+        self.stations: dict = {}     # MarketID -> (station, system), from Docked events
+        self.station_types: dict = {}  # MarketID -> Elite's StationType
+        self.claims: list[str] = []  # systems you've claimed, oldest first
+        self.claimed_at: dict = {}   # system -> when you claimed it
+        self.beacons: dict = {}      # system -> body the beacon was deployed at
+        self.docked_mid = None       # MarketID of the station you're docked at (None in flight)
+
+    # what's where
+    def colonies(self) -> list[dict]:
+        """Your colonies, newest claim first: {"system", "claimed", "beacon", "sites", "building", "built",
+        "stations"} (sites: the construction sites there, building: not finished, built: finished;
+        stations: stations there you've docked at that aren't construction sites)."""
+        out = []
+        for sysname in reversed(self.claims):
+            key = norm(sysname)
+            sites = [(mid, d) for mid, d in self.depots.items() if norm(d.get("system")) == key]
+            stations = sorted({n for mid, (n, s) in self.stations.items()
+                               if norm(s) == key and mid not in self.depots
+                               and not is_construction_site(n, self.station_types.get(mid, ""))})
+            out.append({"system": sysname, "claimed": self.claimed_at.get(sysname), "beacon": self.beacons.get(sysname, ""),
+                        "sites": sites, "building": [x for x in sites if not x[1]["complete"] and not x[1]["failed"]],
+                        "built": [x for x in sites if x[1]["complete"]], "stations": stations})
+        return out
+
+    def is_yours(self, depot: dict) -> bool:
+        return norm(depot.get("system")) in {norm(c) for c in self.claims}
+
+    def active(self):
+        """(MarketID, depot) to follow right now: the site you're docked at, else the newest unfinished one
+        (yours first), or None."""
+        if self.docked_mid in self.depots:
+            return self.docked_mid, self.depots[self.docked_mid]
+        open_ = [(mid, d) for mid, d in self.depots.items() if not d["complete"] and not d["failed"]]
+        if not open_:
+            return None
+        open_.sort(key=lambda kv: (not self.is_yours(kv[1]), -kv[1]["updated"]))
+        return open_[0]
+
+    def _depot(self, mid) -> dict:
+        d = self.depots.get(mid)
+        if d is None:
+            name, system = self.stations.get(mid, ("", ""))
+            d = self.depots[mid] = {"name": name, "system": system, "progress": 0.0, "complete": False,
+                                    "failed": False, "resources": [], "updated": 0.0}
+        return d
+
+    def _arrived(self, ev: dict) -> bool:
+        mid = ev.get("MarketID")
+        if not mid:
+            return False
+        name = ev.get("StationName_Localised") or ev.get("StationName", "")
+        self.stations[mid] = (name, ev.get("StarSystem", ""))
+        self.station_types[mid] = str(ev.get("StationType") or "")
+        self.docked_mid = mid
+        d = self.depots.get(mid)
+        if d is None and is_construction_site(ev.get("StationName", "") + " " + name, ev.get("StationType", "")):
+            d = self._depot(mid)                  # listed now; its needs arrive with the depot event
+            d["updated"] = _ts(ev)
+        if d is not None:
+            d["name"], d["system"] = self.stations[mid]
+            return True
+        return False
 
     def feed(self, ev: dict) -> bool:
         e = ev.get("event")
-        if e == "Docked" and ev.get("MarketID"):
-            self.stations[ev["MarketID"]] = (ev.get("StationName_Localised") or ev.get("StationName", ""),
-                                             ev.get("StarSystem", ""))
-            d = self.depots.get(ev["MarketID"])
-            if d:
-                d["name"], d["system"] = self.stations[ev["MarketID"]]
-            return bool(d)
+        if e == "Docked":
+            return self._arrived(ev)
+        if e == "Location":
+            if ev.get("Docked"):
+                return self._arrived(ev)
+            self.docked_mid = None
+            return False
+        if e in ("Undocked", "Died", "LoadGame"):
+            changed = self.docked_mid in self.depots
+            self.docked_mid = None
+            return changed
         if e == "ColonisationConstructionDepot":
             mid = ev.get("MarketID")
+            d = self._depot(mid)
             name, system = self.stations.get(mid, ("", ""))
-            res = [{"name": _commodity(r), "required": int(r.get("RequiredAmount", 0)),
-                    "provided": int(r.get("ProvidedAmount", 0)), "payment": int(r.get("Payment", 0))}
-                   for r in ev.get("ResourcesRequired", [])]
-            self.depots[mid] = {"name": name or (self.depots.get(mid) or {}).get("name", ""),
-                                "system": system or (self.depots.get(mid) or {}).get("system", ""),
-                                "progress": float(ev.get("ConstructionProgress", 0)),
-                                "complete": bool(ev.get("ConstructionComplete")),
-                                "failed": bool(ev.get("ConstructionFailed")), "resources": res, "updated": _ts(ev)}
+            d["resources"] = [{"name": _commodity(r), "id": commodity_id(r.get("Name")),
+                               "required": int(r.get("RequiredAmount", 0)), "provided": int(r.get("ProvidedAmount", 0)),
+                               "payment": int(r.get("Payment", 0))} for r in ev.get("ResourcesRequired", [])]
+            d.update(name=name or d["name"], system=system or d["system"],
+                     progress=float(ev.get("ConstructionProgress", 0)), complete=bool(ev.get("ConstructionComplete")),
+                     failed=bool(ev.get("ConstructionFailed")), updated=_ts(ev))
             return True
         if e == "ColonisationContribution":
             d = self.depots.get(ev.get("MarketID"))
             if not d:
                 return False
             for c in ev.get("Contributions", []):
-                name = _commodity(c)
+                cid = commodity_id(c.get("Name"))
                 for r in d["resources"]:
-                    if norm(r["name"]) == norm(name):
+                    if r.get("id", commodity_id(r["name"])) == cid or norm(r["name"]) == norm(_commodity(c)):
                         r["provided"] = min(r["required"], r["provided"] + int(c.get("Amount", 0)))
             total = sum(r["required"] for r in d["resources"]) or 1
             d["progress"] = sum(r["provided"] for r in d["resources"]) / total
+            d["updated"] = _ts(ev)
             return True
         if e == "ColonisationSystemClaim":
             sysname = ev.get("StarSystem", "")
             if sysname and sysname not in self.claims:
                 self.claims.append(sysname)
+            if sysname:
+                self.claimed_at[sysname] = _ts(ev)
+            return True
+        if e == "ColonisationSystemClaimRelease":
+            sysname = ev.get("StarSystem", "")
+            if sysname in self.claims:
+                self.claims.remove(sysname)
+            self.claimed_at.pop(sysname, None)
+            self.beacons.pop(sysname, None)
+            return True
+        if e == "ColonisationBeaconDeployed":
+            sysname = ev.get("StarSystem", "")
+            if sysname:
+                if sysname not in self.claims:     # a claim from before your journals (or another PC)
+                    self.claims.append(sysname)
+                self.beacons[sysname] = ev.get("BodyName", "") or ""
             return True
         return False
+
+
+COLONY_EVENTS = ("Docked", "Location", "ColonisationConstructionDepot", "ColonisationContribution",
+                 "ColonisationSystemClaim", "ColonisationSystemClaimRelease", "ColonisationBeaconDeployed")
+_SLIM = ("timestamp", "event", "MarketID", "StationName", "StationName_Localised", "StationType", "StarSystem",
+         "Docked")
+
+
+def colony_history(store=None, journal_files=None) -> Colony:
+    """Your colonies and construction sites from ALL your journals (claims and sites can be months old), so
+    the Colonization page never loses them. Each journal is read once (the colonization lines are kept in
+    VoxPilot's data), unless it has grown since."""
+    from . import journal
+    files = journal.journals() if journal_files is None else journal_files
+    cache = (store.load_data("colony_log") if store else None) or {}
+    if cache.get("v") != 1:
+        cache = {"v": 1, "files": {}}
+    old, cached, changed = cache.get("files") or {}, {}, False
+    for f in files:
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        sig = [st.st_size, int(st.st_mtime)]
+        hit = old.get(f.name)
+        if not hit or hit.get("sig") != sig:
+            evs = []
+            for ev in journal.read_events(f, COLONY_EVENTS):
+                if ev.get("event") in ("Docked", "Location"):
+                    if ev.get("event") == "Location" and not ev.get("Docked"):
+                        continue
+                    ev = {k: ev[k] for k in _SLIM if k in ev}
+                evs.append(ev)
+            hit, changed = {"sig": sig, "events": evs}, True
+        cached[f.name] = hit
+    if store and (changed or set(cached) != set(old)):
+        try:
+            store.save_data("colony_log", {"v": 1, "files": cached})
+        except OSError:
+            pass
+    col = Colony()
+    for name in cached:                           # in the journals' own order (oldest first)
+        for ev in cached[name]["events"]:
+            col.feed(ev)
+    col.docked_mid = None                         # where you are now comes from the live journal
+    return col
 
 
 # ---- exobiology ---------------------------------------------------------------------------
@@ -596,7 +840,7 @@ def species_info(key: str = "", name: str = "") -> dict | None:
 
 
 def colony_range(genus: str) -> int:
-    """Metres between samples of one species (the Codex's colony range)."""
+    """Meters between samples of one species (the Codex's colony range)."""
     r = exo_data()["range"]
     g = str(genus or "")
     return r.get(g) or next((v for k, v in r.items() if g.lower().startswith(k.lower())), 100)
@@ -608,7 +852,7 @@ def genus_values(genus: str) -> tuple[int, int]:
 
 
 def surface_distance(a: tuple, b: tuple, radius: float) -> float:
-    """Metres between two (latitude, longitude) points on a body of this radius (m)."""
+    """Meters between two (latitude, longitude) points on a body of this radius (m)."""
     import math
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
@@ -617,7 +861,7 @@ def surface_distance(a: tuple, b: tuple, radius: float) -> float:
 
 class Exobio:
     """Biological signals in the system, the species you're sampling (and how far you are from your previous
-    samples), and analysed data you haven't sold yet."""
+    samples), and analyzed data you haven't sold yet."""
 
     def __init__(self):
         self.system = ""
@@ -783,7 +1027,7 @@ class Exobio:
         return out
 
     def distances(self) -> list[float]:
-        """Metres from where you are now to each previous sample of the species you're sampling."""
+        """Meters from where you are now to each previous sample of the species you're sampling."""
         if not (self.current and self.position):
             return []
         here = (self.position["lat"], self.position["lon"])
@@ -791,7 +1035,7 @@ class Exobio:
 
 
 class BioHistory:
-    """Every species you've analysed (all three samples), from all your journals: which body, in which system.
+    """Every species you've analyzed (all three samples), from all your journals: which body, in which system.
     ScanOrganic only gives the body's number, so its name comes from Touchdown/ApproachBody/Disembark.
     Old journals don't change, so each file is read once (the result is saved with the other VoxPilot data)."""
 
@@ -854,7 +1098,7 @@ class BioHistory:
         return changed
 
     def analysed(self, species: str, body_name: str = "", system_address=None, body_id=None) -> bool:
-        """Have you analysed this species on this body? Matched by Elite's ids when known, else by body name."""
+        """Have you analyzed this species on this body? Matched by Elite's ids when known, else by body name."""
         sp = str(species).lower()
         if system_address is not None and body_id is not None and (system_address, body_id, sp) in self.done:
             return True
@@ -864,7 +1108,7 @@ class BioHistory:
         return False
 
     def analysed_any(self, body_name: str = "", system_address=None, body_id=None) -> bool:
-        """Have you analysed any species on this body?"""
+        """Have you analyzed any species on this body?"""
         if system_address is not None and body_id is not None and \
                 any(a == system_address and b == body_id for a, b, _s in self.done):
             return True
@@ -918,7 +1162,7 @@ class BioHistory:
 
 
 def bio_history(store=None, journal_files=None) -> BioHistory:
-    """Your analysed species, kept up to date from the journals (and saved in VoxPilot's data, if `store`)."""
+    """Your analyzed species, kept up to date from the journals (and saved in VoxPilot's data, if `store`)."""
     from . import journal
     h = BioHistory.from_dict(store.load_data("exobio_history") if store else None)
     files = journal.journals() if journal_files is None else journal_files
@@ -1088,6 +1332,8 @@ class Commander:
     combat: Combat = field(default_factory=Combat)
     exploration: Exploration = field(default_factory=Exploration)
     cargo: dict = field(default_factory=dict)          # what's in your hold: name -> tonnes
+    cargo_ids: dict = field(default_factory=dict)      # Elite's commodity id -> the name used in `cargo`
+    cargo_known: bool = False                          # seen a full list of the hold (journal or Cargo.json)
     cargo_capacity: int | None = None
     credits: int | None = None
     docked: tuple | None = None                         # (station, system) while docked
@@ -1097,16 +1343,99 @@ class Commander:
     body: str = ""                                      # the planet you're near or on, from Status.json
     version: int = 0
 
+    # ---- the hold
+    def held(self, item) -> int:
+        """Tonnes of a commodity in your hold. item: a name ("Agri-Medicines"), Elite's id
+        ("agriculturalmedicines", "$agriculturalmedicines_name;") or a construction resource {"id", "name"}."""
+        if isinstance(item, dict):
+            cid, name = item.get("id") or commodity_id(item.get("name")), item.get("name", "")
+        else:
+            cid, name = commodity_id(item), str(item or "")
+        disp = self.cargo_ids.get(cid)
+        if disp is None and name:
+            k = norm(name)
+            disp = next((d for d in self.cargo if norm(d) == k), None)
+        return int(self.cargo.get(disp, 0)) if disp else 0
+
+    def _set_hold(self, inventory: list):
+        self.cargo, self.cargo_ids = {}, {}
+        for i in inventory:
+            self._add_hold(i.get("Name"), _commodity(i), int(i.get("Count", 0)))
+        self.cargo_known = True
+
+    def _add_hold(self, raw, display: str, n: int):
+        cid = commodity_id(raw or display)
+        if not cid or not n:
+            return
+        disp = self.cargo_ids.get(cid) or display or cid
+        self.cargo_ids[cid] = disp
+        left = int(self.cargo.get(disp, 0)) + int(n)
+        if left > 0:
+            self.cargo[disp] = left
+        else:
+            self.cargo.pop(disp, None)
+            self.cargo_ids.pop(cid, None)
+
+    def _hold_event(self, ev: dict) -> bool:
+        """Keep the hold up to date between full lists: buying, selling, delivering, scooping, refining..."""
+        e = ev.get("event")
+        if e == "Cargo":
+            if ev.get("Vessel", "Ship") == "Ship" and isinstance(ev.get("Inventory"), list):
+                self._set_hold(ev["Inventory"])
+                return True
+            return False
+        if e == "MarketBuy":
+            self._add_hold(ev.get("Type"), _commodity(ev, "Type"), int(ev.get("Count", 0)))
+        elif e == "MarketSell":
+            self._add_hold(ev.get("Type"), _commodity(ev, "Type"), -int(ev.get("Count", 0)))
+        elif e == "ColonisationContribution":
+            for c in ev.get("Contributions", []):
+                self._add_hold(c.get("Name"), _commodity(c), -int(c.get("Amount", 0)))
+        elif e == "EjectCargo":
+            self._add_hold(ev.get("Type"), _commodity(ev, "Type"), -int(ev.get("Count", 0)))
+        elif e == "CollectCargo":
+            self._add_hold(ev.get("Type"), _commodity(ev, "Type"), 1)
+        elif e == "MiningRefined":
+            self._add_hold(ev.get("Type"), _commodity(ev, "Type"), 1)
+        elif e == "BuyDrones":
+            self._add_hold("drones", "Limpet", int(ev.get("Count", 0)))
+        elif e == "SellDrones":
+            self._add_hold("drones", "Limpet", -int(ev.get("Count", 0)))
+        elif e == "LaunchDrone":
+            self._add_hold("drones", "Limpet", -1)
+        elif e == "CargoTransfer":
+            for t in ev.get("Transfers", []):
+                d = str(t.get("Direction", "")).lower()
+                n = int(t.get("Count", 0))
+                self._add_hold(t.get("Type"), _commodity(t, "Type"), n if d == "toship" else -n)
+        elif e == "CargoDepot":
+            kind = str(ev.get("UpdateType", "")).lower()
+            n = int(ev.get("Count", 0))
+            if kind in ("collect", "deliver") and ev.get("CargoType"):
+                self._add_hold(ev["CargoType"], _commodity(ev, "CargoType"), n if kind == "collect" else -n)
+        elif e == "MissionCompleted":
+            for c in ev.get("CommodityReward") or []:
+                self._add_hold(c.get("Name"), _commodity(c), int(c.get("Count", 0)))
+        elif e in ("TechnologyBroker", "EngineerContribution"):
+            items = ev.get("Commodities") or ([{"Name": ev.get("Commodity"), "Count": ev.get("Quantity", 0),
+                                               "Name_Localised": ev.get("Commodity_Localised")}]
+                                              if ev.get("Type") == "Commodity" else [])
+            for c in items:
+                self._add_hold(c.get("Name"), _commodity(c), -int(c.get("Count", 0)))
+        elif e == "Died":
+            self.cargo, self.cargo_ids = {}, {}
+        else:
+            return False
+        return True
+
     def feed(self, ev: dict):
         e = ev.get("event")
         changed = False
         for part in (self.materials, self.mining, self.session, self.carrier, self.colony, self.exobio, self.combat,
                      self.exploration):
             changed = part.feed(ev) or changed
-        if e == "Cargo" and ev.get("Vessel", "Ship") == "Ship" and "Inventory" in ev:
-            self.cargo = {_commodity(i): int(i.get("Count", 0)) for i in ev["Inventory"]}
-            changed = True
-        elif e == "Loadout" and (ev.get("CargoCapacity") is not None or ev.get("FuelCapacity")):
+        changed = self._hold_event(ev) or changed
+        if e == "Loadout" and (ev.get("CargoCapacity") is not None or ev.get("FuelCapacity")):
             if ev.get("CargoCapacity") is not None:
                 self.cargo_capacity = int(ev["CargoCapacity"])
             fc = ev.get("FuelCapacity")
@@ -1116,14 +1445,25 @@ class Commander:
         elif e == "LoadGame" and ev.get("Credits") is not None:
             self.credits = int(ev["Credits"])
             changed = True
-        elif e == "Docked":
+        elif e == "Docked" or (e == "Location" and ev.get("Docked")):
             self.docked = (ev.get("StationName_Localised") or ev.get("StationName", ""), ev.get("StarSystem", ""))
             changed = True
-        elif e == "Undocked":
+        elif e in ("Undocked", "Died") or (e == "Location" and not ev.get("Docked")):
+            changed = changed or self.docked is not None
             self.docked = None
-            changed = True
         if changed:
             self.version += 1
+
+    def cargo_file(self, c: dict | None) -> bool:
+        """Elite's Cargo.json (the hold as it is now). True if it changed anything."""
+        if not c or c.get("Vessel", "Ship") != "Ship" or not isinstance(c.get("Inventory"), list):
+            return False
+        before = dict(self.cargo)
+        self._set_hold(c["Inventory"])
+        if self.cargo != before:
+            self.version += 1
+            return True
+        return False
 
     def status(self, st: dict):
         """Elite's Status.json changed (your position on a planet, fuel, credits, among other things)."""

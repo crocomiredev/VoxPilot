@@ -12,7 +12,7 @@ def owner_of(widget):
 
 
 def centre_over(win, owner, width: int | None = None, height: int | None = None, upper: bool = False) -> str:
-    """Position win centred over owner (its window). Works on any monitor, including ones left of or above the
+    """Position win centered over owner (its window). Works on any monitor, including ones left of or above the
     main one (negative coordinates). Returns the geometry string it set."""
     try:
         win.update_idletasks()
@@ -34,7 +34,7 @@ def centre_over(win, owner, width: int | None = None, height: int | None = None,
 
 
 def popup(win, parent, width: int | None = None, height: int | None = None, upper: bool = False):
-    """Make win a popup of parent's window: on top of it, centred over it, focused."""
+    """Make win a popup of parent's window: on top of it, centered over it, focused."""
     owner = owner_of(parent)
     try:
         if owner is not None and owner is not win:

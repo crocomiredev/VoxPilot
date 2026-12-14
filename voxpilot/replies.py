@@ -8,7 +8,7 @@ Each activation word is a *role* with its own voice and personality:
                                     "timeout": ["Standing down."]}            # listening window ran out
 
 Each command has a reply setting:
-    {"mode": "ack"}                       random acknowledgement from the role
+    {"mode": "ack"}                       random acknowledgment from the role
     {"mode": "custom", "lines": [...]}    your own lines (random pick)
     {"mode": "none"}                      silent
 
@@ -28,7 +28,7 @@ GENERIC_WAKE = ["Yes, Commander?"]
 GENERIC_PROMPT = ["Sir?", "Awaiting your instructions, sir."]
 GENERIC_TIMEOUT = ["Standing by."]
 ROLE_LINE_KINDS = {  # key: (label, generic default)
-    "acks": ("Acknowledgements", GENERIC_ACKS),
+    "acks": ("Acknowledgments", GENERIC_ACKS),
     "wake": ("When woken", GENERIC_WAKE),
     "prompt": ("If you pause after the word", GENERIC_PROMPT),
     "timeout": ("When the listening window ends", GENERIC_TIMEOUT),

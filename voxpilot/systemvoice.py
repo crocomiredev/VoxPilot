@@ -1,6 +1,6 @@
 """Free, offline, non-AI voices: Windows' built-in voices and (optionally) eSpeak NG.
 
-Used for everything the station finder says (search results, "plotting a course…"), so those lines never
+Used for everything the station finder says (search results, "galaxy map's open…"), so those lines never
 go to ElevenLabs, and for any crew role you set to "use the free voice for all lines".
 
 Voice ids:

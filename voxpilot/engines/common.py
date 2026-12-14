@@ -2,7 +2,7 @@
 detector, and snapping free-form transcripts onto your command phrases.
 
 PRIVACY: audio only ever lives in small in-memory buffers that are dropped as
-soon as they've been recognised. Nothing is written to disk.
+soon as they've been recognized. Nothing is written to disk.
 """
 from __future__ import annotations
 

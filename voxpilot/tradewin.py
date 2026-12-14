@@ -79,8 +79,8 @@ class TradePanel(EDPage):
         self.tv.bind("<Double-1>", lambda e: self.plot_selected())
         bot = tk.Frame(R, bg=ED["bg"])
         bot.pack(fill="x", pady=(8, 4))
-        self.button(bot, "PLOT COURSE TO NEXT STOP", self.plot_next, primary=True).pack(side="left")
-        self.button(bot, "PLOT COURSE TO SELECTED", self.plot_selected).pack(side="left", padx=6)
+        self.button(bot, "GALAXY MAP: NEXT STOP", self.plot_next, primary=True).pack(side="left")
+        self.button(bot, "GALAXY MAP: SELECTED", self.plot_selected).pack(side="left", padx=6)
         self.button(bot, "COPY SYSTEM NAME", self.copy).pack(side="left")
         self.button(bot, "CLEAR ROUTE", self.clear).pack(side="right")
         tk.Label(R, text="Route data: Spansh (spansh.co.uk), from players' market data. Prices move: check them "
@@ -100,7 +100,7 @@ class TradePanel(EDPage):
         self.button(row, "WHERE TO BUY (CHEAPEST)", lambda: self._goods(False), primary=True).pack(side="left", padx=8)
         self.button(row, "WHERE TO SELL (BEST PRICE)", lambda: self._goods(True), primary=True).pack(side="left")
         tk.Label(parent, text="Searches nearby markets on the Stations page, best price first, with stock or demand and "
-                              "how old the prices are. From there you can plot a course.", bg=ED["bg"], fg=ED["dim"],
+                              "how old the prices are. From there you can open it in the galaxy map.", bg=ED["bg"], fg=ED["dim"],
                  font=self.f(10), anchor="w", justify="left", wraplength=1100).pack(fill="x", pady=(6, 0))
         self.heading(parent, "IN YOUR HOLD")
         self.hold_tv = self.table(parent, [("name", "COMMODITY", 260, "w"), ("t", "TONNES", 90, "e")], height=8)
@@ -229,12 +229,12 @@ class TradePanel(EDPage):
     def plot_next(self):
         h = self._hop("next")
         if h:
-            self.plot_to(h.to_system, h.to_station)
+            self.open_map(h.to_system, h.to_station)
 
     def plot_selected(self):
         h = self._hop("sel")
         if h:
-            self.plot_to(h.to_system, h.to_station)
+            self.open_map(h.to_system, h.to_station)
 
     def copy(self):
         from . import keys

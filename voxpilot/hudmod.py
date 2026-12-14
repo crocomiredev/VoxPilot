@@ -1,4 +1,4 @@
-"""VoxPilot's own HUD colour mod: live ship HUD colours, written from scratch (no EDHM).
+"""VoxPilot's own HUD color mod: live ship HUD colors, written from scratch (no EDHM).
 
 How it works
 ------------
@@ -10,15 +10,15 @@ the game folder, and writes its own d3dx.ini. Nothing from EDHM is used.
 What's better than EDHM:
   * No copies of the game's shaders. EDHM ships 73 hand-edited copies of Elite's shaders, matched by exact hash,
     so they break when a game update changes them. VoxPilot ships a few lines of pattern ([ShaderRegex]) that
-    3DMigoto applies as the game loads its shaders: every HUD shader that scales its final colour by Elite's
+    3DMigoto applies as the game loads its shaders: every HUD shader that scales its final color by Elite's
     HUD constant (cb1[90].y, the same in all 38 HUD shaders EDHM patches) gets 7 extra instructions that run the
-    colour through your 3×3 matrix. Shaders without that code are left exactly as they are.
+    color through your 3×3 matrix. Shaders without that code are left exactly as they are.
   * Lighter. 7 instructions on HUD pixels only (EDHM's shaders read up to 500 settings and branch per pixel),
     nothing on the 3D world, no debug or logging, and compiled patches are cached so the game loads as fast
     as before after the first run.
   * Instant theme switches with no hitch. Up to 10 themes (the ones your ships use first) are presets on keys
     that exist on no keyboard (F13–F22). VoxPilot "presses" one and 3DMigoto fades the HUD to it in half a
-    second, without reloading anything. Other colours are written to d3dx.ini and loaded with F24 (a quick
+    second, without reloading anything. Other colors are written to d3dx.ini and loaded with F24 (a quick
     settings reload, not a shader rebuild).
   * Uninstalls cleanly: VoxPilot removes exactly the files it added (checked by fingerprint).
 
@@ -26,7 +26,7 @@ The matrix is the same as Elite's own GraphicsConfigurationOverride.xml: (r, g, 
 r·row0 + g·row1 + b·row2, so every VoxPilot theme looks the same with either method.
 
 Checking coverage: "Shader check" turns on 3DMigoto's shader export for one game session. VoxPilot then reads
-the exported pixel shaders locally and reports how many are HUD shaders the pattern recolours and which
+the exported pixel shaders locally and reports how many are HUD shaders the pattern recolors and which
 look like HUD shaders but use code the pattern doesn't know yet. Nothing is uploaded.
 """
 from __future__ import annotations
@@ -57,29 +57,29 @@ MAX_ZIP = 40 * 1024 * 1024
 PRODUCTS = ("elite-dangerous-odyssey-64", "elite-dangerous-64")   # Live (Odyssey/Horizons 4.x), Legacy 3.8
 
 SLOT_KEYS = tuple(f"F{n}" for n in range(13, 23))   # 10 instant theme presets
-RELOAD_KEY = "F24"                                   # reload d3dx.ini (new colours / presets)
+RELOAD_KEY = "F24"                                   # reload d3dx.ini (new colors / presets)
 ROWS = (10, 11, 12)                                  # IniParams rows holding the matrix (x, y, z of each)
 FADE_MS = 500
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 # ---- the shader patterns (PCRE2, applied by 3DMigoto as shaders load) -----------------------------------
-# Elite's flat HUD pixel shaders declare constant buffer 1 with exactly 91 entries and scale the HUD colour by
-# cb1[90].y just before output. We match that line (only in shaders with that declaration) and run the colour
+# Elite's flat HUD pixel shaders declare constant buffer 1 with exactly 91 entries and scale the HUD color by
+# cb1[90].y just before output. We match that line (only in shaders with that declaration) and run the color
 # through the matrix right after it. A marker comment stops the same line being patched twice, and three
 # identical groups (3DMigoto applies one match per group, in name order) cover shaders with up to three lines.
 #
 # The ship/target holograms are drawn by big shared 3D shaders (CB1 with 205-333 entries) that also draw the
-# world: stars, lights, ships. Recolouring by colour alone catches those too, so in these shaders the patch
+# world: stars, lights, ships. Recoloring by color alone catches those too, so in these shaders the patch
 # does nothing unless 3DMigoto says this draw is a hologram: a [ShaderOverride] for each known hologram shader
 # (by hash, HOLO_SHADERS) sets IniParams x15 to a mode for that draw only and back to 0 after it:
 #   1  HUD red: red > 0, blue exactly 0, green under 1% of red (the hull of your own ship's hologram)
 #   2  hologram orange: green < red, blue < red/5, red < 50x green (the target hologram)
 #   3  everything that shader draws (the hologram's outline)
-# A game update that changes a hologram shader's hash only stops that hologram recolouring.
+# A game update that changes a hologram shader's hash only stops that hologram recoloring.
 HOLO = 15
 HOLO_SHADERS = {
-    # December 2026 game update (from a shader check). The hull shaders draw only holograms, in the colours
-    # the HUD uses, so all of it goes through the theme (as Elite's own colour setting does)
+    # December 2026 game update (from a shader check). The hull shaders draw only holograms, in the colors
+    # the HUD uses, so all of it goes through the theme (as Elite's own color setting does)
     "b8091a679addbe1b": 3, "c99fe0e26fb7d976": 3, "96734f22312d1645": 3,
     # before it (EDHM's shader set)
     "c4f04894e3f6ae79": 1, "29cb4ffbc78ebdfe": 1, "9798f7cba8194a6c": 2, "9c8893e01f362425": 3,
@@ -88,8 +88,8 @@ HOLO_LEARNED = DATA_DIR / "hudmod" / "holograms.json"     # hologram shaders a s
 
 
 def holo_mode(asm: str) -> int:
-    """Recognise a hologram shader by its structure (so a game update that changes its hash is caught by the
-    next shader check): the outline (edge glow lerping between two material colours) or the hull family
+    """Recognize a hologram shader by its structure (so a game update that changes its hash is caught by the
+    next shader check): the outline (edge glow lerping between two material colors) or the hull family
     (7 textures, 23-entry material buffer, identity matrix table). 0 if it's neither."""
     low = asm.lower()
     if "cb1[90].yyyy" not in low or not _SHARED_RE.search(asm):
@@ -113,7 +113,7 @@ def holo_shaders() -> dict:
     out.update(HOLO_SHADERS)          # the built-in list wins: it's updated with what's been tried in game
     return out
 # Shaders that read a 3D texture are never HUD: the nebulae are drawn by stepping through one (and end with the
-# same "* cb1[90].y" as the HUD, which once made them recoloured and blocky). The anchor refuses them by looking
+# same "* cb1[90].y" as the HUD, which once made them recolored and blocky). The anchor refuses them by looking
 # ahead through the declarations that follow it.
 _NO_VOLUME = r"(?![^\n]*\n(?:dcl_[^\n]*\n)*dcl_resource_texture3d)"
 # Plenty of world shaders end the same way as the HUD too: particles and dust (structured buffers, sprite
@@ -122,7 +122,7 @@ _NO_VOLUME = r"(?![^\n]*\n(?:dcl_[^\n]*\n)*dcl_resource_texture3d)"
 _NOT_WORLD = (r"(?![\s\S]*?(?:dcl_resource_texture3d|dcl_resource_texturecube|dcl_resource_texture2darray|"
               r"dcl_resource_structured|cb1\[90\]\.zzzz|cb1\[72\]\.))")
 # The big shared 3D shaders are only ever patched where they draw a hologram (the same two structures
-# holo_mode() recognises): the outline, or the hull family (23-entry material buffer, exactly 7 textures).
+# holo_mode() recognizes): the outline, or the hull family (23-entry material buffer, exactly 7 textures).
 # Without this the hologram patch went into ~60 world shaders that never needed it.
 _HOLO_ONLY = (r"(?=[\s\S]*?(?:"
               r"dcl_constantbuffer CB2\[5\],[\s\S]*-cb2\[4\]\.xyzx, r\d+\.xxxx, cb2\[3\]\.xyzx"
@@ -145,10 +145,10 @@ _DCL_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[1-9]|[1-9]\d\d+)\]", re.I)
 
 
 def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False) -> list[str]:
-    """Asm: dest = max(0, c1·row0 + c2·row1 + c3·row2), where c1..c3 are the colour's components `comps`
-    (xyz, or yzw when the shader keeps the colour there). Uses temps vpA, vpB (and vpP when gated: then only
-    a HUD colour is changed: Elite draws those in pure "HUD red" (first component > 0, the other two exactly 0)
-    before its colour matrix; anything else keeps its colour)."""
+    """Asm: dest = max(0, c1·row0 + c2·row1 + c3·row2), where c1..c3 are the color's components `comps`
+    (xyz, or yzw when the shader keeps the color there). Uses temps vpA, vpB (and vpP when gated: then only
+    a HUD color is changed: Elite draws those in pure "HUD red" (first component > 0, the other two exactly 0)
+    before its color matrix; anything else keeps its color)."""
     ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
     a, b, c = comps
     swz = "xyzx" if comps == "xyz" else "xxyz"         # vpB.xyz -> dest's three components
@@ -161,7 +161,7 @@ def _matrix_code(colour: str, dest: str, comps: str = "xyz", gated: bool = False
     if not gated:
         return code + [f"max {dest}.{comps}, ${{vpB}}.{swz}, l(0.000000, 0.000000, 0.000000, 0.000000)\\n"]
     # hologram shaders: only when 3DMigoto flags the draw (x15 = mode), and only pixels that pass that mode's
-    # colour test; a uniform branch, so the rest of the world these shaders draw costs nothing extra
+    # color test; a uniform branch, so the rest of the world these shaders draw costs nothing extra
     keep = colour + "." + ("xyzx" if comps == "xyz" else "xxyz")
     r, g, bl = f"{colour}.{a}", f"{colour}.{b}", f"{colour}.{c}"
     head = [f"ld_indexable(texture1d)(float,float,float,float) ${{vpP}}.w, l({HOLO}, 0, 0, 0), t120.xxxx\\n",
@@ -205,7 +205,7 @@ REPLACE_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
 REPLACE_SHARED_REG = _KEEP + _matrix_code("${reg}", "${reg}", gated=True)
 REPLACE_SHARED_OUT = (["${dcl}${pre}", "// voxpilot-hud\\n",
                        "mul ${vpC}.xyz, ${src}, cb1[90].yyyy\\n"] + _matrix_code("${vpC}", "o0", gated=True))
-# The light the HUD casts in the cockpit: Elite's light shader unpacks each light's colour (10 bits per channel in
+# The light the HUD casts in the cockpit: Elite's light shader unpacks each light's color (10 bits per channel in
 # v1.x) and scales it by its intensity. Like EDHM ("XML" cabin lighting), every light right by the camera (v2.z
 # under 2.6: your cockpit) goes through the theme's matrix; lights further away are left alone.
 PATTERN_LIGHT = (r"(?P<pre>ubfe r\d+\.xy, l\(10, 10, 0, 0\), l\(10, 20, 0, 0\), v1\.xxxx\n(?:[^\n]*\n){1,4}?)"
@@ -214,7 +214,7 @@ PATTERN_LIGHT = (r"(?P<pre>ubfe r\d+\.xy, l\(10, 10, 0, 0\), l\(10, 20, 0, 0\), 
 
 
 def _orangeness(c: str, out: str = "${vpP}.w", sat=(0.4, 0.65)) -> list[str]:
-    """Asm: how much colour ${c} looks like Elite's HUD orange (0..1) into `out`: saturated (from sat[0], fully
+    """Asm: how much color ${c} looks like Elite's HUD orange (0..1) into `out`: saturated (from sat[0], fully
     at sat[1]), red the brightest, green part-way to red. Uses vpP.xyz and vpT.yz."""
     k = 1.0 / (sat[1] - sat[0])
     return ["max ${vpP}.x, %s.y, %s.x\\n" % (c, c), "max ${vpP}.x, ${vpP}.x, %s.z\\n" % c,
@@ -233,7 +233,7 @@ REPLACE_LIGHT = (["${pre}${line}", "// voxpilot-light\\n",
                   "lt ${vpT}.x, v2.z, l(2.600000)\\n", "and ${vpP}.w, ${vpT}.x, l(1.000000)\\n"] +
                  _matrix_code("${c}", "${vpC}") +
                  ["add ${vpC}.xyz, ${vpC}.xyzx, -${c}.xyzx\\n", "mad ${c}.xyz, ${vpP}.wwww, ${vpC}.xyzx, ${c}.xyzx\\n"])
-# Cockpit pieces EDHM recolours by texture rather than by shader (its [TextureOverride] filter_index list). The
+# Cockpit pieces EDHM recolors by texture rather than by shader (its [TextureOverride] filter_index list). The
 # side panels' main lines are emissive geometry in the cockpit's G-buffer pass: the emissive output (o3) of
 # those flat-HUD-declared shaders goes through the matrix only while the side panel's own line texture
 # (EDHM's filter 214) is bound in t2. The group's command list puts that texture's filter into x16.
@@ -258,42 +258,42 @@ HUD_GROUPS = (("VoxPilotHud1", PATTERN_REG, REPLACE_REG), ("VoxPilotHud2", PATTE
               ("VoxPilotHudYzw1", PATTERN_YZW, REPLACE_YZW), ("VoxPilotHudYzw2", PATTERN_YZW, REPLACE_YZW))
 
 # ---- panels and menus (starport services, ship panels, galaxy map...) -----------------------------------
-# Elite's 2D UI is drawn by a small family of shaders that all end the same way: the source colour (a flat
+# Elite's 2D UI is drawn by a small family of shaders that all end the same way: the source color (a flat
 # fill, text, or a picture's pixels, picked by feature flags in cb2[2]) times a tint (v1) plus an offset (v2):
 #     mad rC.xyzw, rC.xyzw, v1.xyzw, v2.xyzw
-# Right after that line the colour goes through the theme matrix, by an amount that keeps pictures as they
-# are: flat fills, text and lines are recoloured fully; a picture (a portrait, a photo) only if it's tinted
-# with a HUD colour (a white icon tinted orange), never when its tint is neutral (white/grey). The amount is
+# Right after that line the color goes through the theme matrix, by an amount that keeps pictures as they
+# are: flat fills, text and lines are recolored fully; a picture (a portrait, a photo) only if it's tinted
+# with a HUD color (a white icon tinted orange), never when its tint is neutral (white/gray). The amount is
 # also multiplied by x13 in d3dx.ini, so panels can be switched on and off live. Each pattern is anchored on
 # the flags line that identifies that shader's family.
-PANELS = 13                                          # IniParams x13: 1 = recolour panels and menus, 0 = don't
-ACCENT = 14                                          # IniParams x14, y14, z14: the theme's accent colour (menu text)
+PANELS = 13                                          # IniParams x13: 1 = recolor panels and menus, 0 = don't
+ACCENT = 14                                          # IniParams x14, y14, z14: the theme's accent color (menu text)
 _CX = r"(?P<cx>mad (?P<c>r\d+)\.xyzw, r\d+\.xyzw, v1\.xyzw, v2\.xyzw\n)(?!// voxpilot-ui)"
 _ZERO4 = r"l\(0\.000000, 0\.000000, 0\.000000, 0\.000000\)"
-# the main UI shader: source = lerp(fill colour v3, picture, flag4 · v0.z), or the picture alone (no flags
-# 4/64), or white (flag 1). How much of the colour is the picture is worked out again at the tint line from
+# the main UI shader: source = lerp(fill color v3, picture, flag4 · v0.z), or the picture alone (no flags
+# 4/64), or white (flag 1). How much of the color is the picture is worked out again at the tint line from
 # the flags in cb2[2] and v0.z, so it doesn't depend on how Elite's code around it is compiled.
 PATTERN_UI_MAIN = r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(4, 64, 68, 1\)\n[\s\S]*?)" + _CX
-# text and vector shapes: the colour is always the fill colour (only the glyph's alpha comes from a texture)
+# text and vector shapes: the color is always the fill color (only the glyph's alpha comes from a texture)
 PATTERN_UI_TEXT = r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(64, 68, 1, 128\)\n[\s\S]*?)" + _CX
-# two-texture fills (gradients, pictures): the colour is the textures', unless flag 1 makes it white
+# two-texture fills (gradients, pictures): the color is the textures', unless flag 1 makes it white
 PATTERN_UI_FILL = (r"(?P<pre>and (?P<f>r\d+)\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0x00010000, 0x00020000\)\n"
                    r"[\s\S]*?)" + _CX)
 
 
 def _ui_recolour(keep_lines: list | None, accent: bool = False) -> list[str]:
-    """Asm run on the tinted colour ${c}: amount = x13 · max(not-a-picture, tint is a HUD colour, the pixel
+    """Asm run on the tinted color ${c}: amount = x13 · max(not-a-picture, tint is a HUD color, the pixel
     itself is strong HUD orange), then
-    ${c}.rgb = lerp(${c}.rgb, new, amount), where new = matrix · colour, or for text in Elite's orange
-    (`accent`) the theme's accent colour at the text's brightness. `keep_lines` set ${vpP}.y = how much of
-    the colour is NOT a picture (None: always 1)."""
+    ${c}.rgb = lerp(${c}.rgb, new, amount), where new = matrix · color, or for text in Elite's orange
+    (`accent`) the theme's accent color at the text's brightness. `keep_lines` set ${vpP}.y = how much of
+    the color is NOT a picture (None: always 1)."""
     ld = "ld_indexable(texture1d)(float,float,float,float) ${vpA}.xyz, l(%d, 0, 0, 0), t120.xyzw\\n"
     code = ["// voxpilot-ui\\n"]
     if keep_lines is None:
         code += ["mov ${vpT}.x, l(1.000000)\\n"]
     else:
         code += list(keep_lines) + [
-            # how coloured the tint is: (max - min) / max of v1.rgb, 0.15 -> 0, 0.35 -> 1
+            # how colored the tint is: (max - min) / max of v1.rgb, 0.15 -> 0, 0.35 -> 1
             "max ${vpT}.x, v1.y, v1.x\\n", "max ${vpT}.x, ${vpT}.x, v1.z\\n",
             "min ${vpT}.y, v1.y, v1.x\\n", "min ${vpT}.y, ${vpT}.y, v1.z\\n",
             "add ${vpT}.y, ${vpT}.x, -${vpT}.y\\n", "max ${vpT}.x, ${vpT}.x, l(0.000100)\\n",
@@ -301,7 +301,7 @@ def _ui_recolour(keep_lines: list | None, accent: bool = False) -> list[str]:
             "mad_sat ${vpT}.x, ${vpT}.x, l(5.000000), l(-0.750000)\\n",
             "max ${vpT}.x, ${vpT}.x, ${vpP}.y\\n"]
         # pictures that are themselves drawn in strong HUD orange (icons, the ship image): those pixels too.
-        # Photos and portraits aren't that saturated (skin, rooms), so they keep their colours.
+        # Photos and portraits aren't that saturated (skin, rooms), so they keep their colors.
         code += _orangeness("${c}", sat=(0.7, 0.9)) + ["max ${vpT}.x, ${vpT}.x, ${vpP}.w\\n"]
     code += ["ld_indexable(texture1d)(float,float,float,float) ${vpA}.x, l(%d, 0, 0, 0), t120.xyzw\\n" % PANELS,
              "mul ${vpT}.x, ${vpT}.x, ${vpA}.x\\n",
@@ -341,13 +341,13 @@ REPLACE_UI_MAIN = ["${pre}${cx}"] + _ui_recolour([
 REPLACE_UI_TEXT = ["${pre}${cx}"] + _ui_recolour(None, accent=True)
 REPLACE_UI_FILL = (["${pre}${cx}"] +
                    _ui_recolour(["movc ${vpP}.y, ${f}.x, l(1.000000), l(0.000000)\\n"]))
-# flat shapes (panel backgrounds, highlight bars, lines): one colour, from the tint (flag 1) or the vertex
-# colour, with tint v0 and offset v1. Never a picture, so all of it takes the theme.
+# flat shapes (panel backgrounds, highlight bars, lines): one color, from the tint (flag 1) or the vertex
+# color, with tint v0 and offset v1. Never a picture, so all of it takes the theme.
 PATTERN_UI_FLAT = (r"(?P<pre>and r\d+\.xyzw, cb2\[2\]\.xxxx, l\(1, 128, 0x00010000, 0x00020000\)\n[\s\S]*?)"
                    r"(?P<cx>mad (?P<c>r\d+)\.xyzw, r\d+\.xyzw, v0\.xyzw, v1\.xyzw\n)(?!// voxpilot-ui)")
 REPLACE_UI_FLAT = ["${pre}${cx}"] + _ui_recolour(None)
 # Not patched (1.20.1): some of its shapes are layers Elite tints again when it puts a window together, so
-# recolouring them here and again there left the window's main colour almost black.
+# recoloring them here and again there left the window's main color almost black.
 UI_GROUPS = (("VoxPilotUiFill", PATTERN_UI_FILL, REPLACE_UI_FILL),
              ("VoxPilotUiMain", PATTERN_UI_MAIN, REPLACE_UI_MAIN),
              ("VoxPilotUiText", PATTERN_UI_TEXT, REPLACE_UI_TEXT))
@@ -461,8 +461,8 @@ def configured_game_dir(data: dict) -> Path | None:
 
 
 def use_mod(data: dict) -> Path | None:
-    """The game folder to colour live, or None to use the Classic method: the mod is the chosen method (the
-    default) and it's installed. Otherwise VoxPilot falls back to Elite's own colour file."""
+    """The game folder to color live, or None to use the Classic method: the mod is the chosen method (the
+    default) and it's installed. Otherwise VoxPilot falls back to Elite's own color file."""
     if data.get("method", "mod") != "mod":
         return None
     g = configured_game_dir(data)
@@ -593,8 +593,8 @@ def _num(v) -> str:
 
 
 def default_accent(matrix) -> tuple:
-    """The accent (menu text) colour when you haven't picked one: the theme's main colour, lightened, so
-    text stands out on the main-coloured window. Elite's own orange stays orange."""
+    """The accent (menu text) color when you haven't picked one: the theme's main color, lightened, so
+    text stands out on the main-colored window. Elite's own orange stays orange."""
     main = tuple(max(0.0, min(1.0, 1.0 * matrix[0][i] + 0.45 * matrix[1][i])) for i in range(3))
     if all(abs(matrix[r][c] - IDENTITY[r][c]) < 1e-6 for r in range(3) for c in range(3)):
         return main
@@ -653,10 +653,10 @@ def learn_holograms(game_dir, hashes) -> list[str]:
 def config_text(current, slots: list, checking: bool = False, fade_ms: int = FADE_MS, panels: bool = True,
                 accent=None, parts=None) -> str:
     """VoxPilot's whole d3dx.ini. `current` is the matrix shown at start/reload (with `accent`, the menu
-    text colour); `slots` is up to 10 (name, matrix[, accent]) presets on F13–F22; `panels` recolours panels
+    text color); `slots` is up to 10 (name, matrix[, accent]) presets on F13–F22; `panels` recolors panels
     and menus too (starport services etc.)."""
     L = [MARK + f" (3DMigoto {ENGINE_VERSION}). Written by VoxPilot: changes here are replaced.",
-         "; Remove it from VoxPilot (Ship HUD colour > VoxPilot mod > Uninstall).",
+         "; Remove it from VoxPilot (Ship HUD color > VoxPilot mod > Uninstall).",
          "",
          "[Logging]", "calls=0", "input=0", "debug=0", "unbuffered=0", "force_cpu_affinity=0",
          "convergence=0", "separation=0", "debug_locks=0", f"show_warnings={1 if checking else 0}",
@@ -681,11 +681,11 @@ def config_text(current, slots: list, checking: bool = False, fade_ms: int = FAD
          "",
          "[Hunting]", "hunting=0", "verbose_overlay=0", f"reload_config=no_modifiers VK_{RELOAD_KEY}",
          "",
-         "[Constants]", "; the HUD colour matrix: (r, g, b) becomes r*row10 + g*row11 + b*row12"]
+         "[Constants]", "; the HUD color matrix: (r, g, b) becomes r*row10 + g*row11 + b*row12"]
     L += _matrix_lines(current)
-    L += ["; the accent colour: menu text in Elite's orange becomes this"] + \
+    L += ["; the accent color: menu text in Elite's orange becomes this"] + \
         _accent_lines(accent or default_accent(current))
-    L += ["; panels and menus (starport services, ship panels): 1 = recolour, 0 = leave (pictures never change)",
+    L += ["; panels and menus (starport services, ship panels): 1 = recolor, 0 = leave (pictures never change)",
           f"x{PANELS} = {1 if panels else 0}",
           "; hologram mode: set only while a hologram shader draws (see the [ShaderOverride] sections)",
           f"x{HOLO} = 0"]
@@ -945,7 +945,7 @@ def plan_slots(data: dict, wanted: str | None, lookup) -> list:
 
 
 def accent_of(data: dict, name: str | None, matrix) -> tuple:
-    """A theme's accent (menu text) colour: the one you picked for it, else a lighter shade of its colour."""
+    """A theme's accent (menu text) color: the one you picked for it, else a lighter shade of its color."""
     a = (data.get("accents") or {}).get(name or "")
     if isinstance(a, (list, tuple)) and len(a) == 3:
         return tuple(float(v) for v in a)
@@ -957,7 +957,7 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
     """Show a theme live. Returns {"key": key VoxPilot should press (or None), "written": bool}.
 
     If the theme is already on a preset key and the presets haven't changed, the key alone switches it
-    (with a fade, no reload). Otherwise d3dx.ini is rewritten and F24 reloads it. d3dx.ini's starting colour
+    (with a fade, no reload). Otherwise d3dx.ini is rewritten and F24 reloads it. d3dx.ini's starting color
     is always kept as the current theme, so it's also what you see next time Elite starts."""
     g = Path(game_dir)
     if not installed(g):
@@ -985,8 +985,8 @@ def apply_theme(data: dict, game_dir, matrix, name: str | None, lookup, checking
 
 
 def _presets(text: str) -> str:
-    """Everything except the starting colours in [Constants] (changing those alone needs no reload: a preset
-    key switches them). The presets' own colours and other settings, such as the panels switch, do."""
+    """Everything except the starting colors in [Constants] (changing those alone needs no reload: a preset
+    key switches them). The presets' own colors and other settings, such as the panels switch, do."""
     rows = "|".join(str(r) for r in ROWS + (ACCENT,))
     m = re.search(r"\[Constants\][\s\S]*?(?=\r?\n\[|\Z)", text)
     if not m:
@@ -996,7 +996,7 @@ def _presets(text: str) -> str:
 
 
 def read_current(game_dir):
-    """The starting colour in d3dx.ini (what the HUD shows after a start or reload)."""
+    """The starting color in d3dx.ini (what the HUD shows after a start or reload)."""
     return read_current_text(_read(Path(game_dir) / "d3dx.ini"))
 
 
@@ -1019,13 +1019,13 @@ _reload_lock = threading.Lock()
 CHECK_REPORT = DATA_DIR / "hudmod" / "shader-check.txt"
 CHECK_SUMMARY = DATA_DIR / "hudmod" / "shader-check.json"
 CHECK_KEEP = DATA_DIR / "hudmod" / "check-shaders"
-_UI_TINT = re.compile(r"mad r\d+\.xyzw, r\d+\.xyzw, v\d\.xyzw, v\d\.xyzw")   # 2D UI: colour * tint + offset      # copies of the hologram candidates, kept after a check
+_UI_TINT = re.compile(r"mad r\d+\.xyzw, r\d+\.xyzw, v\d\.xyzw, v\d\.xyzw")   # 2D UI: color * tint + offset      # copies of the hologram candidates, kept after a check
 _SHARED_RE = re.compile(r"dcl_constantbuffer CB1\[(?:9[2-9]|[1-9]\d\d+)\]", re.I)
 
 
 def light_candidates(game_dir) -> list[str]:
     """Hashes of exported shaders that could be the cockpit's ambient (cabin) lighting: a lighting pass with
-    a 47-entry material buffer writing a colour and a single brightness value (as EDHM's cabin-light shader)."""
+    a 47-entry material buffer writing a color and a single brightness value (as EDHM's cabin-light shader)."""
     folder = Path(game_dir) / "ShaderCache"
     out = []
     for p in sorted(folder.glob("*-ps.txt")) if folder.is_dir() else []:
@@ -1036,7 +1036,7 @@ def light_candidates(game_dir) -> list[str]:
 
 
 def holo_candidates(game_dir) -> list[str]:
-    """Hashes of exported shaders that could draw a hologram: the big shared 3D shaders that scale their colour
+    """Hashes of exported shaders that could draw a hologram: the big shared 3D shaders that scale their color
     by cb1[90].y (the known hologram shaders all do). Marked * when it's already a known hologram shader."""
     folder = Path(game_dir) / "ShaderCache"
     out = []
@@ -1119,7 +1119,7 @@ def set_checking(game_dir, on: bool) -> bool:
 
 
 def check_shaders(game_dir) -> dict:
-    """Read the pixel shaders 3DMigoto exported and sort them: HUD and panel/menu shaders the patterns recolour,
+    """Read the pixel shaders 3DMigoto exported and sort them: HUD and panel/menu shaders the patterns recolor,
     and ones that look like them (same constant buffer / UI flags) but use code they don't know."""
     folder = Path(game_dir) / "ShaderCache"
     res = {"total": 0, "patched": [], "missed": [], "patches": 0, "ui_patched": [], "ui_missed": []}
@@ -1143,15 +1143,15 @@ def check_shaders(game_dir) -> dict:
 
 
 def check_report(game_dir, res: dict) -> str:
-    """A plain-text report of the shader check (kept on this PC) with the code around the colour for shaders
+    """A plain-text report of the shader check (kept on this PC) with the code around the color for shaders
     the patterns missed, so the patterns can be extended."""
     g = Path(game_dir)
     lines = [f"VoxPilot HUD mod shader check, {time.strftime('%Y-%m-%d %H:%M')}",
              f"Pixel shaders seen: {res['total']}",
-             f"HUD shaders recoloured: {len(res['patched'])} ({res['patches']} places)",
-             f"HUD-like shaders not recoloured: {len(res['missed'])}",
-             f"Panel/menu shaders recoloured: {len(res.get('ui_patched', []))}",
-             f"Panel/menu-like shaders not recoloured: {len(res.get('ui_missed', []))}", ""]
+             f"HUD shaders recolored: {len(res['patched'])} ({res['patches']} places)",
+             f"HUD-like shaders not recolored: {len(res['missed'])}",
+             f"Panel/menu shaders recolored: {len(res.get('ui_patched', []))}",
+             f"Panel/menu-like shaders not recolored: {len(res.get('ui_missed', []))}", ""]
     for kind, hashes, marker in (("HUD", res["missed"], "cb1[90]"),
                                  ("panel/menu", res.get("ui_missed", []), "cb2[2].xxxx")):
         for h in hashes:
@@ -1165,10 +1165,10 @@ def check_report(game_dir, res: dict) -> str:
     lines.append(f"Possible hologram shaders: {len(holo)} (copies kept in {CHECK_KEEP})")
     known = holo_shaders()
     lines.append("  " + " ".join(h + ("*" if h in known else "") for h in holo))
-    lines.append("  * = a hologram shader the mod recolours" + (f" (new this check: {' '.join(res['learned'])})"
+    lines.append("  * = a hologram shader the mod recolors" + (f" (new this check: {' '.join(res['learned'])})"
                                                                  if res.get("learned") else ""))
-    lines.append("HUD recoloured: " + " ".join(res["patched"]))
-    lines.append("Panels recoloured: " + " ".join(res.get("ui_patched", [])))
+    lines.append("HUD recolored: " + " ".join(res["patched"]))
+    lines.append("Panels recolored: " + " ".join(res.get("ui_patched", [])))
     return "\n".join(lines)
 
 

@@ -1,18 +1,18 @@
-"""VoxPilot in your ship's colours: the app's HUD orange follows the HUD colour you see in game.
+"""VoxPilot in your ship's colors: the app's HUD orange follows the HUD color you see in game.
 
-Where the colour comes from, in the order Elite applies it:
-  1. Elite's own HUD colour setting (the Classic method, GraphicsConfigurationOverride.xml), and then
-  2. the theme VoxPilot's HUD mod uses for the ship you're flying (Ship HUD colour > per-ship themes).
-The HUD orange goes through both, and the colour that comes out is VoxPilot's new accent.
+Where the color comes from, in the order Elite applies it:
+  1. Elite's own HUD color setting (the Classic method, GraphicsConfigurationOverride.xml), and then
+  2. the theme VoxPilot's HUD mod uses for the ship you're flying (Ship HUD color > per-ship themes).
+The HUD orange goes through both, and the color that comes out is VoxPilot's new accent.
 
-Only VoxPilot's own orange family is recoloured (accents, panel tints, borders, warm text). Colours that mean
+Only VoxPilot's own orange family is recolored (accents, panel tints, borders, warm text). Colors that mean
 something stay as they are: green for good, yellow for warnings, red for errors and hostiles, blue for
 listening. Brightness is kept, and an accent that would get hard to read on the dark background (deep blue,
 say) is lightened, so every page stays as readable as in orange.
 
 The palette dicts (theme.C, crewboard.ED and any registered with register()) are changed in place, so
-widgets made afterwards use the new colours. Widgets already on screen are recoloured by walking the window
-tree, and ttk styles are set again from a log of every style colour set so far.
+widgets made afterwards use the new colors. Widgets already on screen are recolored by walking the window
+tree, and ttk styles are set again from a log of every style color set so far.
 """
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ import colorsys
 
 from . import hudcolor as hc
 
-# colours that mean something: never recoloured
+# colors that mean something: never recolored
 KEEP = {"#ffc24d", "#7fd37a", "#ff5a4a", "#59b8ff", "#ff4a3d", "#010101", "#000000", "#ffffff", "#2a3348",
         "#06140c"}
-BASE = hc.SAMPLES["hud"]                        # the HUD orange before any recolouring
+BASE = hc.SAMPLES["hud"]                        # the HUD orange before any recoloring
 _BH, _BS, _BV = colorsys.rgb_to_hsv(*BASE)
 WARM = (15 / 360, 40 / 360)                     # hue range of VoxPilot's orange family
 
@@ -34,7 +34,7 @@ ITEM_OPTS = ("fill", "outline", "activefill", "activeoutline", "disabledfill", "
 
 
 def norm(c) -> str | None:
-    """#rrggbb in lower case, or None for anything else (colour names, empty)."""
+    """#rrggbb in lower case, or None for anything else (color names, empty)."""
     if not isinstance(c, str) or not c.startswith("#"):
         return None
     c = c.strip().lower()
@@ -65,7 +65,7 @@ def _lum(rgb) -> float:
 
 
 def is_theme_colour(c) -> bool:
-    """One of VoxPilot's orange family (HUD orange, its tints and shades, warm text), not a colour that means
+    """One of VoxPilot's orange family (HUD orange, its tints and shades, warm text), not a color that means
     something."""
     c = norm(c)
     if c is None or c in KEEP:
@@ -75,7 +75,7 @@ def is_theme_colour(c) -> bool:
 
 
 def hud_colour(matrices) -> tuple:
-    """The HUD orange after each colour matrix in turn (r, g, b in 0–1)."""
+    """The HUD orange after each color matrix in turn (r, g, b in 0–1)."""
     c = BASE
     for m in matrices:
         c = hc.transform(c, m)
@@ -87,7 +87,7 @@ def is_standard(primary) -> bool:
 
 
 def recolour(c, primary) -> str:
-    """This colour in the HUD colour `primary`: an orange-family colour gets the primary's hue and (relative)
+    """This color in the HUD color `primary`: an orange-family color gets the primary's hue and (relative)
     saturation, keeping its own brightness, and is lightened where needed to stay as readable. Anything else,
     or with the standard HUD, comes back as it was."""
     n = norm(c)
@@ -106,23 +106,23 @@ def recolour(c, primary) -> str:
 
 
 def describe(primary) -> str:
-    """A rough name for a HUD colour: "blue", "green", "orange (standard)"…"""
+    """A rough name for a HUD color: "blue", "green", "orange (standard)"…"""
     if is_standard(primary):
         return "orange (standard)"
     h, s, v = colorsys.rgb_to_hsv(*primary)
     if v < 0.2:
         return "very dark"
     if s < 0.18:
-        return "white" if v > 0.7 else "grey"
+        return "white" if v > 0.7 else "gray"
     names = [(15, "red"), (45, "orange"), (70, "yellow"), (160, "green"), (200, "cyan"), (255, "blue"),
              (290, "purple"), (335, "pink"), (361, "red")]
     deg = h * 360
     return next(n for top, n in names if deg < top)
 
 
-# ---- where the colour comes from -------------------------------------------------------------------------
+# ---- where the color comes from -------------------------------------------------------------------------
 def hud_sources(ship=None, store=None, classic=None, mod_game="?") -> tuple[list, list[str]]:
-    """The colour matrices your HUD goes through, in order, with a line describing each: Elite's own setting
+    """The color matrices your HUD goes through, in order, with a line describing each: Elite's own setting
     (Classic), then VoxPilot's mod theme for this ship. `classic` and `mod_game` are for tests (mod_game: the
     game folder the mod is in, None for no mod)."""
     store = store or hc.ThemeStore()
@@ -131,7 +131,7 @@ def hud_sources(ship=None, store=None, classic=None, mod_game="?") -> tuple[list
     if any(abs(a - b) > 1e-6 for r1, r2 in zip(m, hc.IDENTITY) for a, b in zip(r1, r2)):
         mats.append(m)
         name = hc.preset_name(m)
-        parts.append(f'Elite\'s own HUD colour (Classic){f": {name}" if name else ""}')
+        parts.append(f'Elite\'s own HUD color (Classic){f": {name}" if name else ""}')
     if mod_game == "?":
         from . import hudmod
         try:
@@ -151,16 +151,16 @@ def hud_sources(ship=None, store=None, classic=None, mod_game="?") -> tuple[list
 
 # ---- applying it ---------------------------------------------------------------------------------------
 class Recolourer:
-    """Keeps the palettes, ttk styles and widgets on screen in the current HUD colour."""
+    """Keeps the palettes, ttk styles and widgets on screen in the current HUD color."""
 
     def __init__(self):
         self.primary = None
-        self.palettes: list = []          # (dict or list, {key: original colour})
-        self.back: dict = {}              # colour we produced -> the original it came from
+        self.palettes: list = []          # (dict or list, {key: original color})
+        self.back: dict = {}              # color we produced -> the original it came from
         self.styles: dict = {}            # (method, style, option) -> original value
 
     def register(self, palette):
-        """A dict (or list) of colours to keep in the HUD colour: recoloured in place from its originals."""
+        """A dict (or list) of colors to keep in the HUD color: recolored in place from its originals."""
         if any(p is palette for p, _o in self.palettes):
             return palette
         items = palette.items() if isinstance(palette, dict) else enumerate(palette)
@@ -175,7 +175,7 @@ class Recolourer:
         return self.back.get(n, v) if n else v
 
     def colour(self, v):
-        """The colour to use now for a value seen on screen (it may already be one we produced)."""
+        """The color to use now for a value seen on screen (it may already be one we produced)."""
         new = recolour(self.original(v), self.primary)
         n = norm(new)
         if n:
@@ -191,7 +191,7 @@ class Recolourer:
             palette[k] = new
 
     def set_primary(self, primary) -> bool:
-        """Change the HUD colour. True if anything changed (the caller restyles what's on screen)."""
+        """Change the HUD color. True if anything changed (the caller restyles what's on screen)."""
         if is_standard(primary):
             primary = None
         if primary == self.primary or (primary is not None and self.primary is not None
@@ -224,8 +224,8 @@ class Recolourer:
 
     # widgets on screen
     def walk(self, root) -> int:
-        """Recolour every widget under root (tk options, canvas items, text and tree tags). Widgets with
-        `_vp_keep = True` (previews of game colours) are left alone, with everything inside them."""
+        """Recolor every widget under root (tk options, canvas items, text and tree tags). Widgets with
+        `_vp_keep = True` (previews of game colors) are left alone, with everything inside them."""
         n = 0
         stack = [root]
         while stack:
@@ -298,7 +298,7 @@ RECOLOURER = Recolourer()
 
 
 def install_style_log():
-    """Log every colour set on a ttk style, so styles can be set again in a new HUD colour. Once."""
+    """Log every color set on a ttk style, so styles can be set again in a new HUD color. Once."""
     from tkinter import ttk
     if getattr(ttk.Style, "_vp_logged", False):
         return
@@ -336,8 +336,8 @@ def _mtime(p) -> float | None:
 
 
 def detect(ship, force: bool = False, recheck: float = 30.0) -> bool:
-    """Work out your HUD colour again if anything it depends on changed (the ship you fly, the HUD themes,
-    Elite's colour file), or every `recheck` seconds. True if the colour changed."""
+    """Work out your HUD color again if anything it depends on changed (the ship you fly, the HUD themes,
+    Elite's color file), or every `recheck` seconds. True if the color changed."""
     import time
     key = (getattr(ship, "key", None), _mtime(hc.THEMES_FILE), _mtime(hc.override_path()))
     now = time.monotonic()
@@ -357,7 +357,7 @@ def detect(ship, force: bool = False, recheck: float = 30.0) -> bool:
 
 
 def summary() -> str:
-    """What the colour is now and where it comes from, for Settings."""
+    """What the color is now and where it comes from, for Settings."""
     p = CURRENT["primary"]
     if p is None:
         return "Your HUD is standard orange, so VoxPilot is too."

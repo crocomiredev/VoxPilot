@@ -302,7 +302,7 @@ def focus_elite() -> bool:
     hwnd = u.FindWindowW(ELITE_WINDOW_CLASS, None)
     if not hwnd:
         return False
-    u.ShowWindow(hwnd, 9)          # SW_RESTORE if minimised
+    u.ShowWindow(hwnd, 9)          # SW_RESTORE if minimized
     return bool(u.SetForegroundWindow(hwnd))
 
 

@@ -2,7 +2,7 @@
 
 PRIVACY: only the *reply text* (e.g. "Deploying hardpoints, sir.") is sent to
 ElevenLabs to make a clip. Your microphone audio is never sent: this module
-doesn't touch the microphone or the recogniser at all. Each clip is made once,
+doesn't touch the microphone or the recognizer at all. Each clip is made once,
 saved under data/voice_cache, and replayed from there afterwards.
 
 Your API key is stored encrypted with Windows DPAPI, so only your Windows

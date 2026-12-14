@@ -76,7 +76,7 @@ class IntentMatcher:
                  disabled: list[str] = ()):
         """phrases: bare command phrases (and stop phrases). groups: phrase -> command id, so
         alternative phrasings of one command never count as ambiguous. disabled: phrases of commands
-        that are switched off; they're recognised only to explain why nothing happened."""
+        that are switched off; they're recognized only to explain why nothing happened."""
         self.words = sorted({normalize(w) for w in activation_words if normalize(w)}, key=len, reverse=True)
         self.groups = groups or {}
         enabled = [p for p in dict.fromkeys(phrases) if p and p != "[unk]"]
@@ -183,7 +183,7 @@ class IntentMatcher:
         return Match(None, s1, cands, unclear=unclear, addressed=addressed)
 
     def supports(self, phrase: str, text: str) -> float:
-        """How well a free transcript backs up a phrase from the strict grammar recogniser (0–1)."""
+        """How well a free transcript backs up a phrase from the strict grammar recognizer (0–1)."""
         _, rest = self.split_word(phrase)
         _, said = self.split_word(text)
         return self._score(tokens(said), rest) if rest in self.toks else 0.0

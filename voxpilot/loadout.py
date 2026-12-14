@@ -78,8 +78,8 @@ def credits(n: float) -> str:
 
 @dataclass
 class Slot:
-    key: str               # "armour", "core0".., "hp0".., "int0"..
-    kind: str              # armour, core, hardpoint, utility, internal
+    key: str               # "armor", "core0".., "hp0".., "int0"..
+    kind: str              # armor, core, hardpoint, utility, internal
     size: int
     label: str
     grp: str | None = None          # core slots take one group
@@ -137,7 +137,7 @@ class Fitted:
 
 @dataclass
 class Eng:
-    """Engineering on the armour (bulkheads)."""
+    """Engineering on the armor (bulkheads)."""
     blueprint: str | None = None
     grade: int = 0
     roll: float = 1.0
@@ -236,7 +236,7 @@ class Loadout:
 
     def slots(self) -> list[Slot]:
         s = self.info
-        out = [Slot("armour", "armour", 0, "Armour")]
+        out = [Slot("armour", "armour", 0, "Armor")]
         for i, ((grp, label), size) in enumerate(zip(CORE, s["core"])):
             out.append(Slot(f"core{i}", "core", size, label, grp=grp))
         n_util = 0
@@ -355,10 +355,10 @@ class Loadout:
         return float(apply_mod(base, eng_mod(e.blueprint, e.grade, e.roll, name), name))
 
     def engineer(self, key: str, blueprint: str | None, grade: int = 5, roll: float = 1.0):
-        """Apply (or with blueprint=None remove) engineering on a slot ("armour" for the bulkheads)."""
+        """Apply (or with blueprint=None remove) engineering on a slot ("armor" for the bulkheads)."""
         if key == "armour":
             if blueprint and blueprint not in dict(blueprints_for("bh")):
-                raise ValueError("That blueprint can't be applied to armour.")
+                raise ValueError("That blueprint can't be applied to armor.")
             self.armour_eng = Eng(blueprint, grade if blueprint else 0, roll)
             return
         f = self.fitted.get(key)
@@ -434,7 +434,7 @@ class Loadout:
         return t
 
     def _performance(self, t: Totals):
-        """Fuel, cargo, jump range, shields and armour."""
+        """Fuel, cargo, jump range, shields and armor."""
         s = self.info
         fsd = boost = None
         boosts, add_shield, hull_add = 0.0, 0.0, 0.0
@@ -571,7 +571,7 @@ def from_journal(ev: dict) -> tuple[Loadout, list[str]]:
     for mod in ev.get("Modules", []):
         slot_name, item = mod.get("Slot", ""), str(mod.get("Item", "")).lower()
         target = None
-        if slot_name == "Armour":
+        if slot_name == "Armour":                       # Elite's own slot name in the journal
             m = re.search(r"_armour_(\w+)$", item)
             lo.armour = _ARMOUR.get(m.group(1), 0) if m else 0
             eng = mod.get("Engineering") or {}

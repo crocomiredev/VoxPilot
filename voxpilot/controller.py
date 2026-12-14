@@ -1,4 +1,4 @@
-"""Glue between the recogniser, the matcher, the action executor and the GUI.
+"""Glue between the recognizer, the matcher, the action executor and the GUI.
 
 The activity log is kept in memory only (last 300 lines) and is never saved.
 """
@@ -17,6 +17,12 @@ from . import voicelines
 from .replies import ReplyPicker, new_role, reply_texts, role_for
 from .starter import upgrade_profile
 from .voicegen import VoiceBank
+
+
+# journal lines that change what's in your hold (Elite rewrites Cargo.json for each)
+HOLD_EVENTS = {"Cargo", "MarketBuy", "MarketSell", "ColonisationContribution", "EjectCargo", "CollectCargo",
+               "MiningRefined", "BuyDrones", "SellDrones", "LaunchDrone", "CargoTransfer", "CargoDepot",
+               "MissionCompleted", "MissionAccepted", "TechnologyBroker", "EngineerContribution", "Died"}
 
 
 class Controller:
@@ -58,7 +64,7 @@ class Controller:
         self.said_at = 0.0
         self.journal = None              # journal.JournalWatcher, made on first poll
         from .commander import Commander
-        self.commander = Commander()     # materials, mining, earnings, carrier, colonisation (from the journal)
+        self.commander = Commander()     # materials, mining, earnings, carrier, colonization (from the journal)
         self._journal_next = 0.0
         self.riches = None               # road to riches route (restored from data/riches_route.json)
         self.riches_busy = False
@@ -162,7 +168,7 @@ class Controller:
         opts["disabled"] = [x for c in self.profile["commands"] if not c.get("enabled", True)
                             for raw in c.get("phrases", []) for x in expand(raw)]
         binds = {c.get("ed_bind") for c in self.profile["commands"] if c.get("ed_bind")}
-        if binds:  # Elite profile: also recognise Elite commands that aren't set up yet, to explain why
+        if binds:  # Elite profile: also recognize Elite commands that aren't set up yet, to explain why
             from .starter import TEMPLATES
             opts["disabled"] += [x for t in TEMPLATES if t[0] not in binds for raw in t[3] for x in expand(raw)]
         opts["windows_dictation"] = bool(s.get("windows_dictation", False))
@@ -329,8 +335,8 @@ class Controller:
                 self.ui_events.append(("finder_pick", 0))
                 self.finder_window = 0.0
                 self._set_followup()
-                self.plot_course(st, word=w, line=("search.nearest_plot", dict(station=st.name, system=st.system)))
-                # (if it's in your current system, plot_course says so instead)
+                self.open_galaxy_map(st, word=w, line=("search.nearest_map", dict(station=st.name, system=st.system)))
+                # (if it's in your current system, open_galaxy_map says so instead)
                 break
         if time.monotonic() >= self._journal_next:
             self._journal_next = time.monotonic() + 3.0
@@ -384,7 +390,7 @@ class Controller:
             self.log(f'Activation word "{r.wake_word}". Listening for '
                      f'{self.matcher.window_seconds:g}s…{tag}', "wake")
             # Don't answer straight away: people say "Computer, deploy landing gear" with a small pause after
-            # the word, and the recogniser often splits it there. The crew only says its "listening" line if
+            # the word, and the recognizer often splits it there. The crew only says its "listening" line if
             # you actually stop; if the command follows, you just hear the command's reply.
             self._pending_wake = (r.wake_word, time.monotonic())
             if float(self.settings.get("wake_ack_delay", 0.9) or 0) <= 0 or simulated:
@@ -520,7 +526,7 @@ class Controller:
         threading.Thread(target=work, daemon=True, name="voicegen").start()
 
     def status(self) -> tuple[str, str]:
-        """(label, colour key) for the status pill."""
+        """(label, color key) for the status pill."""
         if not self.listening:
             return "OFF", "off"
         mode = self.settings["mode"]
@@ -592,6 +598,7 @@ class Controller:
                     if self.riches is not None and self.riches.mark_body(data, kind == "body_mapped"):
                         self._save_riches()
                         self.ui_events.append(("riches_progress", None))
+            self._poll_cargo()                    # after the journal lines, so the file has the last word
         except Exception as e:     # the journal is a nice-to-have; never break listening
             self.log(f"Couldn't read Elite's journal: {e}", "dim")
 
@@ -613,17 +620,27 @@ class Controller:
                 self.eddn.status(st)
 
     def _start_commander(self):
-        """Materials, mining, earnings, carrier and colonisation, rebuilt from your recent journals in the
+        """Materials, mining, earnings, carrier and colonization, rebuilt from your recent journals in the
         background, then kept up to date as new journal lines arrive."""
         from .commander import Commander
         self.commander = Commander()
         self.journal.on_event = self._journal_event
 
         def work():
-            from .journal import journals
+            from .commander import colony_history
+            from .journal import journals, read_cargo
             try:
+                files = journals(self.journal.dir)
                 c = Commander()
-                c.prime(journals(self.journal.dir)[-12:])
+                c.prime(files[-12:])
+                # colonies and construction sites from all your journals (claims can be months old)
+                try:
+                    col = colony_history(getattr(self, "store", None), files)
+                    col.docked_mid = c.colony.docked_mid
+                    c.colony = col
+                except Exception as e:
+                    self.log(f"Couldn't read your older journals for the Colonization page: {e}", "dim")
+                c.cargo_file(read_cargo(self.journal.dir))       # the hold as it is now
                 self.commander = c
                 self.ui_events.append(("commander", None))
             except Exception as e:
@@ -634,9 +651,30 @@ class Controller:
         """Every new journal line: the commander pages, and EDDN (community data) when it's switched on."""
         try:
             self.commander.feed(ev)
+            if ev.get("event") in HOLD_EVENTS:
+                # the hold changed: read Cargo.json again after this batch of journal lines, even if Elite
+                # wrote it a moment before the line (so a purchase is never counted twice)
+                self._cargo_mtime = None
         finally:
             if getattr(self, "eddn", None) is not None:
                 self.eddn.feed(ev)
+
+    def _poll_cargo(self):
+        """Elite rewrites Cargo.json whenever the hold changes (its journal lines don't list the hold after the
+        game loads): read it when it changes."""
+        from .journal import read_cargo
+        try:
+            p = self.journal.dir / "Cargo.json"
+            m = p.stat().st_mtime
+        except (OSError, AttributeError, TypeError):
+            return
+        if m == getattr(self, "_cargo_mtime", None):
+            return
+        c = read_cargo(self.journal.dir)
+        if c is None:
+            return                                 # mid-write: try again next time
+        self._cargo_mtime = m
+        self.commander.cargo_file(c)
 
     def _start_eddn(self):
         """Community data: send exploration and station data from the journal to EDDN, like ED Market Connector.
@@ -658,8 +696,8 @@ class Controller:
         return Whereabouts()
 
     def _reset_classic_once(self):
-        """Once (1.19.2): put Elite's own HUD colour setting back to standard orange. Earlier versions changed it
-        per ship, and it mixes with the mod's colours. Backed up first; the Classic tab can still set it."""
+        """Once (1.19.2): put Elite's own HUD color setting back to standard orange. Earlier versions changed it
+        per ship, and it mixes with the mod's colors. Backed up first; the Classic tab can still set it."""
         from . import hudcolor as hc
         try:
             store = hc.ThemeStore()
@@ -667,8 +705,8 @@ class Controller:
                 return
             if hc.preset_name(hc.read_matrix()) != hc.DEFAULT_THEME:
                 hc.write_matrix(hc.IDENTITY)
-                self.log("Elite's own HUD colour setting is back to standard orange (it was set by the Classic "
-                         "method and mixes with the mod's colours). The old one is backed up.", "good")
+                self.log("Elite's own HUD color setting is back to standard orange (it was set by the Classic "
+                         "method and mixes with the mod's colors). The old one is backed up.", "good")
             store.data["classic_reset_1192"] = True
             store.save()
         except Exception:
@@ -685,7 +723,7 @@ class Controller:
             return
         if res:
             self.log(f"HUD mod shader check finished ({res['total']} shaders seen) and switched off so the "
-                     "game loads at full speed. See the results under Ship HUD colour > Shader check.", "good")
+                     "game loads at full speed. See the results under Ship HUD color > Shader check.", "good")
 
     def _hud_after_exit(self):
         """Elite has quit. Once its process is gone, save the HUD theme again, in case the game wrote its own
@@ -707,7 +745,7 @@ class Controller:
 
     def apply_ship_hud(self, ship, startup: bool = False):
         """Apply the HUD theme for this ship through VoxPilot's HUD mod (fades in straight away). Without the
-        mod nothing happens: the Classic method has one colour for every ship."""
+        mod nothing happens: the Classic method has one color for every ship."""
         from . import hudmod
         from . import hudcolor as hc
         store = hc.ThemeStore()
@@ -722,8 +760,8 @@ class Controller:
             store.save()
         if game is not None:
             self._apply_ship_hud_mod(store, game, ship, name, startup)
-        # per-ship themes only work through the mod: the Classic method (Elite's own colour file) keeps one
-        # colour for every ship and is never changed on a ship switch
+        # per-ship themes only work through the mod: the Classic method (Elite's own color file) keeps one
+        # color for every ship and is never changed on a ship switch
 
     def _apply_ship_hud_mod(self, store, game, ship, name, startup):
         """Per-ship theme through VoxPilot's HUD mod: a preset key fades it in with no reload; anything else
@@ -761,11 +799,11 @@ class Controller:
         return want if self.role(want) else None
 
     # spoken searches can arrive in pieces: people pause mid-sentence ("find the nearest station with ...
-    # five slot gatling guns") and the recogniser ends the utterance at the pause. An unfinished search is
+    # five slot gatling guns") and the recognizer ends the utterance at the pause. An unfinished search is
     # held, the next thing you say is joined on, and the crew only asks once you've actually gone quiet.
     PENDING_PROMPT_AFTER = 2.2   # seconds of quiet before "What should I look for, sir?"
     PENDING_GIVE_UP = 10.0       # seconds after the prompt
-    RESULTS_WINDOW = 15.0        # seconds after results when "the second one" plots a course
+    RESULTS_WINDOW = 15.0        # seconds after results when "the second one" opens the galaxy map for it
 
     def _set_followup(self):
         until = max(self.finder_window, self.finder_pending["until"] if self.finder_pending else 0.0)
@@ -862,11 +900,11 @@ class Controller:
             self.finder_pending = None
             self._set_followup()
             self.ui_events.append(("crew", ("idle",)))
-            self.log("Station search cancelled (nothing said).", "dim")
+            self.log("Station search canceled (nothing said).", "dim")
 
     def find(self, text, word=None, spoken=False, on_done=None, plot=False, query=None, searcher=None):
         """Run a station search in the background. Results arrive as a ("finder", SearchResult) UI event.
-        query: a ready-made finder.Query (e.g. from the mining or colonisation pages). searcher(ref, coords,
+        query: a ready-made finder.Query (e.g. from the mining or colonization pages). searcher(ref, coords,
         need_pad) -> SearchResult replaces the normal search (where to buy a loadout)."""
         from . import finder
         q = query or finder.parse(text)
@@ -1030,7 +1068,7 @@ class Controller:
         threading.Thread(target=work, daemon=True, name="riches").start()
 
     def riches_next(self, spoken=False, word=None, system=None):
-        """Plot a course to the next stop (or a chosen one)."""
+        """Open the galaxy map for the next stop (or a chosen one), its name copied."""
         from . import riches
         word = word or ("navigator" if self.role("navigator") else self._finder_word(None))
         r = self.riches
@@ -1051,7 +1089,7 @@ class Controller:
                                     value=worth))
         self.last_command = f"road to riches: {nxt.name}"
         self.ui_events.append(("riches_pick", nxt.name))
-        return self.plot_course(nxt.name, word=word, from_click=not spoken, line=line if spoken else None)
+        return self.open_galaxy_map(nxt.name, word=word, from_click=not spoken, line=line if spoken else None)
 
     def _riches_arrived(self, system):
         from . import riches
@@ -1077,7 +1115,8 @@ class Controller:
         self.log("Road to Riches route cleared.", "info")
 
     def voice_plot(self, word, target, need_word=True):
-        """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial"."""
+        """"Navigator, plot a course to the nearest station / the second one / Jameson Memorial": opens the galaxy
+        map with that system copied (VoxPilot no longer plots the route itself)."""
         if need_word and self.settings.get("mode") == "activation" and not word and not self.matcher.is_awake() \
                 and time.monotonic() > self.finder_window:
             return
@@ -1088,22 +1127,22 @@ class Controller:
         res = self.finder_result
         if not res or not res.stations:
             self.say_line(word, "search.nothing_to_plot")
-            self.log("Plot a course: search for a station first.", "warn")
+            self.log("Galaxy map: search for a station first.", "warn")
             return
         st = finder.pick_station(res.stations, target)
         if st is None:
             if isinstance(target, int):
                 self.say_line(word, "search.only_n", count=len(res.stations))
-                self.log(f"Plot a course: there are only {len(res.stations)} results.", "warn")
+                self.log(f"Galaxy map: there are only {len(res.stations)} results.", "warn")
             else:
                 self.say_line(word, "search.not_found", target=target)
-                self.log(f'Plot a course: "{target}" isn\'t in the last results.', "warn")
+                self.log(f'Galaxy map: "{target}" isn\'t in the last results.', "warn")
             return
         self.finder_window = 0.0
         self._set_followup()
-        self.last_command = f"plot a course to {st.name}"
+        self.last_command = f"galaxy map: {st.name}"
         self.ui_events.append(("finder_pick", res.stations.index(st)))
-        self.plot_course(st, word=word)
+        self.open_galaxy_map(st, word=word)
 
     def elite_binds(self) -> dict:
         """{EliteBind: action} from your active Elite controls file, plus the profile's own keys."""
@@ -1126,68 +1165,51 @@ class Controller:
             pass
         return out
 
-    def plot_course(self, station, word=None, from_click=False, line=None):
-        """Plot a route to the station's system in the galaxy map, or, if you're already in that system,
-        point you at the station itself. from_click: you clicked a button (not a voice command), so the spoken
-        lines follow "speak for actions that aren't voice commands". line: (voice line key, values) to say
-        instead of "Plotting a course"."""
+    def open_galaxy_map(self, station, word=None, from_click=False, line=None):
+        """Open Elite's galaxy map with the station's system name on the clipboard (Ctrl+V in the map's search),
+        so you can find it and plot the route yourself. If you're already docked there, say so instead.
+        from_click: you clicked a button (not a voice command), so the spoken lines follow "speak for actions
+        that aren't voice commands". line: (voice line key, values) to say instead of "Galaxy map open"."""
         voiced = not from_click
         from . import finder
         system = station.system if hasattr(station, "system") else str(station)
         name = getattr(station, "name", "") or ""
         where = self.whereabouts()
-        here = finder.same_system(where.system, system) and bool(name)
-        if here and where.docked_at and finder.same_system(where.docked_at, name):
+        here = finder.same_system(where.system, system)
+        if here and name and where.docked_at and finder.same_system(where.docked_at, name):
             if self.settings.get("finder_speak", True):
-                self.say_line(word or self._finder_word(None), "course.docked", voiced, station=name)
+                self.say_line(word or self._finder_word(None), "map.docked", voiced, station=name)
             self.log(f"🧭 You're already docked at {name}.", "good")
             return True
-        copied = keys.set_clipboard(name if here else system)
-        if here:
-            steps = self.settings.get("finder_insystem_steps") or finder.DEFAULT_INSYSTEM_STEPS
-        else:
-            steps = self.settings.get("finder_plot_steps") or finder.DEFAULT_PLOT_STEPS
+        copied = keys.set_clipboard(system)
         status = self._read_status()
         focus = status.get("GuiFocus") if status else None
-        binds = self.elite_binds()
-        acts, problems = finder.plot_actions(steps, binds, focus=focus, vehicle=finder.vehicle_from_status(status),
-                                             map_check=self._gui_focus,
-                                             other_device=getattr(self, "_binds_other", {}))
-        for p in problems:
-            self.log(p, "warn")
-        if not here and focus in (5, 8, 9, 10, 11):
-            self.log(f"You're in the {finder.GUI_FOCUS[focus]}. If the galaxy map doesn't open from there, "
-                     "back out to the cockpit and ask again.", "warn")
-        target = name if here else system
+        acts, problems = finder.map_actions(self.elite_binds(), focus=focus,
+                                            vehicle=finder.vehicle_from_status(status),
+                                            other_device=getattr(self, "_binds_other", {}))
+        for pr in problems:
+            self.log(pr, "warn")
         if self.test_mode:
             pass                       # nothing is pressed, so Elite doesn't need to be open
         elif from_click and keys.IS_WINDOWS:
             if not keys.focus_elite():
-                self.log(f"Elite isn't running. {target} is copied: paste it into the galaxy map search."
-                         if not here else f"Elite isn't running. {target} is copied.", "warn")
+                self.log(f"Elite isn't running. {system} is copied: paste it into the galaxy map search.", "warn")
                 return False
         elif keys.IS_WINDOWS and not keys.elite_is_active():
-            self.log(f"Elite isn't the active window, so I didn't press anything. {target} is copied"
-                     + (" (Ctrl+V in the galaxy map search)." if not here else "."), "warn")
+            self.log(f"Elite isn't the active window, so I didn't open the galaxy map. {system} is copied "
+                     "(Ctrl+V in the galaxy map search).", "warn")
             return False
         if acts:
-            self.executor.run({"id": "__plot__", "actions": [{"type": "wait", "ms": 400}] + acts})
-        if here:
-            ls = getattr(station, "arrival", None)
-            lsec = f"{ls:,.0f}" if isinstance(ls, (int, float)) else ""
-            line = ("course.in_system", dict(system=system, station=name, light_seconds=lsec,
-                                             arrival=f"{name} is {lsec} light seconds from the star. " if lsec else ""))
-            note = (f"🧭 You're already in {system}, so there's no route to plot: {name}"
-                    + (f" is {ls:,.0f} ls from the star" if isinstance(ls, (int, float)) else "")
-                    + ". Opened the navigation panel (select it there and lock it as your destination)"
-                    + (", name copied" if copied else "") + ".")
+            self.executor.run({"id": "__galaxy_map__", "actions": [{"type": "wait", "ms": 300}] + acts})
+        if here and name:
+            line = ("map.in_system", dict(system=system, station=name))
+            note = (f"🧭 {name} is in {system}, the system you're in: pick it in your navigation panel. "
+                    "Galaxy map " + ("already open" if focus == finder.GALAXY_MAP else "opened") + ".")
         else:
-            line = line or ("course.plotting", dict(system=system))
-            note = (f"🧭 Plotting a course to {system} in the galaxy map"
-                    + (" (already open)" if focus == finder.GALAXY_MAP else "")
-                    + (" (system name copied)" if copied else "") + ".")
-            if acts and not self.test_mode:
-                self._confirm_route(system, word, voiced=voiced)
+            line = line or ("map.opened", dict(system=system))
+            note = ("🧭 Galaxy map " + ("already open" if focus == finder.GALAXY_MAP else "opened")
+                    + (f": {system} is copied, paste it into the search with Ctrl+V and plot the route."
+                       if copied else f" for {system}."))
         if self.settings.get("finder_speak", True):
             self.say_line(word or self._finder_word(None), line[0], voiced, **line[1])
         self.log(note + (" (test mode: key presses only listed)" if self.test_mode else ""), "good")
@@ -1210,32 +1232,6 @@ class Controller:
         """Which screen has focus in Elite right now (Status.json GuiFocus), or None if unknown."""
         st = self._read_status()
         return int(st.get("GuiFocus", 0) or 0) if st else None
-
-    def _confirm_route(self, system: str, word=None, timeout: float = 45.0, voiced: bool = True):
-        """Watch NavRoute.json until Elite writes a route ending at `system`, then say how many jumps it is.
-        If none turns up, say the route couldn't be confirmed (the system may be out of range)."""
-        from . import finder
-        from . import journal as jr
-        d = self.journal.dir if self.journal else jr.journal_dir()
-        start = time.time()
-
-        def work():
-            end = time.monotonic() + timeout
-            while time.monotonic() < end:
-                time.sleep(0.5)
-                route = jr.read_navroute(d, since=start - 1)
-                if route and finder.same_system(route[-1].get("StarSystem"), system):
-                    n = len(route) - 1
-                    self.log(f"🧭 Route to {system} plotted: {n} jump{'s' if n != 1 else ''}.", "good")
-                    if self.settings.get("finder_speak", True):
-                        self.say_line(word or self._finder_word(None), "course.plotted", voiced, system=system,
-                                      jumps=n, jumps_text=f"{n} jump{'s' if n != 1 else ''}")
-                    return
-            self.log(f"I couldn't confirm a route to {system}. Check the galaxy map: it may be out of range, "
-                     "or the map didn't open.", "warn")
-            if self.settings.get("finder_speak", True):
-                self.say_line(word or self._finder_word(None), "course.not_confirmed", voiced, system=system)
-        threading.Thread(target=work, daemon=True, name="confirm-route").start()
 
     def shutdown(self):
         self.hotkeys.stop()

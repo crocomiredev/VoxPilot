@@ -1,7 +1,7 @@
 """VoxPilot's main window: a navigation bar and one page per program, styled like Elite's panels.
 
 Pages: Home (launch tiles for VoxPilot's tools, Elite, companion apps, websites and your own apps),
-Voice commands, Crew board, Station finder and HUD colour. Listening keeps running whatever page
+Voice commands, Crew board, Station finder and HUD color. Listening keeps running whatever page
 you're on, and the listener status sits in the navigation bar's corner (it can also pop out as a
 small always-on-top widget).
 """
@@ -553,9 +553,9 @@ class HomeView(tk.Frame):
                  action=lambda: sh.show("earnings")),
             dict(title="Fleet carrier", sub="Fuel, jumps, orders", icon="carrier", section="Commander tools",
                  action=lambda: sh.show("carrier")),
-            dict(title="Colonisation", sub="Construction deliveries", icon="colony", section="Commander tools",
+            dict(title="Colonization", sub="Construction deliveries", icon="colony", section="Commander tools",
                  action=lambda: sh.show("colony")),
-            dict(title="Ship HUD colour", sub="Themes, per-ship colours", icon="hud", section="Commander tools",
+            dict(title="Ship HUD color", sub="Themes, per-ship colors", icon="hud", section="Commander tools",
                  action=lambda: sh.show("hud")),
             dict(title="Elite Dangerous", sub="Launch the game", icon="elite", section="Game & tools",
                  action=self.launch_elite),
@@ -662,7 +662,7 @@ class Shell:
         from .theme import UF, apply
         self.root = root
         self.ctl = ctl
-        try:                                       # start in your ship's HUD colour, before anything is drawn
+        try:                                       # start in your ship's HUD color, before anything is drawn
             from . import shipcolours as sc
             from .overlay import settings as ov_settings
             if ctl.settings.get("match_hud", True) or ov_settings(ctl.settings).get("match_hud", True):
@@ -685,7 +685,7 @@ class Shell:
         self.current = None
         self.previous = None
         self.history: list[str] = []                 # pages you came from, newest last (for BACK)
-        self.ticker = ""              # what the ticker shows now (types in towards ctl.said_text())
+        self.ticker = ""              # what the ticker shows now (types in toward ctl.said_text())
         self._ticker_target = ""
         self.nav = tk.Canvas(root, height=NAV_H, bg=ED["panel"], highlightthickness=0)
         self.nav.pack(fill="x", side="top")
@@ -745,7 +745,7 @@ class Shell:
         return self.pages[name]
 
     def show(self, name, bring_up=False, _going_back=False):
-        """Switch to a page. bring_up: also restore VoxPilot if it's minimised (by voice), handing keyboard
+        """Switch to a page. bring_up: also restore VoxPilot if it's minimized (by voice), handing keyboard
         focus straight back to Elite if Elite had it, so your next commands still reach the game."""
         if name == "riches":                         # Road to Riches lives in the Exploration tool, as a tab
             ex = self.show("exploration", bring_up, _going_back)
@@ -841,7 +841,7 @@ class Shell:
             self.pages["hud"].live.on_show()
         elif kind == "hud_pending" and "hud" in self.pages:
             self.pages["hud"].status.configure(
-                text=f'Saved "{data["theme"]}" for your {data["ship"]}. Elite only reads HUD colours when it starts: '
+                text=f'Saved "{data["theme"]}" for your {data["ship"]}. Elite only reads HUD colors when it starts: '
                      "restart Elite to see it.")
             if self.current == "home":
                 self.pages["home"].redraw()
@@ -928,7 +928,7 @@ class Shell:
             self.show(k)
 
     def _loop(self):
-        """Keep the listener status alive: redraws only the small navigation bar, and nothing while minimised."""
+        """Keep the listener status alive: redraws only the small navigation bar, and nothing while minimized."""
         self.level *= 0.85
         target = self.ctl.said_text() if self.ctl.settings.get("show_words", True) else ""
         self.ticker = ticker_step(self.ticker, target, self._ticker_target)

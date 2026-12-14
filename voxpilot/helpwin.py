@@ -25,11 +25,11 @@ HELP["loadout"] = {
                   "over, the modules Elite would switch off turn red: whole groups go, priority 5 first."),
         ("ENGINEERING", "Select a module, pick a blueprint, grade and roll (100% = a full roll), and press APPLY. "
                         "Below it you'll see which engineers offer that grade and the materials for each roll. The "
-                        "tally updates: power, mass, jump range, shields and armour."),
-        ("THE TALLY", "Average cost (list prices: hull, armour, modules, rebuy), power, jump range (empty hold, full "
-                      "hold, longest single jump), shields, armour, cargo, fuel and mass."),
+                        "tally updates: power, mass, jump range, shields and armor."),
+        ("THE TALLY", "Average cost (list prices: hull, armor, modules, rebuy), power, jump range (empty hold, full "
+                      "hold, longest single jump), shields, armor, cargo, fuel and mass."),
         ("WHERE TO BUY", "Ranks the nearest outfitters by how many of the build's modules they stock, and lists what "
-                         "each is missing. Results open on the Stations page, ready to plot a course."),
+                         "each is missing. Results open on the Stations page, ready to open in the galaxy map."),
         ("BUILDS", "Type a name in BUILD and press SAVE. Pick one from the list to load it."),
     ],
     "start_title": "GETTING STARTED WITH OUTFITTING",
@@ -89,7 +89,7 @@ HELP["trade"] = {
                           "ROUTE. Spansh can take a minute or two."),
         ("THE ROUTE", "Each hop says where to buy, what (tonnes and prices), where to sell, the distance and the "
                       "profit, with a running total. When you dock at a hop's destination it's ticked off and the "
-                      "next one is highlighted. Plot a course to the next stop or the selected one."),
+                      "next one is highlighted. Open the galaxy map with the next stop or the selected one copied."),
         ("COMMODITY FINDER", "Pick a commodity and find where to buy it cheapest or sell it for the most, nearby. "
                              "Double-click something in your hold to find the best place to sell it."),
     ],
@@ -115,7 +115,7 @@ HELP["mining"] = {
                          "buyers of the selected commodity, best price first."),
         ("FIND RESOURCES TO MINE", "Pick a commodity, optionally a ring type, reserves and minimum hotspots, and "
                                    "press SEARCH NEARBY. You get rings with hotspots of it, nearest first, and the "
-                                   "other hotspots in each ring. Double-click to plot a course. Below are the rings "
+                                   "other hotspots in each ring. Double-click to open the galaxy map with it copied. Below are the rings "
                                    "you've scanned in your current system."),
         ("GUIDE", "Which ring type and mining method usually suit each commodity."),
     ],
@@ -130,7 +130,7 @@ HELP["mining"] = {
         ("LASER MINING", "In a hotspot, fire a prospector limpet at an asteroid to see what it holds. If it's rich in "
                          "what you want, laser it: fragments drift off and your collector limpets bring them in, "
                          "and the refinery turns them into tonnes. Platinum and Tritium are classic laser targets."),
-        ("CORE MINING", "For Low Temperature Diamonds, Void Opals and other gems. Fit a pulse wave analyser to spot "
+        ("CORE MINING", "For Low Temperature Diamonds, Void Opals and other gems. Fit a pulse wave analyzer to spot "
                         "motherlode asteroids, seismic charge launchers to crack them, and abrasion blasters for "
                         "surface deposits. Prospectors confirm a motherlode before you start."),
         ("SELLING", "Prices swing a lot between stations: FIND BEST PRICE finds the best nearby. Big loads can "
@@ -146,10 +146,10 @@ HELP["exploration"] = {
                         "water and ammonia worlds, and terraformables). Plus your trip so far: jumps, distance, first "
                         "discoveries."),
         ("FIND", "The nearest known bodies of a type (Earth-like worlds, black holes, neutron stars and more), or "
-                 "planets with Guardian, Thargoid, geological or biological signals. Double-click to plot a course."),
+                 "planets with Guardian, Thargoid, geological or biological signals. Double-click to open the galaxy map with it copied."),
         ("NEUTRON ROUTE", "Type a start, destination and your jump range, then press PLOT NEUTRON ROUTE. Each stop "
                           "is a neutron star to fly through; the jumps column says how many jumps to reach it. "
-                          "Stops tick off as you arrive. Plot a course to the next stop with one click."),
+                          "Stops tick off as you arrive. One click opens the galaxy map with the next stop copied."),
         ("ROAD TO RICHES", "VoxPilot's Road to Riches planner: a route of nearby planets worth scanning (and "
                            "mapping) for money. Plan it, then follow it stop by stop."),
     ],
@@ -182,9 +182,9 @@ HELP["exobio"] = {
                      "previous ones. It turns green once you're far enough away for the next sample."),
         ("UNSOLD DATA", "Species you've finished but not sold, and their value. They're lost if you die."),
         ("FIND SPECIES", "Pick a species (most valuable first) and find the nearest bodies where players have logged "
-                         "it, leaving out bodies where you've already analysed that species (from your journals). "
+                         "it, leaving out bodies where you've already analyzed that species (from your journals). "
                          "Type a number in WITHIN … LY to only search that far from where you are (blank: any "
-                         "distance); it's remembered and applies to both searches. Double-click to plot a course."),
+                         "distance); it's remembered and applies to both searches. Double-click to open the galaxy map with it copied."),
         ("FIRST FOOTFALL", "Tick ONLY PLANETS WITHOUT A FIRST FOOTFALL THAT SUIT THIS SPECIES to find planets where "
                            "the first footfall should still be yours. It's a Spansh bodies search built on a Stratum "
                            "Tectonicas search: planets nobody has sent in data on since before Odyssey (so nobody has "
@@ -207,7 +207,7 @@ HELP["combat"] = {
         ("THIS SESSION", "Kills, bounties and combat bonds earned since you loaded the game, vouchers still to hand "
                          "in (by faction), your ship's rebuy, interdictions and deaths."),
         ("FIND COMBAT", "Pick an activity (conflict zones, pirate attacks, low-security bounty hunting or anarchy "
-                        "systems) and find the nearest systems for it. Double-click to plot a course."),
+                        "systems) and find the nearest systems for it. Double-click to open the galaxy map with it copied."),
         ("SERVICES", "Find the nearest Interstellar Factors (hand in vouchers from other factions, clear fines), "
                      "rearm, repair, refuel or black market."),
     ],
@@ -233,8 +233,8 @@ HELP["aliens"] = {
     "tool": [
         ("GUARDIAN", "Find the nearest Guardian ruins (relic towers and obelisks), Guardian structures (data "
                      "terminals with blueprints), beacons, codex obelisks, pylons, sentinels or brain trees, or any "
-                     "Guardian site. One row per planet: what's been logged there and how many. Double-click to plot "
-                     "a course. NEAREST GUARDIAN TECH BROKER finds where to unlock Guardian modules."),
+                     "Guardian site. One row per planet: what's been logged there and how many. Double-click to open "
+                     "the galaxy map with it copied. NEAREST GUARDIAN TECH BROKER finds where to unlock Guardian modules."),
         ("THARGOID STRUCTURES", "Find the nearest Thargoid surface sites, barnacles, spires, shipwrecks, devices, "
                                 "caustic generators, pods, or scavengers and banshees."),
         ("THARGOID SHIPS", "Systems with Thargoid surface sites, barnacles or wrecks, nearest first: their "
@@ -296,7 +296,7 @@ HELP["carrier"] = {
                           "orders. All from Elite's journal."),
         ("FIRST TIME", "Open the carrier's management screen in Elite once, so VoxPilot can read its details. After "
                        "that, jumps, fuel, orders and transfers update as they happen."),
-        ("BUTTONS", "PLOT COURSE TO CARRIER and COPY SYSTEM NAME."),
+        ("BUTTONS", "OPEN GALAXY MAP (with the carrier's system copied) and COPY SYSTEM NAME."),
     ],
     "start_title": "GETTING STARTED WITH FLEET CARRIERS",
     "start": [
@@ -313,22 +313,30 @@ HELP["carrier"] = {
 }
 
 HELP["colony"] = {
-    "name": "Colonisation",
+    "name": "Colonization",
     "tool": [
-        ("WHAT IT SHOWS", "Construction sites you've docked at: overall progress, and for each commodity how much is "
-                          "required, delivered and still needed, plus what's in your hold and how many trips are "
-                          "left at your cargo size."),
-        ("BUTTONS", "WHERE TO BUY finds the nearest market selling the selected commodity. PLOT COURSE TO SITE takes "
-                    "you back. Pick a different site from the list at the top."),
+        ("YOUR COLONIES", "Every system you've claimed (from all your journals, however old), when you claimed it, "
+                          "the sites still being built there with their progress, how many are finished, and the "
+                          "stations there you've docked at. Click one to show its construction site below."),
+        ("CONSTRUCTION SITE", "The site you're docked at, or the newest one still being built (yours first, marked "
+                              "★); pick another from the list. Overall progress, and for each commodity how much is "
+                              "required, delivered and still needed, how much of it is in your hold right now, and "
+                              "what the site pays per tonne. Trips left uses your cargo size."),
+        ("BUTTONS", "WHERE TO BUY finds the nearest market selling the selected commodity. OPEN GALAXY MAP opens "
+                    "Elite's galaxy map with the site's system copied (Ctrl+V in the search)."),
+        ("EARNINGS", "Sites pay for what you deliver, at the price on their list. The Earnings page counts it under "
+                     "Colonization, with the profit over what you paid in \"of which trade profit\"."),
+        ("IN THE GAME", "Settings > Overlay info > Colonization progress keeps the site's progress, the tonnes "
+                        "still needed and what you're carrying for it over the game."),
     ],
-    "start_title": "GETTING STARTED WITH COLONISATION",
+    "start_title": "GETTING STARTED WITH COLONIZATION",
     "start": [
-        ("WHAT IT IS", "You can claim an uncolonised system near inhabited space and build stations and settlements "
+        ("WHAT IT IS", "You can claim an uncolonized system near inhabited space and build stations and settlements "
                        "there with deliveries of construction materials."),
-        ("CLAIMING", "Talk to the System Colonisation contact at a station, pick an unclaimed system close enough to "
-                     "a colonised one, then fly there and deploy your claim within the time allowed."),
+        ("CLAIMING", "Talk to the System Colonization contact at a station, pick an unclaimed system close enough to "
+                     "a colonized one, then fly there and deploy your claim within the time allowed."),
         ("BUILDING", "Your first construction site appears in the system. Deliver the listed commodities (steel, "
-                     "aluminium, CMM composite and so on) before the deadline. A big cargo ship (Type-9, Cutter, "
+                     "aluminum, CMM composite and so on) before the deadline. A big cargo ship (Type-9, Cutter, "
                      "Panther Clipper) or a fleet carrier makes it far quicker; friends can help deliver."),
         ("NEXT", "Once the first port is built you can plan more facilities. Each one needs its own deliveries."),
     ],
@@ -340,15 +348,15 @@ HELP["finder"] = {
         ("SEARCH", "Type what you're after (\"5A frame shift drive\", \"material trader\", \"where can I sell "
                    "painite\", \"a Taipan\") and press Enter. Suggestions drop down as you type."),
         ("RESULTS", "The nearest matching stations, with distance, arrival distance, pad size and what matched. "
-                    "PLOT COURSE plots it in Elite (or opens the navigation panel if it's in your system)."),
-        ("BY VOICE", "\"Navigator, find the nearest station with a 5A frame shift drive\", then \"plot a course to the "
-                     "nearest one\"."),
-        ("PLOTTING", "VoxPilot checks what's on screen first: if the galaxy map is already open it goes straight to "
-                     "the search, an open cockpit panel is closed, and on foot or in the SRV it uses that map key. "
-                     "It waits for the map to open (and stops if it doesn't), then tells you when the route is "
-                     "plotted and how many jumps it is. PLOT STEPS… changes the steps if your map needs others."),
+                    "OPEN GALAXY MAP opens Elite's galaxy map with the station's system copied: click the map's "
+                    "search box, press Ctrl+V and plot the route."),
+        ("BY VOICE", "\"Navigator, find the nearest station with a 5A frame shift drive\", then \"take me to the "
+                     "nearest one\" opens the galaxy map with its system copied."),
+        ("THE GALAXY MAP", "VoxPilot checks what's on screen first: if the galaxy map is already open it only copies "
+                           "the name, an open cockpit panel is closed first, and on foot or in the SRV it uses that "
+                           "map key. If the station is in the system you're in, it's in your navigation panel."),
         ("LAW & DISORDER", "Search for a record cleaner (\"clear my notoriety\") or a syndicate administrator to "
-                           "clear your record, and the new modules: scanner scrambler and FSD destabiliser. The "
+                           "clear your record, and the new modules: scanner scrambler and FSD destabilizer. The "
                            "Copperhead and Anaconda Mk II are ARX early access, so shipyards may not sell them yet."),
     ],
     "start_title": "FINDING THINGS IN ELITE",
@@ -364,10 +372,10 @@ HELP["finder"] = {
 
 
 HELP["hud"] = {
-    "name": "Ship HUD colour",
+    "name": "Ship HUD color",
     "tool": [
-        ("TWO TABS", "VOXPILOT MOD · LIVE is VoxPilot's own HUD mod: colours change in game straight away. CLASSIC "
-                     "· AFTER A RESTART is the fallback: Elite's own colour setting, which shows the next time Elite "
+        ("TWO TABS", "VOXPILOT MOD · LIVE is VoxPilot's own HUD mod: colors change in game straight away. CLASSIC "
+                     "· AFTER A RESTART is the fallback: Elite's own color setting, which shows the next time Elite "
                      "starts. Both share your themes and ships."),
         ("SKYBOX DETAIL", "The third tab sharpens the Milky Way and dust clouds (a bigger skybox texture: 4096 or "
                           "8192 instead of 2048) and nebulae (Elite draws all but the nearest at a quarter of the "
@@ -379,23 +387,23 @@ HELP["hud"] = {
                             "folder. UNINSTALL removes exactly those. If EDHM is installed, the button reads MOVE EDHM "
                             "ASIDE AND INSTALL: EDHM's files go to a backup folder and UNINSTALL offers to put EDHM "
                             "back."),
-        ("PICK A LOOK", "Choose a theme on the Themes tab, or pick any colour with PICK A COLOUR. The preview shows a "
-                        "cockpit in the new colours (or your own screenshot: MY SCREENSHOT, then CHOOSE "
+        ("PICK A LOOK", "Choose a theme on the Themes tab, or pick any color with PICK A COLOR. The preview shows a "
+                        "cockpit in the new colors (or your own screenshot: MY SCREENSHOT, then CHOOSE "
                         "SCREENSHOT). SAVE AS THEME keeps your own."),
         ("APPLY", "APPLY NOW (mod) or APPLY TO ELITE (Classic). RESET TO DEFAULT puts Elite's orange back; UNDO "
                   "CHANGES goes back to what you had."),
         ("PER SHIP", "On the mod's Ships tab, give each ship its own theme and turn on switching automatically: the "
-                     "HUD fades to the new ship's theme as you switch. (The Classic tab has one colour for every "
+                     "HUD fades to the new ship's theme as you switch. (The Classic tab has one color for every "
                      "ship.) The themes your ships use (up to "
                      "10) sit on instant keys; others load with a quick settings reload."),
-        ("PANELS AND MENUS", "RECOLOUR PANELS AND MENUS TOO also themes starport services, ship panels and other "
-                             "menus: the window takes the theme's colour and text in Elite's orange takes the "
-                             "ACCENT colour (on the Themes tab; DEFAULT picks a lighter shade of the theme). "
-                             "Portraits and other pictures keep their own colours."),
+        ("PANELS AND MENUS", "RECOLOR PANELS AND MENUS TOO also themes starport services, ship panels and other "
+                             "menus: the window takes the theme's color and text in Elite's orange takes the "
+                             "ACCENT color (on the Themes tab; DEFAULT picks a lighter shade of the theme). "
+                             "Portraits and other pictures keep their own colors."),
         ("COCKPIT LIGHT", "The light around your cockpit follows the theme too (as EDHM's XML cabin lighting): "
-                          "lights right by you go through the theme's colours, lights outside stay as they are."),
-        ("ONE THEME, EVERYTHING", "Everything the mod changes (HUD, holograms, menus, menu text in the accent colour, "
-                                  "cockpit light) takes its colours from the selected theme, so switching theme or "
+                          "lights right by you go through the theme's colors, lights outside stay as they are."),
+        ("ONE THEME, EVERYTHING", "Everything the mod changes (HUD, holograms, menus, menu text in the accent color, "
+                                  "cockpit light) takes its colors from the selected theme, so switching theme or "
                                   "ship changes all of it together."),
         ("HOLOGRAMS", "Your ship's and your target's holograms take the theme too. Their shaders also draw stars "
                       "and lights, so the mod only acts while a known hologram is drawing."),
@@ -404,7 +412,7 @@ HELP["hud"] = {
                        "shaders, so the game rebuilds as few shaders as possible. The cockpit side panels' lines "
                        "change only while their own texture is drawn, as in EDHM."),
         ("SHADER CHECK", "After a game update, START A CHECK, play for a minute, then SHOW RESULTS: it lists which of "
-                         "Elite's HUD shaders the mod recolours on your PC and which it missed. The check slows "
+                         "Elite's HUD shaders the mod recolors on your PC and which it missed. The check slows "
                          "loading, so it turns itself off when Elite closes (the results are kept)."),
         ("TROUBLESHOOT", "If something in the game looks wrong with the mod on, untick its parts (the HUD, "
                          "holograms, panels and menus) on the mod tab and restart Elite to look again: 3DMigoto "
@@ -417,19 +425,19 @@ HELP["hud"] = {
                         "instant keys switch with no hitch; other changes need a quick settings reload."),
         ("KEYS", "The mod switches themes with F13 to F24, keys no keyboard has. Don't bind those in Elite."),
         ("DOCKED MENU", "Elite draws the starport services menu once and only redraws it when something changes, so "
-                        "after a live theme switch it may keep the old colours until you move around the menu."),
+                        "after a live theme switch it may keep the old colors until you move around the menu."),
     ],
-    "start_title": "ABOUT ELITE'S HUD COLOURS",
+    "start_title": "ABOUT ELITE'S HUD COLORS",
     "start": [
         ("HOW THE MOD WORKS", "Elite draws the HUD with small GPU programs (shaders). The 3DMigoto engine lets "
                               "VoxPilot add a few instructions to just the HUD's shaders as the game loads them, "
-                              "running each HUD colour through your theme. Nothing else in the game is changed. "
+                              "running each HUD color through your theme. Nothing else in the game is changed. "
                               "Like any graphics mod, it isn't made by Frontier: use it at your own risk."),
-        ("ELITE'S OWN SETTING", "Without mods, Elite lets you remix the HUD's colours with a small settings file "
+        ("ELITE'S OWN SETTING", "Without mods, Elite lets you remix the HUD's colors with a small settings file "
                                 "(GraphicsConfigurationOverride.xml), read when the game starts. The Classic tab "
                                 "edits only that file. When you use the mod, set it back to standard on the mod "
-                                "tab, or both will change the colours."),
-        ("TIPS", "Keep shields, hostile and friendly markers easy to tell apart: some colours make red hostiles look "
+                                "tab, or both will change the colors."),
+        ("TIPS", "Keep shields, hostile and friendly markers easy to tell apart: some colors make red hostiles look "
                  "like friends. The preview shows them, so check before you apply."),
     ],
 }
@@ -439,8 +447,8 @@ HELP["riches"] = {
     "tool": HELP["exploration"]["tool"][-1:] + [
         ("PLAN", "Fill in your start system, jump range, search radius and minimum value, then PLOT ROUTE. Spansh "
                  "finds nearby planets worth scanning (and mapping) and orders them into a route."),
-        ("FOLLOW", "PLOT COURSE TO NEXT STOP plots the next system in Elite. Planets tick off as you scan and map "
-                   "them. You can also ask the navigator: \"next stop\"."),
+        ("FOLLOW", "GALAXY MAP: NEXT STOP opens Elite's galaxy map with the next system copied. Planets tick off "
+                   "as you scan and map them. You can also ask the navigator: \"next stop\"."),
     ],
     "start_title": HELP["exploration"]["start_title"],
     "start": HELP["exploration"]["start"],
@@ -480,10 +488,10 @@ HELP["settings"] = {
         ("VOICES & REPLIES", "Each crew member's voice (ElevenLabs, or free Windows and eSpeak voices) and the lines "
                              "they say."),
         ("VOICE LINES", "Every line VoxPilot can say, in one list: each crew role's lines, each command's reply, "
-                        "and VoxPilot's own lines for station searches, plotting a course and Road to Riches. Pick "
+                        "and VoxPilot's own lines for station searches, the galaxy map and Road to Riches. Pick "
                         "one to change its words (one version per row, picked at random; {braces} are filled in), "
                         "make it silent, preview it or reset it. ALSO SPEAK FOR ACTIONS THAT AREN'T VOICE COMMANDS "
-                        "switches off the lines for clicks (Plot course buttons) and game events (arriving at a "
+                        "switches off the lines for clicks (Open galaxy map buttons) and game events (arriving at a "
                         "Road to Riches stop), so only what you ask for by voice is answered."),
         ("IN-GAME OVERLAY", "Two parts, over Elite in Borderless or Windowed mode (exclusive Fullscreen covers them). "
                             "The HUD text: see-through text showing whether VoxPilot is listening (who's awake, or "
@@ -497,8 +505,8 @@ HELP["settings"] = {
                             "(or the ✕) puts it away and hands the game back the controls. On the IN-GAME OVERLAY tab "
                             "choose what the HUD text shows, its corner, size, opacity and timing, and the panel's "
                             "opacity."),
-        ("COLOURS", "MATCH VOXPILOT'S COLOURS TO YOUR SHIP'S HUD (General tab) gives VoxPilot the HUD colour you see "
-                    "in game: Elite's own colour setting (the Classic method) and then the HUD mod's theme for the "
+        ("COLORS", "MATCH VOXPILOT'S COLORS TO YOUR SHIP'S HUD (General tab) gives VoxPilot the HUD color you see "
+                    "in game: Elite's own color setting (the Classic method) and then the HUD mod's theme for the "
                     "ship you're flying. It changes as you switch ships. Green, yellow, red and blue keep their "
                     "meaning. The in-game overlay's text follows it too, with its own switch on the IN-GAME "
                     "OVERLAY tab."),
@@ -507,7 +515,8 @@ HELP["settings"] = {
                          "session, credits per hour, credit balance), combat (vouchers to hand in, kills, rebuy), "
                          "exploration (bodies scanned and worth mapping, jumps this session), navigation (jumps "
                          "left on your route and whether the next star can be scooped, where you are), your ship "
-                         "(fuel, cargo), mining (tonnes refined, per hour) and your fleet carrier's jump countdown. "
+                         "(fuel, cargo), colonization progress (the site's progress, tonnes to go and what you're "
+                         "carrying for it), mining (tonnes refined, per hour) and your fleet carrier's jump countdown. "
                          "Each line only shows when there's something to say; warnings (low fuel, a rebuy you can't "
                          "afford, an unscoopable star next) are red. SHOWING NOW previews what it would show."),
         ("COMMUNITY DATA", "SEND EXPLORATION AND STATION DATA TO EDDN sends what Elite writes in its journal while "
