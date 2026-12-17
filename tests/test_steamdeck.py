@@ -210,8 +210,12 @@ def test_headless_runs_listens_and_stops(tmp_path, monkeypatch):
         made.clear()
         assert headless.main(["--headless"]) == 0 and not made
         # a leftover marker whose number now belongs to some other program doesn't count
-        (tmp_path / "gui.pid").write_text(str(os.getppid()))
-        assert not headless._alive(tmp_path / "gui.pid")
+        other = subprocess.Popen(["sleep", "30"])
+        try:
+            (tmp_path / "gui.pid").write_text(str(other.pid))
+            assert not headless._alive(tmp_path / "gui.pid")
+        finally:
+            other.kill(); other.wait()
     finally:
         gui.kill()
 

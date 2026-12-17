@@ -54,9 +54,8 @@ class Autofill:
             return
         self._last = text
         self.items = finder.suggestions(text) if text.strip() else []
-        # don't offer exactly what's already typed
-        if len(self.items) == 1 and self.items[0].text.lower() == text.strip().lower():
-            self.items = []
+        # don't offer exactly what's already typed (after you pick a module, its sizes and grades are offered)
+        self.items = [s for s in self.items if s.text.lower() != text.strip().lower()]
         if not self.items:
             self.hide()
             return
@@ -102,6 +101,7 @@ class Autofill:
         self.entry.xview_moveto(1.0)
         self.hide()
         self.entry.focus_set()
+        self.entry.after(10, self.refresh)        # picked a module: now its sizes and grades
 
     def _enter(self, e=None):
         if self.visible and self.index >= 0:

@@ -1588,8 +1588,8 @@ def test_search_autofill():
     def texts(t):
         return [s.text for s in f.suggestions(t)]
     assert texts("gat")[0] == "Multi-Cannon"
-    assert f.suggestions("gat")[0].hint.endswith("gatling")
-    assert texts("5a fr")[0] == "5a Frame Shift Drive"            # size kept, modules only
+    assert "gatling" in f.suggestions("gat")[0].hint
+    assert texts("5a fr")[0] == "5A Frame Shift Drive"            # size and grade kept, modules only
     assert all(s.hint.startswith("module") for s in f.suggestions("5a fr"))
     assert texts("where can I sell pai") == ["where can I sell Painite"]
     assert texts("sell trit") == ["sell Tritium"]
@@ -2292,7 +2292,7 @@ def test_law_and_disorder_finder_and_new_ships():
         q = f.parse(text)
         assert q.services == [svc] and q.notes, text
     assert f.parse("pay off my bounty").services == ["Interstellar Factors Contact"]
-    assert f.parse("buy an fsd destabiliser").module == "FSD Destabiliser"
+    assert f.parse("buy an fsd destabiliser").module == "FSD Destabiliser Mine Launcher"
     assert f.parse("scanner scrambler").module == "Scanner Scrambler"
     # every spelling of a new contact is searched for and accepted in results
     q = f.parse("find a record cleaner")
@@ -3202,3 +3202,53 @@ def test_overlay_colonization_progress():
     assert ov.info_line(ctl, "colony") == ("info", "COLONY  Hub (HIP 9)  25.0%  ·  750 t to go  ·  300 t aboard  ·  "
                                                    "3 trips")
     assert "colony" in ov.INFO_KEYS and ov.info_keys({"info": ["colony", "net"]}) == ["net", "colony"]
+
+
+def test_finder_has_every_module_with_sizes_and_grades():
+    from voxpilot import finder as f
+    import json
+    data = json.loads((Path(f.__file__).parent / "modules.json").read_text(encoding="utf-8"))
+    assert len(data["modules"]) > 150
+    # every module in the EDCD list can be searched for by its exact Spansh name
+    names = {n for m in f.MODULES.values() for n in m[0]}
+    missing = [m["name"] for m in data["modules"] if m["name"] not in names]
+    assert not missing, missing
+    # newer drives
+    assert f.parse("find a 5A SCO frame shift drive").module == "Frame Shift Drive (SCO)"
+    q = f.parse("where can i buy a mark two supercharge overdrive fsd")
+    assert q.module.startswith("Mk II Supercharge") and q.size == 8 and q.notes
+    assert f.module_sizes("Frame Shift Drive (SCO)") == [2, 3, 4, 5, 6, 7, 8]
+    # size and grade checked against the real list
+    q = f.parse("find a 5F frame shift drive")
+    assert q.size == 5 and q.rating is None and q.notes
+    q = f.parse("find a 2H planetary vehicle hangar")
+    assert (q.module, q.size, q.rating) == ("Planetary Vehicle Hangar", 2, "H")
+    assert f.parse("find a 1F cytoscrambler").module == "Cytoscrambler Burst Laser"
+    # module names that contain a service word stay modules
+    q = f.parse("find a repair limpet controller")
+    assert q.module == "Repair Limpet Controller" and not q.services
+    assert f.parse("find a station with repair and rearm").services == ["Repair", "Restock"]
+    # armour for a named ship
+    q = f.parse("military grade composite for my anaconda")
+    assert q.for_ship == "Anaconda" and "anaconda" in q.describe().lower()
+    # every size/grade/mount the autofill offers parses back to the same thing
+    for key, m in f.MODULES.items():
+        for mt in [None] + (["Gimballed"] if m[2] == "weapon" else []):
+            for v in f.module_variants(key, mount=mt):
+                q = f.parse("find " + v)
+                assert q.module == key, v
+                if v[0].isdigit():
+                    assert (q.size, q.rating) == (int(v[0]), v[1]), v
+
+
+def test_autofill_offers_size_and_grade():
+    from voxpilot import finder as f
+    labels = lambda t: [s.label for s in f.suggestions(t)]
+    assert labels("sco")[0] == "Frame Shift Drive (SCO)"
+    assert "5A Frame Shift Drive (SCO)" in labels("5 sco")
+    assert all(x.startswith("5") for x in labels("5 sco"))
+    got = labels("where can i get a 6a fr")
+    assert "6A Frame Shift Drive" in got and "6A Frame Shift Drive (SCO)" in got
+    assert any(x.startswith("3C Gimballed Multi-Cannon") for x in labels("3c gimballed multi"))
+    hint = f.suggestions("frame shift drive (sco)")[0].hint
+    assert "sizes 2–8" in hint and "grades A–E" in hint

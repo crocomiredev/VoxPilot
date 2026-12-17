@@ -1,0 +1,2694 @@
+{
+ "source": "EDCD/FDevIDs master",
+ "built": "2026-12-17",
+ "modules": [
+  {
+   "name": "Lightweight Alloy",
+   "kind": "armour",
+   "symbol": "SideWinder_Armour_Grade1",
+   "sizes": {
+    "1": {
+     "": "CI"
+    }
+   },
+   "ships": [
+    "Sidewinder",
+    "Eagle",
+    "Hauler",
+    "Adder",
+    "Viper MkIII",
+    "Cobra MkIII",
+    "Type-6 Transporter",
+    "Dolphin",
+    "Type-7 Transporter",
+    "Asp Explorer",
+    "Vulture",
+    "Imperial Clipper",
+    "Federal Dropship",
+    "Orca",
+    "Type-9 Heavy",
+    "Python",
+    "Beluga Liner",
+    "Fer-de-Lance",
+    "Anaconda",
+    "Federal Corvette",
+    "Imperial Cutter",
+    "Diamondback Scout",
+    "Imperial Courier",
+    "Diamondback Explorer",
+    "Imperial Eagle",
+    "Federal Assault Ship",
+    "Federal Gunship",
+    "Viper MkIV",
+    "Cobra MkIV",
+    "Keelback",
+    "Asp Scout",
+    "Type-10 Defender",
+    "Krait MkII",
+    "Alliance Chieftain",
+    "Alliance Crusader",
+    "Alliance Challenger",
+    "Krait Phantom",
+    "Mamba",
+    "Python MkII",
+    "Type-8 Transporter",
+    "Mandalay",
+    "Cobra MkV",
+    "Corsair",
+    "Panther Clipper MkII",
+    "Type-11 Prospector",
+    "Caspian Explorer",
+    "Kestrel Mk II",
+    "Lynx Highliner",
+    "Anaconda Mk II",
+    "Copperhead"
+   ]
+  },
+  {
+   "name": "Military Grade Composite",
+   "kind": "armour",
+   "symbol": "SideWinder_Armour_Grade3",
+   "sizes": {
+    "1": {
+     "": "AI"
+    }
+   },
+   "ships": [
+    "Sidewinder",
+    "Eagle",
+    "Hauler",
+    "Adder",
+    "Viper MkIII",
+    "Cobra MkIII",
+    "Type-6 Transporter",
+    "Dolphin",
+    "Type-7 Transporter",
+    "Asp Explorer",
+    "Vulture",
+    "Imperial Clipper",
+    "Federal Dropship",
+    "Orca",
+    "Type-9 Heavy",
+    "Python",
+    "Beluga Liner",
+    "Fer-de-Lance",
+    "Anaconda",
+    "Federal Corvette",
+    "Imperial Cutter",
+    "Diamondback Scout",
+    "Imperial Courier",
+    "Diamondback Explorer",
+    "Imperial Eagle",
+    "Federal Assault Ship",
+    "Federal Gunship",
+    "Viper MkIV",
+    "Cobra MkIV",
+    "Keelback",
+    "Asp Scout",
+    "Type-10 Defender",
+    "Krait MkII",
+    "Alliance Chieftain",
+    "Alliance Crusader",
+    "Alliance Challenger",
+    "Krait Phantom",
+    "Mamba",
+    "Python MkII",
+    "Type-8 Transporter",
+    "Mandalay",
+    "Cobra MkV",
+    "Corsair",
+    "Panther Clipper MkII",
+    "Type-11 Prospector",
+    "Kestrel Mk II",
+    "Lynx Highliner",
+    "Copperhead"
+   ]
+  },
+  {
+   "name": "Mirrored Surface Composite",
+   "kind": "armour",
+   "symbol": "SideWinder_Armour_Mirrored",
+   "sizes": {
+    "1": {
+     "": "AI"
+    }
+   },
+   "ships": [
+    "Sidewinder",
+    "Eagle",
+    "Hauler",
+    "Adder",
+    "Viper MkIII",
+    "Cobra MkIII",
+    "Type-6 Transporter",
+    "Dolphin",
+    "Type-7 Transporter",
+    "Asp Explorer",
+    "Vulture",
+    "Imperial Clipper",
+    "Federal Dropship",
+    "Orca",
+    "Type-9 Heavy",
+    "Python",
+    "Beluga Liner",
+    "Fer-de-Lance",
+    "Anaconda",
+    "Federal Corvette",
+    "Imperial Cutter",
+    "Diamondback Scout",
+    "Imperial Courier",
+    "Diamondback Explorer",
+    "Imperial Eagle",
+    "Federal Assault Ship",
+    "Federal Gunship",
+    "Viper MkIV",
+    "Cobra MkIV",
+    "Keelback",
+    "Asp Scout",
+    "Type-10 Defender",
+    "Krait MkII",
+    "Alliance Chieftain",
+    "Alliance Crusader",
+    "Alliance Challenger",
+    "Krait Phantom",
+    "Mamba",
+    "Python MkII",
+    "Type-8 Transporter",
+    "Mandalay",
+    "Cobra MkV",
+    "Corsair",
+    "Panther Clipper MkII",
+    "Type-11 Prospector",
+    "Kestrel Mk II",
+    "Lynx Highliner",
+    "Copperhead"
+   ]
+  },
+  {
+   "name": "Mk II Ablative Lightweight Alloys",
+   "kind": "armour",
+   "symbol": "Explorer_NX_Armour_Grade1",
+   "sizes": {
+    "1": {
+     "": "C"
+    }
+   },
+   "ships": [
+    "Caspian Explorer",
+    "Anaconda Mk II"
+   ]
+  },
+  {
+   "name": "Mk II Ablative Military Grade Composite",
+   "kind": "armour",
+   "symbol": "Explorer_NX_Armour_Grade3",
+   "sizes": {
+    "1": {
+     "": "A"
+    }
+   },
+   "ships": [
+    "Caspian Explorer",
+    "Anaconda Mk II"
+   ]
+  },
+  {
+   "name": "Mk II Ablative Mirrored Surface Composite",
+   "kind": "armour",
+   "symbol": "Explorer_NX_Armour_Mirrored",
+   "sizes": {
+    "1": {
+     "": "A"
+    }
+   },
+   "ships": [
+    "Caspian Explorer",
+    "Anaconda Mk II"
+   ]
+  },
+  {
+   "name": "Mk II Ablative Reactive Surface Composite",
+   "kind": "armour",
+   "symbol": "Explorer_NX_Armour_Reactive",
+   "sizes": {
+    "1": {
+     "": "A"
+    }
+   },
+   "ships": [
+    "Caspian Explorer",
+    "Anaconda Mk II"
+   ]
+  },
+  {
+   "name": "Mk II Ablative Reinforced Alloys",
+   "kind": "armour",
+   "symbol": "Explorer_NX_Armour_Grade2",
+   "sizes": {
+    "1": {
+     "": "B"
+    }
+   },
+   "ships": [
+    "Caspian Explorer",
+    "Anaconda Mk II"
+   ]
+  },
+  {
+   "name": "Reactive Surface Composite",
+   "kind": "armour",
+   "symbol": "SideWinder_Armour_Reactive",
+   "sizes": {
+    "1": {
+     "": "AI"
+    }
+   },
+   "ships": [
+    "Sidewinder",
+    "Eagle",
+    "Hauler",
+    "Adder",
+    "Viper MkIII",
+    "Cobra MkIII",
+    "Type-6 Transporter",
+    "Dolphin",
+    "Type-7 Transporter",
+    "Asp Explorer",
+    "Vulture",
+    "Imperial Clipper",
+    "Federal Dropship",
+    "Orca",
+    "Type-9 Heavy",
+    "Python",
+    "Beluga Liner",
+    "Fer-de-Lance",
+    "Anaconda",
+    "Federal Corvette",
+    "Imperial Cutter",
+    "Diamondback Scout",
+    "Imperial Courier",
+    "Diamondback Explorer",
+    "Imperial Eagle",
+    "Federal Assault Ship",
+    "Federal Gunship",
+    "Viper MkIV",
+    "Cobra MkIV",
+    "Keelback",
+    "Asp Scout",
+    "Type-10 Defender",
+    "Krait MkII",
+    "Alliance Chieftain",
+    "Alliance Crusader",
+    "Alliance Challenger",
+    "Krait Phantom",
+    "Mamba",
+    "Python MkII",
+    "Type-8 Transporter",
+    "Mandalay",
+    "Cobra MkV",
+    "Corsair",
+    "Panther Clipper MkII",
+    "Type-11 Prospector",
+    "Kestrel Mk II",
+    "Lynx Highliner",
+    "Copperhead"
+   ]
+  },
+  {
+   "name": "Reinforced Alloy",
+   "kind": "armour",
+   "symbol": "SideWinder_Armour_Grade2",
+   "sizes": {
+    "1": {
+     "": "BI"
+    }
+   },
+   "ships": [
+    "Sidewinder",
+    "Eagle",
+    "Hauler",
+    "Adder",
+    "Viper MkIII",
+    "Cobra MkIII",
+    "Type-6 Transporter",
+    "Dolphin",
+    "Type-7 Transporter",
+    "Asp Explorer",
+    "Vulture",
+    "Imperial Clipper",
+    "Federal Dropship",
+    "Orca",
+    "Type-9 Heavy",
+    "Python",
+    "Beluga Liner",
+    "Fer-de-Lance",
+    "Anaconda",
+    "Federal Corvette",
+    "Imperial Cutter",
+    "Diamondback Scout",
+    "Imperial Courier",
+    "Diamondback Explorer",
+    "Imperial Eagle",
+    "Federal Assault Ship",
+    "Federal Gunship",
+    "Viper MkIV",
+    "Cobra MkIV",
+    "Keelback",
+    "Asp Scout",
+    "Type-10 Defender",
+    "Krait MkII",
+    "Alliance Chieftain",
+    "Alliance Crusader",
+    "Alliance Challenger",
+    "Krait Phantom",
+    "Mamba",
+    "Python MkII",
+    "Type-8 Transporter",
+    "Mandalay",
+    "Cobra MkV",
+    "Corsair",
+    "Panther Clipper MkII",
+    "Type-11 Prospector",
+    "Kestrel Mk II",
+    "Lynx Highliner",
+    "Copperhead"
+   ]
+  },
+  {
+   "name": "Balanced Power Distributor",
+   "kind": "core",
+   "symbol": "Int_PowerDistributor_Size5_Class5",
+   "sizes": {
+    "5": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Enhanced Performance Thrusters",
+   "kind": "core",
+   "symbol": "Int_Engine_Size3_Class5_Fast",
+   "sizes": {
+    "2": {
+     "": "A"
+    },
+    "3": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Frame Shift Drive",
+   "kind": "core",
+   "symbol": "Int_Hyperdrive_Size2_Class1",
+   "sizes": {
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Frame Shift Drive (SCO)",
+   "kind": "core",
+   "symbol": "Int_Hyperdrive_Overcharge_Size5_Class3",
+   "sizes": {
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Fuel Tank",
+   "kind": "core",
+   "symbol": "Int_FuelTank_Size1_Class3",
+   "sizes": {
+    "1": {
+     "": "C"
+    },
+    "2": {
+     "": "C"
+    },
+    "3": {
+     "": "C"
+    },
+    "4": {
+     "": "C"
+    },
+    "5": {
+     "": "C"
+    },
+    "6": {
+     "": "C"
+    },
+    "7": {
+     "": "C"
+    },
+    "8": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "Guardian Hybrid Power Plant",
+   "kind": "core",
+   "symbol": "Int_GuardianPowerplant_Size2",
+   "sizes": {
+    "2": {
+     "": "A"
+    },
+    "3": {
+     "": "A"
+    },
+    "4": {
+     "": "A"
+    },
+    "5": {
+     "": "A"
+    },
+    "6": {
+     "": "A"
+    },
+    "7": {
+     "": "A"
+    },
+    "8": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Heat Efficient Power Plant",
+   "kind": "core",
+   "symbol": "Int_Powerplant_Size6_Class5",
+   "sizes": {
+    "5": {
+     "": "A"
+    },
+    "6": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Life Support",
+   "kind": "core",
+   "symbol": "Int_LifeSupport_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Mk II Agile Boost Thrusters",
+   "kind": "core",
+   "symbol": "Int_MkIIAgileBoost_Engine_Size5_Class5",
+   "sizes": {
+    "5": {
+     "mount": "A"
+    }
+   }
+  },
+  {
+   "name": "Mk II Gravity Optimised Thrusters",
+   "kind": "core",
+   "symbol": "Int_Engine_Size7_Class5_GravityOptimised_MkII",
+   "sizes": {
+    "7": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Mk II Supercharge Optimised Frame Shift Drive (SCO)",
+   "kind": "core",
+   "symbol": "Int_Hyperdrive_Overcharge_Size8_Class5_OverchargeBooster_MkII",
+   "sizes": {
+    "8": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Power Distributor",
+   "kind": "core",
+   "symbol": "Int_PowerDistributor_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Power Plant",
+   "kind": "core",
+   "symbol": "Int_Powerplant_Size2_Class1",
+   "sizes": {
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Sensors",
+   "kind": "core",
+   "symbol": "Int_Sensors_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Support Focused Power Distributor",
+   "kind": "core",
+   "symbol": "Int_PowerDistributor_Size3_Class2",
+   "sizes": {
+    "3": {
+     "": "AD"
+    },
+    "4": {
+     "": "AD"
+    },
+    "6": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Thrusters",
+   "kind": "core",
+   "symbol": "Int_Engine_Size2_Class1",
+   "sizes": {
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Advanced Docking Computer",
+   "kind": "optional",
+   "symbol": "Int_DockingComputer_Advanced",
+   "sizes": {
+    "1": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Advanced Planetary Approach Suite",
+   "kind": "optional",
+   "symbol": "Int_PlanetApproachSuite_Advanced",
+   "sizes": {
+    "1": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Auto Field-Maintenance Unit",
+   "kind": "optional",
+   "symbol": "Int_Repairer_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Basic Discovery Scanner",
+   "kind": "optional",
+   "symbol": "Int_StellarBodyDiscoveryScanner_Standard_free",
+   "sizes": {
+    "1": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Bi-Weave Shield Generator",
+   "kind": "optional",
+   "symbol": "Int_ShieldGenerator_Size1_Class3_Fast",
+   "sizes": {
+    "1": {
+     "": "C"
+    },
+    "2": {
+     "": "C"
+    },
+    "3": {
+     "": "C"
+    },
+    "4": {
+     "": "C"
+    },
+    "5": {
+     "": "C"
+    },
+    "6": {
+     "": "C"
+    },
+    "7": {
+     "": "C"
+    },
+    "8": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "Business Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_PassengerCabin_Size4_Class2",
+   "sizes": {
+    "3": {
+     "": "D"
+    },
+    "4": {
+     "": "D"
+    },
+    "5": {
+     "": "D"
+    },
+    "6": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "Cargo Rack",
+   "kind": "optional",
+   "symbol": "Int_CargoRack_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "E"
+    },
+    "2": {
+     "": "E"
+    },
+    "3": {
+     "": "E"
+    },
+    "4": {
+     "": "E"
+    },
+    "5": {
+     "": "E"
+    },
+    "6": {
+     "": "E"
+    },
+    "7": {
+     "": "E"
+    },
+    "8": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Collector Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_Collection_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Corrosion Resistant Cargo Rack",
+   "kind": "optional",
+   "symbol": "Int_CorrosionProofCargoRack_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "EF"
+    },
+    "4": {
+     "": "E"
+    },
+    "5": {
+     "": "E"
+    },
+    "6": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Decontamination Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_Decontamination_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "E"
+    },
+    "3": {
+     "": "E"
+    },
+    "5": {
+     "": "E"
+    },
+    "7": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Detailed Surface Scanner",
+   "kind": "optional",
+   "symbol": "Int_DetailedSurfaceScanner_Tiny",
+   "sizes": {
+    "1": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Economy Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_PassengerCabin_Size4_Class1",
+   "sizes": {
+    "2": {
+     "": "E"
+    },
+    "3": {
+     "": "E"
+    },
+    "4": {
+     "": "E"
+    },
+    "5": {
+     "": "E"
+    },
+    "6": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Emissions Sink Stabiliser",
+   "kind": "optional",
+   "symbol": "Int_SilentRunning_MkII_Size2_Class3",
+   "sizes": {
+    "2": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Experimental Weapon Stabiliser",
+   "kind": "optional",
+   "symbol": "Int_ExpModuleStabiliser_Size3_Class3",
+   "sizes": {
+    "3": {
+     "": "F"
+    },
+    "5": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Extended Cargo Rack",
+   "kind": "optional",
+   "symbol": "Int_CargoRack_Size5_Class1",
+   "sizes": {
+    "5": {
+     "": "E"
+    },
+    "6": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "First Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_PassengerCabin_Size4_Class3",
+   "sizes": {
+    "4": {
+     "": "C"
+    },
+    "5": {
+     "": "C"
+    },
+    "6": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "Frame Shift Drive Interdictor",
+   "kind": "optional",
+   "symbol": "Int_FSDInterdictor_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Fuel Scoop",
+   "kind": "optional",
+   "symbol": "Int_FuelScoop_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Fuel Transfer Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_FuelTransfer_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Guardian FSD Booster",
+   "kind": "optional",
+   "symbol": "Int_GuardianFSDBooster_Size1",
+   "sizes": {
+    "1": {
+     "": "H"
+    },
+    "2": {
+     "": "H"
+    },
+    "3": {
+     "": "H"
+    },
+    "4": {
+     "": "H"
+    },
+    "5": {
+     "": "H"
+    }
+   }
+  },
+  {
+   "name": "Guardian Hull Reinforcement",
+   "kind": "optional",
+   "symbol": "Int_GuardianHullReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Guardian Hybrid Power Distributor",
+   "kind": "optional",
+   "symbol": "Int_GuardianPowerDistributor_Size1",
+   "sizes": {
+    "1": {
+     "": "A"
+    },
+    "2": {
+     "": "A"
+    },
+    "3": {
+     "": "A"
+    },
+    "4": {
+     "": "A"
+    },
+    "5": {
+     "": "A"
+    },
+    "6": {
+     "": "A"
+    },
+    "7": {
+     "": "A"
+    },
+    "8": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Guardian Module Reinforcement",
+   "kind": "optional",
+   "symbol": "Int_GuardianModuleReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Guardian Shield Reinforcement",
+   "kind": "optional",
+   "symbol": "Int_GuardianShieldReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Hatch Breaker Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_ResourceSiphon",
+   "sizes": {
+    "1": {
+     "": "ABCDEI"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Heavy Duty Module Reinforcement Package",
+   "kind": "optional",
+   "symbol": "Int_ModuleReinforcement_Size5_Class2",
+   "sizes": {
+    "5": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "Hull Reinforcement Package",
+   "kind": "optional",
+   "symbol": "Int_HullReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Large Planetary Vehicle Hangar",
+   "kind": "optional",
+   "symbol": "Int_LargeBuggyBay_Size2_Class3",
+   "sizes": {
+    "2": {
+     "": "F"
+    },
+    "4": {
+     "": "F"
+    },
+    "6": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Long Range Detailed Surface Scanner",
+   "kind": "optional",
+   "symbol": "Int_DetailedSurfaceScanner_Tiny",
+   "sizes": {
+    "1": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Luxury Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_PassengerCabin_Size5_Class4",
+   "sizes": {
+    "5": {
+     "": "B"
+    },
+    "6": {
+     "": "B"
+    }
+   }
+  },
+  {
+   "name": "Meta Alloy Hull Reinforcement",
+   "kind": "optional",
+   "symbol": "Int_MetaAlloyHullReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Mining Multi Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_Mining_Size3_Class1",
+   "sizes": {
+    "3": {
+     "": "CE"
+    }
+   }
+  },
+  {
+   "name": "Mk II Cargo Rack",
+   "kind": "optional",
+   "symbol": "Int_LargeCargoRack_Size7_Class1",
+   "sizes": {
+    "5": {
+     "": "D"
+    },
+    "6": {
+     "": "D"
+    },
+    "7": {
+     "": "D"
+    },
+    "8": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "Mk II Large Planetary Vehicle Hangar",
+   "kind": "optional",
+   "symbol": "Int_MkIILargeBuggyBay_Size2_Class3",
+   "sizes": {
+    "2": {
+     "": "F"
+    },
+    "4": {
+     "": "F"
+    },
+    "6": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Mk II Mining Multi-Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_MiningV2_Size5_Class5",
+   "sizes": {
+    "5": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Mk II Vessel Hangar",
+   "kind": "optional",
+   "symbol": "Int_FighterBayMk2_Size6_Class1",
+   "sizes": {
+    "5": {
+     "": "D"
+    },
+    "6": {
+     "": "D"
+    },
+    "7": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "MkII Business Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_MkII_PassengerCabin_Size3_Class2",
+   "sizes": {
+    "3": {
+     "": "C"
+    },
+    "4": {
+     "": "C"
+    },
+    "5": {
+     "": "C"
+    },
+    "6": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "MkII Economy Class Passenger Cabin",
+   "kind": "optional",
+   "symbol": "Int_MkII_PassengerCabin_Size2_Class1",
+   "sizes": {
+    "2": {
+     "": "D"
+    },
+    "3": {
+     "": "D"
+    },
+    "4": {
+     "": "D"
+    },
+    "5": {
+     "": "D"
+    },
+    "6": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "Module Reinforcement Package",
+   "kind": "optional",
+   "symbol": "Int_ModuleReinforcement_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "DE"
+    },
+    "2": {
+     "": "DE"
+    },
+    "3": {
+     "": "DE"
+    },
+    "4": {
+     "": "DE"
+    },
+    "5": {
+     "": "DE"
+    }
+   }
+  },
+  {
+   "name": "Operations Multi Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_Operations_Size3_Class3",
+   "sizes": {
+    "3": {
+     "": "BC"
+    }
+   }
+  },
+  {
+   "name": "Planetary Approach Suite",
+   "kind": "optional",
+   "symbol": "Int_PlanetApproachSuite",
+   "sizes": {
+    "1": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Planetary Vehicle Hangar",
+   "kind": "optional",
+   "symbol": "Int_BuggyBay_Size2_Class1",
+   "sizes": {
+    "2": {
+     "": "GH"
+    },
+    "4": {
+     "": "GH"
+    },
+    "6": {
+     "": "GH"
+    }
+   }
+  },
+  {
+   "name": "Prismatic Shield Generator",
+   "kind": "optional",
+   "symbol": "Int_ShieldGenerator_Size1_Class5_Strong",
+   "sizes": {
+    "1": {
+     "": "A"
+    },
+    "2": {
+     "": "A"
+    },
+    "3": {
+     "": "A"
+    },
+    "4": {
+     "": "A"
+    },
+    "5": {
+     "": "A"
+    },
+    "6": {
+     "": "A"
+    },
+    "7": {
+     "": "A"
+    },
+    "8": {
+     "": "A"
+    }
+   }
+  },
+  {
+   "name": "Prospector Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_Prospector_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Recon Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_Recon_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "E"
+    },
+    "3": {
+     "": "E"
+    },
+    "5": {
+     "": "E"
+    },
+    "7": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Refinery",
+   "kind": "optional",
+   "symbol": "Int_Refinery_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Repair Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_Repair_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Rescue Multi Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_Rescue_Size3_Class2",
+   "sizes": {
+    "3": {
+     "": "CD"
+    }
+   }
+  },
+  {
+   "name": "Research Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_DroneControl_UnkVesselResearch",
+   "sizes": {
+    "1": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Shield Cell Bank",
+   "kind": "optional",
+   "symbol": "Int_ShieldCellBank_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ABCDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Shield Generator",
+   "kind": "optional",
+   "symbol": "Int_ShieldGenerator_Size1_Class1",
+   "sizes": {
+    "1": {
+     "": "ACDE"
+    },
+    "2": {
+     "": "ABCDE"
+    },
+    "3": {
+     "": "ABCDE"
+    },
+    "4": {
+     "": "ABCDE"
+    },
+    "5": {
+     "": "ABCDE"
+    },
+    "6": {
+     "": "ABCDE"
+    },
+    "7": {
+     "": "ABCDE"
+    },
+    "8": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Standard Docking Computer",
+   "kind": "optional",
+   "symbol": "Int_DockingComputer_Standard",
+   "sizes": {
+    "1": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Supercruise Assist",
+   "kind": "optional",
+   "symbol": "Int_SupercruiseAssist",
+   "sizes": {
+    "1": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Universal Multi Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_Universal_Size7_Class3",
+   "sizes": {
+    "7": {
+     "": "AC"
+    }
+   }
+  },
+  {
+   "name": "Vessel Hangar",
+   "kind": "optional",
+   "symbol": "Int_FighterBay_Size5_Class1",
+   "sizes": {
+    "5": {
+     "": "D"
+    },
+    "6": {
+     "": "D"
+    },
+    "7": {
+     "": "D"
+    }
+   }
+  },
+  {
+   "name": "Xeno Multi Limpet Controller",
+   "kind": "optional",
+   "symbol": "Int_MultiDroneControl_Xeno_Size3_Class3",
+   "sizes": {
+    "3": {
+     "": "BC"
+    }
+   }
+  },
+  {
+   "name": "Cargo Scanner",
+   "kind": "utility",
+   "symbol": "Hpt_CargoScanner_Size0_Class1",
+   "sizes": {
+    "0": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Caustic Sink Launcher",
+   "kind": "utility",
+   "symbol": "Hpt_CausticSinkLauncher_Turret_Tiny",
+   "sizes": {
+    "0": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Chaff Launcher",
+   "kind": "utility",
+   "symbol": "Hpt_ChaffLauncher_Tiny",
+   "sizes": {
+    "0": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Electronic Countermeasure",
+   "kind": "utility",
+   "symbol": "Hpt_ElectronicCountermeasure_Tiny",
+   "sizes": {
+    "0": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Enhanced Xeno Scanner",
+   "kind": "utility",
+   "symbol": "Hpt_XenoScannerMk2_Basic_Tiny",
+   "sizes": {
+    "0": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "Frame Shift Wake Scanner",
+   "kind": "utility",
+   "symbol": "Hpt_CloudScanner_Size0_Class1",
+   "sizes": {
+    "0": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Heat Sink Launcher",
+   "kind": "utility",
+   "symbol": "Hpt_HeatSinkLauncher_Turret_Tiny",
+   "sizes": {
+    "0": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Manifest Scan Neutraliser",
+   "kind": "utility",
+   "symbol": "Hpt_ManifestScanNeutraliser",
+   "sizes": {
+    "0": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Point Defence",
+   "kind": "utility",
+   "symbol": "Hpt_PlasmaPointDefence_Turret_Tiny",
+   "sizes": {
+    "0": {
+     "": "I"
+    }
+   }
+  },
+  {
+   "name": "Pulse Wave Analyser",
+   "kind": "utility",
+   "symbol": "Hpt_MRAScanner_Size0_Class1",
+   "sizes": {
+    "0": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Pulse Wave Xeno Scanner",
+   "kind": "utility",
+   "symbol": "Hpt_XenoScanner_Advanced_Tiny",
+   "sizes": {
+    "0": {
+     "": "C"
+    }
+   }
+  },
+  {
+   "name": "Scanner Scrambler",
+   "kind": "utility",
+   "symbol": "Hpt_ScanJammer",
+   "sizes": {
+    "0": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Shield Booster",
+   "kind": "utility",
+   "symbol": "Hpt_ShieldBooster_Size0_Class1",
+   "sizes": {
+    "0": {
+     "": "ABCDE"
+    }
+   }
+  },
+  {
+   "name": "Shutdown Field Neutraliser",
+   "kind": "utility",
+   "symbol": "Hpt_AntiUnknownShutdown_Tiny",
+   "sizes": {
+    "0": {
+     "": "F"
+    }
+   }
+  },
+  {
+   "name": "Thargoid Pulse Neutraliser",
+   "kind": "utility",
+   "symbol": "Hpt_AntiUnknownShutdown_Tiny_V2",
+   "sizes": {
+    "0": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "Xeno Scanner",
+   "kind": "utility",
+   "symbol": "Hpt_XenoScanner_Basic_Tiny",
+   "sizes": {
+    "0": {
+     "": "E"
+    }
+   }
+  },
+  {
+   "name": "AX Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_ATDumbfireMissile_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B",
+     "Turreted": "B"
+    },
+    "3": {
+     "Fixed": "A",
+     "Turreted": "A"
+    }
+   }
+  },
+  {
+   "name": "AX Multi-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_ATMultiCannon_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "E",
+     "Turreted": "F"
+    },
+    "3": {
+     "Fixed": "C",
+     "Turreted": "E"
+    }
+   }
+  },
+  {
+   "name": "Abrasion Blaster",
+   "kind": "weapon",
+   "symbol": "Hpt_Mining_AbrBlstr_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "Advanced Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_DumbfireMissileRack_Fixed_Small_Advanced",
+   "sizes": {
+    "1": {
+     "Fixed": "B"
+    },
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Advanced Multi-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_MultiCannon_Fixed_Medium_Advanced",
+   "sizes": {
+    "1": {
+     "Fixed": "F"
+    },
+    "2": {
+     "Fixed": "E"
+    }
+   }
+  },
+  {
+   "name": "Advanced Plasma Accelerator",
+   "kind": "weapon",
+   "symbol": "Hpt_PlasmaAccelerator_Fixed_Large_Advanced",
+   "sizes": {
+    "3": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Beam Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_BeamLaser_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "E",
+     "Gimballed": "E",
+     "Turreted": "F"
+    },
+    "2": {
+     "Fixed": "D",
+     "Gimballed": "D",
+     "Turreted": "E"
+    },
+    "3": {
+     "Fixed": "C",
+     "Gimballed": "C",
+     "Turreted": "D"
+    },
+    "4": {
+     "Fixed": "A",
+     "Gimballed": "A"
+    }
+   }
+  },
+  {
+   "name": "Burst Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_PulseLaserBurst_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "F",
+     "Gimballed": "G",
+     "Turreted": "G"
+    },
+    "2": {
+     "Fixed": "E",
+     "Gimballed": "F",
+     "Turreted": "F"
+    },
+    "3": {
+     "Fixed": "D",
+     "Gimballed": "E",
+     "Turreted": "E"
+    },
+    "4": {
+     "Fixed": "E",
+     "Gimballed": "E"
+    }
+   }
+  },
+  {
+   "name": "Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Cannon_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D",
+     "Gimballed": "E",
+     "Turreted": "F"
+    },
+    "2": {
+     "Fixed": "D",
+     "Gimballed": "D",
+     "Turreted": "E"
+    },
+    "3": {
+     "Fixed": "C",
+     "Turreted": "D",
+     "Gimballed": "C"
+    },
+    "4": {
+     "Fixed": "B",
+     "Gimballed": "B"
+    }
+   }
+  },
+  {
+   "name": "Concord Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Cannon_Gimbal_Medium_Burst",
+   "sizes": {
+    "2": {
+     "Gimballed": "D"
+    }
+   }
+  },
+  {
+   "name": "Cytoscrambler Burst Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_PulseLaserBurst_Fixed_Small_Scatter",
+   "sizes": {
+    "1": {
+     "Fixed": "F"
+    }
+   }
+  },
+  {
+   "name": "Double Screaming Fragment Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Slugshot_Gimbal_Large",
+   "sizes": {
+    "1": {
+     "Gimballed": "E"
+    },
+    "3": {
+     "Gimballed": "C"
+    }
+   }
+  },
+  {
+   "name": "Drag Seeker Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_BasicMissileRack_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Enduring Feedback Rail Gun",
+   "kind": "weapon",
+   "symbol": "Hpt_Railgun_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "": "B"
+    }
+   }
+  },
+  {
+   "name": "Enforcer Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_MultiCannon_Fixed_Small_Strong",
+   "sizes": {
+    "1": {
+     "Fixed": "F"
+    }
+   }
+  },
+  {
+   "name": "Enhanced AX Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_ATDumbfireMissile_Fixed_Large_V2",
+   "sizes": {
+    "2": {
+     "Fixed": "D",
+     "Turreted": "E"
+    },
+    "3": {
+     "Fixed": "B",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "Enhanced AX Multi-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_ATMultiCannon_Fixed_Medium_V2",
+   "sizes": {
+    "2": {
+     "Fixed": "D",
+     "Turreted": "E",
+     "Gimballed": "E"
+    },
+    "3": {
+     "Fixed": "B",
+     "Turreted": "D",
+     "Gimballed": "C"
+    }
+   }
+  },
+  {
+   "name": "Enzyme Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_CausticMissile_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Exposing Missiles",
+   "kind": "weapon",
+   "symbol": "Hpt_BasicMissileRack_Fixed_Large",
+   "sizes": {
+    "3": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "FSD Destabiliser Mine Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_FSDDestabiliserMineLauncher_Fixed_Medium",
+   "sizes": {
+    "1": {
+     "Fixed": "I"
+    },
+    "2": {
+     "Fixed": "I"
+    },
+    "3": {
+     "Fixed": "I"
+    }
+   }
+  },
+  {
+   "name": "Far-Reaching Abrasion Blaster",
+   "kind": "weapon",
+   "symbol": "Hpt_Mining_AbrBlstr_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D"
+    }
+   }
+  },
+  {
+   "name": "Force Impact Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Cannon_Fixed_Huge",
+   "sizes": {
+    "4": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Fragment Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Slugshot_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "E",
+     "Gimballed": "E",
+     "Turreted": "E"
+    },
+    "2": {
+     "Fixed": "A",
+     "Gimballed": "D",
+     "Turreted": "D"
+    },
+    "3": {
+     "Fixed": "C",
+     "Gimballed": "C",
+     "Turreted": "C"
+    }
+   }
+  },
+  {
+   "name": "Guardian Gauss Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Guardian_GaussCannon_Fixed_Medium",
+   "sizes": {
+    "1": {
+     "Fixed": "D"
+    },
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Guardian Nanite Torpedo Pylon",
+   "kind": "weapon",
+   "symbol": "Hpt_ATVentDisruptorPylon_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "I"
+    },
+    "3": {
+     "Fixed": "I"
+    }
+   }
+  },
+  {
+   "name": "Guardian Plasma Charger",
+   "kind": "weapon",
+   "symbol": "Hpt_Guardian_PlasmaLauncher_Fixed_Medium",
+   "sizes": {
+    "1": {
+     "Turreted": "F",
+     "Fixed": "D"
+    },
+    "2": {
+     "Fixed": "B",
+     "Turreted": "E"
+    },
+    "3": {
+     "Fixed": "C",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "Guardian Shard Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Guardian_ShardCannon_Fixed_Medium",
+   "sizes": {
+    "1": {
+     "Turreted": "F",
+     "Fixed": "D"
+    },
+    "2": {
+     "Fixed": "A",
+     "Turreted": "D"
+    },
+    "3": {
+     "Fixed": "C",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "High-Yield Enzyme Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_CausticMissile_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Imperial Hammer Rail Gun",
+   "kind": "weapon",
+   "symbol": "Hpt_Railgun_Fixed_Medium_Burst",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Lightweight Thermal Seeker Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_BasicMissileRack_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Lockdown Seeker Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_BasicMissileRack_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    },
+    "3": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "Long Range Mining Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_MiningLaser_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D"
+    }
+   }
+  },
+  {
+   "name": "Mine Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_MineLauncher_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "I"
+    },
+    "2": {
+     "Fixed": "I"
+    }
+   }
+  },
+  {
+   "name": "Mining Lance",
+   "kind": "weapon",
+   "symbol": "Hpt_MiningLaser_Fixed_Small_Advanced",
+   "sizes": {
+    "1": {
+     "Fixed": "D"
+    }
+   }
+  },
+  {
+   "name": "Mining Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_MiningLaser_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D",
+     "Turreted": "D"
+    },
+    "2": {
+     "Fixed": "D",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "Mining Volley Repeater",
+   "kind": "weapon",
+   "symbol": "Hpt_MiningToolV2_Fixed_Large",
+   "sizes": {
+    "3": {
+     "Fixed": "C"
+    }
+   }
+  },
+  {
+   "name": "Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_DumbfireMissileRack_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "B"
+    },
+    "2": {
+     "Fixed": "B"
+    },
+    "3": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "Mk II Plasma Shock Accelerator",
+   "kind": "weapon",
+   "symbol": "Hpt_MkIIPlasmaShockAutocannon_Fixed_Large",
+   "sizes": {
+    "3": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Multi-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_MultiCannon_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "F",
+     "Gimballed": "G",
+     "Turreted": "G"
+    },
+    "2": {
+     "Fixed": "E",
+     "Gimballed": "F",
+     "Turreted": "F"
+    },
+    "3": {
+     "Fixed": "C",
+     "Gimballed": "C",
+     "Turreted": "E"
+    },
+    "4": {
+     "Fixed": "A",
+     "Gimballed": "A"
+    }
+   }
+  },
+  {
+   "name": "Overloaded Beam Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_BeamLaser_Fixed_Huge",
+   "sizes": {
+    "4": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "Pacifier Frag-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_Slugshot_Fixed_Large_Range",
+   "sizes": {
+    "3": {
+     "Fixed": "C"
+    }
+   }
+  },
+  {
+   "name": "Pack-Hound Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_DrunkMissileRack_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Plasma Accelerator",
+   "kind": "weapon",
+   "symbol": "Hpt_PlasmaAccelerator_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "C"
+    },
+    "3": {
+     "Fixed": "B"
+    },
+    "4": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "Pulse Disruptor Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_PulseLaser_Fixed_Medium_Disruptor",
+   "sizes": {
+    "2": {
+     "Fixed": "E"
+    }
+   }
+  },
+  {
+   "name": "Pulse Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_PulseLaser_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "F",
+     "Gimballed": "G",
+     "Turreted": "G"
+    },
+    "2": {
+     "Fixed": "E",
+     "Gimballed": "F",
+     "Turreted": "F"
+    },
+    "3": {
+     "Fixed": "D",
+     "Gimballed": "E",
+     "Turreted": "F"
+    },
+    "4": {
+     "Fixed": "A",
+     "Gimballed": "A"
+    }
+   }
+  },
+  {
+   "name": "Rail Gun",
+   "kind": "weapon",
+   "symbol": "Hpt_Railgun_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "D"
+    },
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Rapid Phase Multi-Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_MultiCannon_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "E"
+    }
+   }
+  },
+  {
+   "name": "Rapid Plasma Accelerator",
+   "kind": "weapon",
+   "symbol": "Hpt_PlasmaAccelerator_Fixed_Large",
+   "sizes": {
+    "3": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Regenerative Burst Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_PulseLaserBurst_Gimbal_Medium",
+   "sizes": {
+    "2": {
+     "Gimballed": "F"
+    }
+   }
+  },
+  {
+   "name": "Remote Release Flak Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_FlakMortar_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B",
+     "Turreted": "B"
+    }
+   }
+  },
+  {
+   "name": "Remote Release Flechette Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_FlechetteLauncher_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B",
+     "Turreted": "B"
+    }
+   }
+  },
+  {
+   "name": "Retributor Beam Laser",
+   "kind": "weapon",
+   "symbol": "Hpt_BeamLaser_Fixed_Small_Heat",
+   "sizes": {
+    "1": {
+     "Fixed": "E"
+    }
+   }
+  },
+  {
+   "name": "Rocket Propelled FSD Disruptor",
+   "kind": "weapon",
+   "symbol": "Hpt_DumbfireMissileRack_Fixed_Medium_Lasso",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Seeker Missile Rack",
+   "kind": "weapon",
+   "symbol": "Hpt_BasicMissileRack_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "B"
+    },
+    "2": {
+     "Fixed": "B"
+    },
+    "3": {
+     "Fixed": "A"
+    }
+   }
+  },
+  {
+   "name": "Seismic Charge Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_Mining_SeismChrgWarhd_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B",
+     "Turreted": "B"
+    }
+   }
+  },
+  {
+   "name": "Shock Cannon",
+   "kind": "weapon",
+   "symbol": "Hpt_PlasmaShockCannon_Fixed_Medium",
+   "sizes": {
+    "1": {
+     "Turreted": "F",
+     "Gimballed": "E",
+     "Fixed": "D"
+    },
+    "2": {
+     "Fixed": "D",
+     "Gimballed": "D",
+     "Turreted": "E"
+    },
+    "3": {
+     "Fixed": "C",
+     "Gimballed": "C",
+     "Turreted": "D"
+    }
+   }
+  },
+  {
+   "name": "Shock Mine Launcher",
+   "kind": "weapon",
+   "symbol": "Hpt_MineLauncher_Fixed_Small_Impulse",
+   "sizes": {
+    "1": {
+     "Fixed": "I"
+    }
+   }
+  },
+  {
+   "name": "Sub-Surface Displacement Missile",
+   "kind": "weapon",
+   "symbol": "Hpt_Mining_SubSurfDispMisle_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "B",
+     "Turreted": "B"
+    },
+    "2": {
+     "Fixed": "B",
+     "Turreted": "B"
+    }
+   }
+  },
+  {
+   "name": "Sub-Surface Extraction Missile",
+   "kind": "weapon",
+   "symbol": "Hpt_Human_Extraction_Fixed_Medium",
+   "sizes": {
+    "2": {
+     "Fixed": "B"
+    }
+   }
+  },
+  {
+   "name": "Torpedo Pylon",
+   "kind": "weapon",
+   "symbol": "Hpt_AdvancedTorpPylon_Fixed_Small",
+   "sizes": {
+    "1": {
+     "Fixed": "I"
+    },
+    "2": {
+     "Fixed": "I"
+    },
+    "3": {
+     "Fixed": "I"
+    }
+   }
+  }
+ ]
+}

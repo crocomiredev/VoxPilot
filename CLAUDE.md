@@ -28,7 +28,10 @@ Rules for every change:
 5. New dependencies go in `requirements.txt` with a platform marker if they're platform-specific, and must have
    wheels for Windows and manylinux x86_64 (SteamOS can't compile packages).
 6. Run the tests (`python -m pytest tests`): `tests/test_steamdeck.py` checks the Linux edition on any OS.
-7. Update README.md (both editions) and CHANGELOG.md.
+7. Anything new that VoxPilot writes or installs OUTSIDE its own folder (in Elite's folders, the system, Steam,
+   shortcuts, caches) must be undone by the uninstaller, `tools/uninstall.py` (run by `uninstall.bat` and
+   `steamdeck/uninstall.sh`), with a test in `tests/test_uninstall.py`.
+8. Update README.md (both editions) and CHANGELOG.md.
 
 ## Standing project rules
 - Never log or save the user's voice or transcripts (`test_privacy_no_audio_or_transcript_writing`).

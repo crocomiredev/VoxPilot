@@ -47,6 +47,22 @@ MODULES = {
                                          "weapon", (1, 2)),
     "Frame Shift Drive": (["Frame Shift Drive"], ["frame shift drive", "frame shift", "fsd", "f s d", "jump drive"],
                           "core", (2, 8)),
+    # 2024+: Supercruise Overcharge drives, and the Mk II "Supercharge Optimised" one (8A only)
+    "Frame Shift Drive (SCO)": (["Frame Shift Drive (SCO)"],
+                                ["sco frame shift drive", "frame shift drive sco", "sco fsd", "fsd sco", "s c o fsd",
+                                 "s c o frame shift drive", "s c o", "sco", "sco drive",
+                                 "supercruise overcharge fsd", "supercruise overcharge frame shift drive",
+                                 "supercruise overcharge", "overcharge fsd", "overcharge frame shift drive",
+                                 "overcharged fsd", "overcharged frame shift drive"], "core", (2, 8)),
+    "Mk II Supercharge Optimised Frame Shift Drive (SCO)": (
+        ["Mk II Supercharge Optimised Frame Shift Drive (SCO)"],
+        ["mk ii supercharge optimised frame shift drive", "mk ii supercharge optimized frame shift drive",
+         "supercharge optimised frame shift drive", "supercharge optimized frame shift drive",
+         "supercharge optimised fsd", "supercharge optimized fsd", "supercharge overdrive frame shift drive",
+         "supercharge overdrive fsd", "supercharge overdrive", "supercharged frame shift drive", "supercharged fsd",
+         "supercharge fsd", "supercharge frame shift drive", "mk ii sco", "mk 2 sco", "mark 2 sco", "mark ii sco",
+         "mk 2 sco fsd", "mark 2 sco fsd", "mk ii fsd", "mk 2 fsd", "mark 2 fsd", "mark 2 frame shift drive",
+         "mk 2 frame shift drive", "mark ii frame shift drive"], "core", (8, 8)),
     "Power Plant": (["Power Plant"], ["power plant", "powerplant", "reactor"], "core", (2, 8)),
     "Thrusters": (["Thrusters"], ["thrusters", "thruster", "engines"], "core", (2, 8)),
     "Power Distributor": (["Power Distributor"], ["power distributor", "distributor"], "core", (1, 8)),
@@ -102,17 +118,19 @@ MODULES = {
     "Kill Warrant Scanner": (["Kill Warrant Scanner"], ["kill warrant scanner", "warrant scanner", "kws"], "utility",
                              (0, 0)),
     "Frame Shift Wake Scanner": (["Frame Shift Wake Scanner"], ["wake scanner"], "utility", (0, 0)),
-    "Manifest Scanner": (["Manifest Scanner"], ["manifest scanner", "cargo scanner"], "utility", (0, 0)),
+    "Manifest Scanner": (["Cargo Scanner", "Manifest Scanner"], ["manifest scanner", "cargo scanner"], "utility",
+                         (0, 0)),
     "Pulse Wave Analyser": (["Pulse Wave Analyser"], ["pulse wave", "pulse wave analyser", "pulse wave analyzer"],
                             "utility", (0, 0)),
     # Law & Disorder (Dec 2026). Several spellings each: Spansh's names for these aren't published yet.
     "Scanner Scrambler": (["Scanner Scrambler", "Scan Scrambler"],
                           ["scanner scrambler", "scan scrambler", "scrambler", "scanner jammer"], "utility", (0, 0)),
-    "FSD Destabiliser": (["Frame Shift Drive Destabiliser", "FSD Destabiliser", "Frame Shift Drive Destabilizer",
-                          "FSD Destabilizer"],
-                         ["fsd destabiliser", "fsd destabilizer", "frame shift drive destabiliser",
-                          "frame shift drive destabilizer", "destabiliser", "destabilizer", "fsd disruptor",
-                          "mass lock device"], "utility", (0, 0)),
+    "FSD Destabiliser Mine Launcher": (["FSD Destabiliser Mine Launcher"],
+                                       ["fsd destabiliser mine launcher", "fsd destabilizer mine launcher",
+                                        "destabiliser mine", "destabilizer mine", "fsd destabiliser", "fsd destabilizer",
+                                        "frame shift drive destabiliser", "frame shift drive destabilizer",
+                                        "destabiliser", "destabilizer", "fsd disruptor mine", "fsd mine",
+                                        "mass lock mine", "mass lock device"], "weapon", (1, 3)),
     # the Copperhead's own modules (they only fit the Copperhead)
     "Manifest Scan Neutraliser": (["Manifest Scan Neutraliser", "Manifest Scan Neutralizer"],
                                   ["manifest scan neutraliser", "manifest scan neutralizer", "manifest neutraliser",
@@ -124,11 +142,135 @@ MODULES = {
 MODULE_NOTES = {
     "Scanner Scrambler": "The scanner scrambler is new with Law & Disorder: if nothing comes up, Spansh may not "
                          "list it yet.",
-    "FSD Destabiliser": "The FSD destabiliser is new with Law & Disorder: if nothing comes up, Spansh may not "
-                        "list it yet.",
+    "FSD Destabiliser Mine Launcher": "The FSD destabiliser mine launcher is new with Law & Disorder: if nothing "
+                                      "comes up, Spansh may not list it yet.",
     "Manifest Scan Neutraliser": "This module only fits the Copperhead (ARX early access for now).",
     "Emissions Sink Stabiliser": "This module only fits the Copperhead (ARX early access for now).",
 }
+
+
+# ---- every other module: voxpilot/modules.json (EDCD's list, the names Spansh uses; tools/build_modules.py) --
+def _module_data() -> list:
+    try:
+        from pathlib import Path
+        return json.loads(Path(__file__).with_name("modules.json").read_text(encoding="utf-8"))["modules"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+# first words that don't name one module on their own
+_GENERIC_FIRST = {"guardian", "enhanced", "advanced", "ax", "remote", "rapid", "long", "heavy", "high", "double",
+                  "support", "extended", "balanced", "lightweight", "military", "mirrored", "reactive",
+                  "reinforced", "planetary", "large", "standard", "economy", "business", "first", "luxury",
+                  "operations", "rescue", "mining", "universal", "xeno", "frame", "shield", "fuel", "power",
+                  "hull", "module", "auto", "detailed", "corrosion", "meta", "research", "recon", "decontamination",
+                  "hatch", "collector", "prospector", "repair", "sub", "seeker", "missile", "pulse", "burst",
+                  "beam", "plasma", "rail", "shock", "mine", "torpedo", "experimental", "caustic", "thargoid",
+                  "shutdown", "electronic", "kill", "cargo", "manifest", "emissions", "scanner", "fsd", "far",
+                  "force", "overloaded", "regenerative", "enduring", "exposing", "lockdown", "drag", "heat",
+                  "enzyme", "concord", "basic", "intermediate", "frag", "fragment", "multi"}
+_AMERICAN = {"optimised": "optimized", "stabiliser": "stabilizer", "neutraliser": "neutralizer",
+             "analyser": "analyzer", "armour": "armor", "destabiliser": "destabilizer"}
+
+
+def _n(text: str) -> str:                         # the same as _norm() below (defined later in this file)
+    t = (text or "").lower().replace("-", " ").replace(",", " ")
+    return " ".join(re.sub(r"[^a-z0-9' ]+", " ", t).split())
+
+
+def _spoken_names(name: str) -> list:
+    """Ways to say a module's name: its own words, and the usual shortenings (FSD, Mk 2, limpets, ...)."""
+    base = _n(name)
+    out = {base}
+    if "(" in name:                                   # "Frame Shift Drive (SCO)" -> "sco frame shift drive"
+        inner = _n(name[name.index("(") + 1:name.rindex(")")] if ")" in name else name[name.index("(") + 1:])
+        rest = _n(re.sub(r"\(.*?\)", "", name))
+        out |= {f"{inner} {rest}", f"{rest} {inner}"}
+    for x in list(out):
+        out.add(x.replace("frame shift drive", "fsd"))
+        out.add(x.replace("multi cannon", "multicannon"))
+        if "limpet controller" in x:
+            out |= {x.replace("limpet controller", "limpet"), x.replace("limpet controller", "limpets")}
+        if "passenger cabin" in x:
+            out.add(x.replace("passenger cabin", "cabin"))
+    for x in list(out):
+        if re.search(r"\bmk ?ii\b", x):
+            for say in ("mk 2", "mark 2", "mark ii", "mk2"):
+                out.add(re.sub(r"\bmk ?ii\b", say, x))
+            out.add(re.sub(r"\bmk ?ii\s*", "", x).strip())            # "gravity optimised thrusters"
+    words = base.split()
+    if len(words) >= 3 and words[0] not in _GENERIC_FIRST and not words[0].startswith(("mk", "mark")):
+        for cut in (2, 1):                           # "cytoscrambler burst laser" -> "cytoscrambler"
+            head = " ".join(words[:len(words) - cut])
+            if len(head) >= 6:
+                out.add(head)
+    for x in list(out):
+        y = x
+        for uk, us in _AMERICAN.items():
+            y = y.replace(uk, us)
+        out.add(y)
+    return sorted(out, key=len, reverse=True)
+
+
+MODULE_GRADES: dict = {}        # MODULES key -> {size: {mount ("" if none): "ABCDE"}}
+ARMOUR_SHIPS: dict = {}         # armor MODULES key -> the ships it's sold for
+_DATA = _module_data()
+_by_name = {m["name"].lower(): m for m in _DATA}
+for _key, (_names, _syns, _kind, _sizes) in list(MODULES.items()):          # what the data knows about ours
+    _hits = [_by_name[n.lower()] for n in _names if n.lower() in _by_name]
+    if not _hits:
+        continue
+    _grades: dict = {}
+    for _m in _hits:
+        for _sz, _mounts in _m["sizes"].items():
+            for _mt, _g in _mounts.items():
+                _cur = _grades.setdefault(int(_sz), {}).setdefault(_mt, "")
+                _grades[int(_sz)][_mt] = "".join(sorted(set(_cur + _g), key="ABCDEFGHI".index))
+    MODULE_GRADES[_key] = _grades
+    _kind2 = _hits[0]["kind"] if _hits[0]["kind"] != "armour" else "armour"
+    _others = {x for k2, v2 in MODULES.items() if k2 != _key for x in v2[1]}
+    _syns = list(_syns) + [x for n in [_key] + list(_names) for x in _spoken_names(n)
+                           if x not in _syns and x not in _others]
+    _sz = [s for s in _grades if s > 0] or [0]
+    MODULES[_key] = (_names, _syns, _kind2, (min(_sz), max(_sz)) if _kind2 not in ("utility", "armour") else (0, 0))
+_taken = {n.lower() for v in MODULES.values() for n in v[0]}
+_said = {x for v in MODULES.values() for x in v[1]}
+for _m in _DATA:                                                             # and everything else
+    if _m["name"].lower() in _taken:
+        continue
+    _grades = {int(sz): dict(mt) for sz, mt in _m["sizes"].items()}
+    _syns = [x for x in _spoken_names(_m["name"]) if x not in _said]
+    _said |= set(_syns)
+    _sz = [s for s in _grades if s > 0] or [0]
+    MODULES[_m["name"]] = ([_m["name"]], _syns, _m["kind"],
+                           (min(_sz), max(_sz)) if _m["kind"] not in ("utility", "armour") else (0, 0))
+    MODULE_GRADES[_m["name"]] = _grades
+    if _m.get("ships"):
+        ARMOUR_SHIPS[_m["name"]] = list(_m["ships"])
+del _by_name, _taken, _said
+
+
+def module_grades(key: str, size: int | None = None, mount: str | None = None) -> str:
+    """The grades a module comes in ("ABCDE"), for one size and mount if given."""
+    g = MODULE_GRADES.get(key) or {}
+    out = set()
+    for sz, mounts in g.items():
+        if size is not None and sz != size:
+            continue
+        for mt, grades in mounts.items():
+            if mount and mt and mt != mount:
+                continue
+            out |= set(grades)
+    return "".join(sorted(out, key="ABCDEFGHI".index))
+
+
+def module_sizes(key: str, rating: str | None = None, mount: str | None = None) -> list:
+    """The sizes a module comes in (with that grade and mount, if given)."""
+    g = MODULE_GRADES.get(key)
+    if not g:
+        lo, hi = MODULES[key][3]
+        return list(range(lo, hi + 1))
+    return [sz for sz in sorted(g) if not rating or rating in module_grades(key, sz, mount)]
 
 SHIPS = {
     "Sidewinder": ["sidewinder"], "Eagle": ["eagle"], "Hauler": ["hauler"], "Adder": ["adder"],
@@ -386,6 +528,7 @@ class Query:
     notes: list = field(default_factory=list)
     label: str = ""                    # how to describe a search VoxPilot built (e.g. a whole loadout)
     best_price: bool = False           # sort by price (best first) instead of distance
+    for_ship: str | None = None        # armor: the ship it's for
 
     def empty(self) -> bool:
         return not (self.module or self.ship or self.vehicle or self.services or self.trader or self.broker
@@ -396,11 +539,13 @@ class Query:
             return self.label
         bits = []
         if self.module:
-            size = f"size {self.size}" if self.size is not None and MODULES[self.module][2] != "utility" else ""
+            size = f"size {self.size}" if self.size is not None and MODULES[self.module][2] not in ("utility",
+                                                                                                    "armour") else ""
             rating = self.rating or ""
             cls = f"{self.size}{rating}" if self.size is not None and rating else (size or (f"{rating}-rated"
                                                                                            if rating else ""))
-            bits.append(" ".join(x for x in (cls, (self.mount or "").lower(), self.module) if x))
+            bits.append(" ".join(x for x in (cls, (self.mount or "").lower(), self.module) if x)
+                        + (f" for the {self.for_ship}" if self.for_ship else ""))
         if self.ship:
             bits.append(("an " if self.ship[0] in "AEIOU" else "a ") + f"{self.ship} for sale")
         if self.vehicle:
@@ -523,7 +668,9 @@ def _score(frag: str, keys: list) -> tuple[int, str]:
     fw = frag.split()
     for k in keys:
         sc = 0
-        if k.startswith(frag):
+        if k == frag:
+            sc = 5                                 # exactly a name ("sco"): before longer ones ("scoop")
+        elif k.startswith(frag):
             sc = 4 if len(k) - len(frag) < 3 and len(frag) >= 3 else 3
         else:
             kw = k.split()
@@ -543,9 +690,96 @@ _POPULAR = {"Frame Shift Drive", "Multi-Cannon", "Shield Generator", "Power Plan
 _SIZE_LEAD = re.compile(r"\b(size|class) ?\d|\b\d ?slot\b|\b\d[a-e]\b|\b[a-e] ?rated\b|\bgrade\b")
 
 
+def _range(xs: list) -> str:
+    xs = list(xs)
+    if not xs:
+        return ""
+    return xs[0] if len(xs) == 1 else (f"{xs[0]}–{xs[-1]}" if len(xs) > 2 else f"{xs[0]}, {xs[1]}")
+
+
+def module_hint(key: str) -> str:
+    """'sizes 2–8 · grades A–E' for a module (what the autofill shows next to it)."""
+    kind = MODULES[key][2]
+    if kind == "armour":
+        ships = ARMOUR_SHIPS.get(key) or []
+        return f"armor for {len(ships)} ships" if len(ships) > 1 else (f"armor for the {ships[0]}" if ships else "armor")
+    grades = module_grades(key)
+    bits = []
+    if kind not in ("utility",):
+        sizes = [str(x) for x in module_sizes(key) if x > 0]
+        if sizes:
+            bits.append(("size " if len(sizes) == 1 else "sizes ") + _range(sizes))
+    if grades:
+        bits.append(("grade " if len(grades) == 1 else "grades ") + _range(list(grades)))
+    return " · ".join(bits)
+
+
+_LEAD_TOKENS = [
+    (re.compile(r"(?:^|\s)(?:size|class)\s*(\d)$", re.I), "size"),
+    (re.compile(r"(?:^|\s)(\d)\s*([a-i])$", re.I), "both"),
+    (re.compile(r"(?:^|\s)(\d)$"), "size"),
+    (re.compile(r"(?:^|\s)([a-i])[\s-]rated$", re.I), "grade"),
+    (re.compile(r"(?:^|\s)(?:grade|rated|rating)\s*([a-i])$", re.I), "grade"),
+    (re.compile(r"(?:^|\s)(fixed|gimballed|gimbaled|gimbal|turreted|turret)$", re.I), "mount"),
+]
+
+
+def _lead_parts(lead: str) -> tuple[str, int | None, str | None, str | None]:
+    """Split what's typed before the module: ("find the nearest", 5, "A", "Gimballed") from
+    "find the nearest 5A gimballed". Only the size, grade and mount right before the module count."""
+    size = grade = mount = None
+    rest = lead.strip()
+    for _ in range(4):
+        for rx, what in _LEAD_TOKENS:
+            m = rx.search(rest)
+            if not m:
+                continue
+            if what == "size" and size is None:
+                size = int(m.group(1))
+            elif what == "both" and size is None and grade is None:
+                size, grade = int(m.group(1)), m.group(2).upper()
+            elif what == "grade" and grade is None:
+                grade = m.group(1).upper()
+            elif what == "mount" and mount is None:
+                mount = MOUNTS[m.group(1).lower()]
+            else:
+                continue
+            rest = rest[:m.start()].strip()
+            break
+        else:
+            break
+    return rest, size, grade, mount
+
+
+def module_variants(key: str, size: int | None = None, grade: str | None = None, mount: str | None = None,
+                    best_only: bool = False) -> list[str]:
+    """The size-and-grade forms of a module that really exist, as you'd type them: "5A Frame Shift Drive (SCO)",
+    "3C Gimballed Multi-Cannon", "A-rated Shield Booster". best_only: one per size (its best grade)."""
+    kind = MODULES[key][2]
+    if kind == "armour" or not MODULE_GRADES.get(key):
+        return []
+    mt = f"{mount} " if mount and kind == "weapon" else ""
+    if kind == "utility":
+        grades = module_grades(key)
+        if len(grades) < 2 and not grade:
+            return []
+        return [f"{g}-rated {key}" for g in grades if not grade or g == grade]
+    out = []
+    for sz in module_sizes(key, mount=mount if kind == "weapon" else None):
+        if sz <= 0 or (size is not None and sz != size):
+            continue
+        grades = module_grades(key, sz, mount if kind == "weapon" else None)
+        if grade:
+            grades = grade if grade in grades else ""
+        for g in (grades[:1] if best_only else grades):
+            out.append(f"{sz}{g} {mt}{key}")
+    return out
+
+
 def suggestions(text: str, limit: int = 8) -> list[Suggestion]:
     """What to offer while someone types in the search box: the end of what they typed is completed to a
-    module, ship, fighter or SRV, service, commodity or filter; the start ("5A ", "where can I sell ") is kept."""
+    module, ship, fighter or SRV, service, commodity or filter; the start ("5A ", "where can I sell ") is kept.
+    Modules come with the sizes and grades they're really sold in: "5A Frame Shift Drive (SCO)"."""
     raw = text.rstrip()
     if not raw or text.endswith("  "):
         return []
@@ -557,7 +791,8 @@ def suggestions(text: str, limit: int = 8) -> list[Suggestion]:
             continue
         lead = " ".join(words[:i]).strip()
         lead_low = lead.lower()
-        sized = bool(_SIZE_LEAD.search(lead_low))
+        rest, size, grade, mount = _lead_parts(lead)
+        sized = size is not None or grade is not None or mount is not None or bool(_SIZE_LEAD.search(lead_low))
         selling = bool(re.search(r"\bsell\b", lead_low))
         found = []
         for label, hint, keys in _catalogue():
@@ -570,17 +805,38 @@ def suggestions(text: str, limit: int = 8) -> list[Suggestion]:
                 if via and via != label.lower() and not via.startswith("sell ") and via not in label.lower():
                     hint = f"{hint} · {via}"     # say why "gat" offered Multi-Cannon
                 found.append((-sc, label not in _POPULAR, len(label), label, hint))
-        if found:
-            found.sort()
-            out, seen = [], set()
+        if not found:
+            continue
+        found.sort()
+        out, seen = [], set()
+
+        def add(label, text, hint):
+            if text.lower() not in seen and len(out) < limit:
+                seen.add(text.lower())
+                out.append(Suggestion(label, text, hint))
+        if size is not None or grade is not None or mount is not None:
+            # "5A fr…" / "size 5 sco" / "gimballed multi": only what really comes like that, each grade
             for _sc, _pop, _ln, label, hint in found:
-                if label.lower() in seen:
+                if label not in MODULES:
                     continue
-                seen.add(label.lower())
-                out.append(Suggestion(label, (lead + " " + label).strip(), hint))
-                if len(out) >= limit:
-                    break
-            return out
+                kind = MODULES[label][2]
+                if (size is not None and kind in ("utility", "armour")) or (mount and kind != "weapon"):
+                    continue                     # no sizes / not a weapon: not what was typed
+                for v in module_variants(label, size, grade, mount):
+                    add(v, (rest + " " + v).strip(), "module · " + module_hint(label))
+            if out:
+                return out
+            continue                             # nothing comes in that size/grade: try a shorter tail
+        for _sc, _pop, _ln, label, hint in found:
+            if label in MODULES and hint.startswith("module"):
+                extra = module_hint(label)
+                hint = hint + (" · " + extra if extra else "")
+            add(label, (lead + " " + label).strip(), hint)
+        top = found[0]
+        if top[3] in MODULES and -top[0] >= 3:   # a clear match: its sizes, each with its best grade
+            for v in module_variants(top[3], best_only=True):
+                add(v, (lead + " " + v).strip(), "module · " + module_hint(top[3]))
+        return out
     return []
 
 
@@ -747,6 +1003,14 @@ def parse(text: str) -> Query:
         q.broker = BROKER_KINDS[m.group(1)]
         q.services.append("Technology Broker")
         t = t.replace(m.group(0), " ")
+    mod_table = {k: v[1] for k, v in MODULES.items()}
+    held = ""
+    if _phrase_len(t, mod_table) > _phrase_len(t, SERVICES):       # e.g. "repair limpet controller"
+        best = max((s for syns in mod_table.values() for s in syns
+                    if re.search(rf"\b{re.escape(s)}(?:s|es)?\b", t)), key=len)
+        if any(re.search(rf"\b{re.escape(x)}\b", best) for syns in SERVICES.values() for x in syns):
+            held = best                                              # keep it out of the service search
+            t = " ".join(re.sub(rf"\b{re.escape(best)}(?:s|es)?\b", " ", t, count=1).split())
     while True:
         svc, t2 = _find_phrase(t, SERVICES)
         if not svc:
@@ -756,6 +1020,8 @@ def parse(text: str) -> Query:
             if svc in SERVICE_NOTES:
                 q.notes.append(SERVICE_NOTES[svc])
         t = t2
+    if held:
+        t = f"{t} {held}".strip()
     # fighter or SRV for your vehicle bay
     veh, t2 = _find_phrase(t, {k: v[0] for k, v in VEHICLES.items()})
     # "guardian fighter hangar" is the module, "a taipan for my fighter bay" is the fighter
@@ -765,7 +1031,6 @@ def parse(text: str) -> Query:
         _check_sizes(q)
         return q
     # module
-    mod_table = {k: v[1] for k, v in MODULES.items()}
     # "type 11 prospector" is a ship, not the prospector limpet controller: the longer match wins
     if _phrase_len(t, SHIPS) > _phrase_len(t, mod_table):
         mod = None
@@ -775,6 +1040,10 @@ def parse(text: str) -> Query:
         q.module = mod
         if mod in MODULE_NOTES:
             q.notes.append(MODULE_NOTES[mod])
+        if MODULES[mod][2] == "armour":                    # "military grade composite for my anaconda"
+            ship, t = _find_phrase(t, SHIPS)
+            if ship:
+                q.for_ship = ship
     # ship for sale (only when no module: "python" could also be noise)
     if not mod:
         ship, t2 = _find_phrase(t, SHIPS)
@@ -815,7 +1084,7 @@ def parse(text: str) -> Query:
             q.mount = mount
             break
     m = (re.search(r"\b(?:size|class|slot)\s*(\d)\b", t) or re.search(r"\b(\d)\s*(?:slot|size|class)\b", t)
-         or re.search(r"\b(\d)\s*([abcdefgi])\b", t) or re.search(r"\b(\d)([abcdefgi])\b", t)
+         or re.search(r"\b(\d)\s*([a-i])\b", t) or re.search(r"\b(\d)([a-i])\b", t)
          or re.search(r"\b(\d)\b", t))
     if m:
         q.size = int(m.group(1))
@@ -824,7 +1093,7 @@ def parse(text: str) -> Query:
             if re.search(rf"\b{w}\b", t) and not re.search(rf"\b{w} (landing )?pads?\b", t):
                 q.size = v
                 break
-    m = (re.search(r"\b\d\s*([abcde])\b(?!\s*(?:rated))", t) or re.search(r"\b\d([abcde])\b", t)
+    m = (re.search(r"\b\d\s*([abcde])\b(?!\s*(?:rated))", t) or re.search(r"\b\d([a-i])\b", t)
          or re.search(r"\b(?:rated|rating|grade)\s+([abcde])\b", t) or re.search(r"\b([abcde])\s+(?:rated|grade)\b", t))
     if m:
         q.rating = m.group(1).upper()
@@ -837,22 +1106,31 @@ def _check_sizes(q: Query):
         if q.size is not None and not q.commodity:
             q.size = None
         return
-    lo, hi = MODULES[q.module][3]
     kind = MODULES[q.module][2]
-    if kind == "utility":
-        q.size = None
-        return
-    if q.size is not None and not lo <= q.size <= hi:
-        plural = q.module + ("s" if not q.module.endswith("s") else "")
-        nearest = min(max(q.size, lo), hi)
-        if kind == "weapon":
-            q.notes.append(f"{plural} only come in sizes {lo} to {hi}, so I searched for size {nearest}"
-                           + (", huge." if nearest == 4 else "."))
-        else:
-            q.notes.append(f"{plural} come in sizes {lo} to {hi}, so I searched for size {nearest}.")
-        q.size = nearest
+    plural = q.module + ("s" if not q.module.endswith("s") else "")
     if q.mount and kind != "weapon":
         q.mount = None
+    if kind in ("utility", "armour"):
+        q.size = None
+    else:
+        sizes = module_sizes(q.module, mount=q.mount) or module_sizes(q.module)
+        if q.size is not None and sizes and q.size not in sizes:
+            nearest = min(sizes, key=lambda s: (abs(s - q.size), -s))
+            span = f"size {sizes[0]}" if len(sizes) == 1 else (
+                f"sizes {sizes[0]} to {sizes[-1]}" if sizes == list(range(sizes[0], sizes[-1] + 1))
+                else "sizes " + ", ".join(map(str, sizes[:-1])) + f" and {sizes[-1]}")
+            subject = f"The {q.module} only comes" if q.module.endswith(")") else f"{plural} only come"
+            q.notes.append(f"{subject} in {span}, so I searched for size {nearest}"
+                           + (", huge." if kind == "weapon" and nearest == 4 else "."))
+            q.size = nearest
+    if q.rating:
+        grades = module_grades(q.module, q.size, q.mount)
+        if grades and q.rating not in grades:
+            where = f"size {q.size} " if q.size is not None else ""
+            what = (f"{where}{(q.mount or '').lower() + ' ' if q.mount else ''}{plural}").strip()
+            q.notes.append(f"{what[0].upper() + what[1:]} only come{'s' if not what.endswith('s') else ''} in "
+                           f"grade{'s' if len(grades) > 1 else ''} {', '.join(grades)}, so I searched for any grade.")
+            q.rating = None
 
 
 # ---- searching ------------------------------------------------------------------
@@ -990,6 +1268,8 @@ def match_row(q: Query, row: dict, need_pad: str | None = None) -> Station | Non
                 if q.size is not None and str(mo.get("class")) != str(q.size):
                     continue
                 if q.rating and str(mo.get("rating", "")).upper() != q.rating:
+                    continue
+                if q.for_ship and _n(str(mo.get("ship", ""))).replace(" ", "") != _n(q.for_ship).replace(" ", ""):
                     continue
                 mode = mo.get("weapon_mode") or mo.get("mount") or ""
                 if q.mount and mode and q.mount.lower()[:5] not in str(mode).lower():

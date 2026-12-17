@@ -11,7 +11,7 @@ Say a phrase, and VoxPilot presses the keys for you.
 - **Station finder.** Say **"Navigator, find the nearest station with a 4A gimballed multi-cannon"** and you get a list of stations near you. **"Take me to the first one"** opens the galaxy map with its system copied, ready to paste into the search.
 - **Ship HUD color.** VoxPilot's own live HUD mod (themes fade in as you switch ships, light on frame rate), or Elite's own color setting as a fallback. 16 premade themes, your own themes and a different theme per ship, with a preview on your own screenshot.
 - **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
-- **Updates itself.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles.
+- **Updates itself, uninstalls cleanly.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles. Its uninstaller removes everything and puts back what it changed in Elite. See [Uninstalling](#uninstalling).
 - **Windows and Steam Deck.** The same VoxPilot runs on the Steam Deck, in Desktop Mode with all its windows and in Game Mode alongside Elite. Both get every new feature and update at the same time. See [Steam Deck](#steam-deck).
 
 ## Setup (Windows, one time)
@@ -176,7 +176,11 @@ Ask your crew, or type into the **Station finder** tile:
 - "Navigator, **take me to** the nearest material trader" searches *and* opens the galaxy map with the nearest result's system copied, in one go
 - "Navigator, **where can I buy** a Taipan" / "…**find** a Condor" / "…a GU-97" / "…guardian fighters" / "…a Scorpion SRV" / "…a Scarab": fighters and SRVs for your vehicle bay (see below)
 
-**Autofill:** as you type in the search box, suggestions drop down underneath (modules, ships, fighters and SRVs, services, commodities and filters). What you've already typed at the start is kept, so "5A fr" offers "5A Frame Shift Drive" and "where can I sell pai" offers "…Painite". Everyday names work too ("gat" offers Multi-Cannon, "afm" the AFMU). Use Up/Down and Enter, Tab for the first suggestion, a click, or Escape to close. Enter with nothing picked searches as normal.
+**Every module:** the finder knows every module Elite sells (about 160, from the community-kept EDCD list that Spansh itself uses), including the newer ones: the **SCO frame shift drive** ("5A SCO FSD", "supercruise overcharge") and the **Mk II Supercharge Optimised FSD** ("mark two supercharge overdrive FSD", size 8 only), the Law & Disorder modules, Guardian and Thargoid-tech weapons, every armor and every limpet controller. It also knows which sizes, grades and mounts each one really comes in, so asking for a size or grade that doesn't exist (a 5F FSD, a size 3 SCO Mk II) searches the nearest real one and says so. Armor is per ship: "military grade composite for my Anaconda" only lists stations selling the Anaconda's.
+
+**Autofill:** as you type in the search box, suggestions drop down underneath (modules, ships, fighters and SRVs, services, commodities and filters). Each module shows the sizes and grades it comes in ("sizes 2–8 · grades A–E"). Picking a module, or typing a size, grade or mount with it, lists the real versions: "sco" offers "Frame Shift Drive (SCO)" and then "2A…8A Frame Shift Drive (SCO)", "5 sco" offers 5A to 5E, and "3c gimballed multi" offers "3C Gimballed Multi-Cannon". What you've already typed at the start is kept, so "where can I sell pai" offers "…Painite". Everyday names work too ("gat" offers Multi-Cannon, "afm" the AFMU). Use Up/Down and Enter, Tab for the first suggestion, a click, or Escape to close. Enter with nothing picked searches as normal.
+
+The module list lives in `voxpilot/modules.json`. When Frontier adds modules, `python tools/build_modules.py` rebuilds it from EDCD's list (an update brings the new file too).
 
 **Fighters and SRVs:** station data doesn't list them, because Elite sells them by rule, so the finder looks for stations that match the rule and have the hangar in outfitting:
 - **GU-97** at Empire stations, **F63 Condor** at Federation stations, **Taipan** at Independent and Alliance stations.
@@ -189,7 +193,7 @@ The navigator says which rule it used. Saying "fighter hangar" or "vehicle hanga
 - "Navigator, **find** a record cleaner" (or "…**clear my notoriety**", "…**clean my record**") and "…a **syndicate administrator**": the new ways to clear your record. Record cleaners are in Criminal systems.
 - "Navigator, **where can I buy** a scanner scrambler / an FSD destabilizer", plus the Copperhead's Manifest Scan Neutraliser and Emissions Sink Stabilizer (they only fit the Copperhead).
 - "Navigator, **where can I buy** a Copperhead / an Anaconda Mk II": both are ARX early access for now, so the navigator says shipyards may not sell them yet (and searches anyway). The Type-11 Prospector, Kestrel Mk II and Lynx Highliner are sold for credits.
-- Spansh's names for the new contacts and modules weren't published when this was written, so VoxPilot searches several spellings.
+- Spansh's names for the new contacts weren't published when this was written, so VoxPilot searches several spellings. Module names come from the EDCD list Spansh uses (the destabilizer is the "FSD Destabiliser Mine Launcher", sizes 1–3).
 
 Pausing mid-sentence is fine. If you stop after "find the nearest station with…", the navigator waits for the rest, and you don't need to repeat the activation word. It only asks what to look for once you've gone quiet.
 
@@ -449,6 +453,20 @@ When you update:
 - New packages are installed if needed, and VoxPilot restarts.
 
 Choosing "No" in the update prompt skips that version.
+
+## Uninstalling
+
+**Settings > Uninstall VoxPilot…**, or run **`uninstall.bat`** (Windows) or **`steamdeck/uninstall.sh`** (Steam Deck, in Konsole). VoxPilot closes and the uninstaller asks before each step. It removes:
+
+- The VoxPilot folder: the program, its Python packages (and on the Deck its own Python), the speech models, your profiles, settings, crew voice clips and ElevenLabs key.
+- Everything it changed in Elite, put back without touching your own settings:
+  - VoxPilot's HUD mod in the game folder, and any EDHM or other mod it moved aside goes back where it was.
+  - Its HUD color, skybox and nebula settings in Elite's graphics file.
+  - Only the vJoy buttons it added to empty slots in your controls.
+- If you say yes: pip's download cache (shared with other Python projects, which would just download again) and, on Windows, vJoy.
+- Steam Deck: the app menu and desktop shortcuts, and the key-press rule (it asks for your password). It also takes VoxPilot out of Elite's launch options; Steam closes for a moment to allow that and then starts again.
+
+Quit Elite before uninstalling. Python itself (on Windows, installed from python.org) is left alone.
 
 ## Troubleshooting
 

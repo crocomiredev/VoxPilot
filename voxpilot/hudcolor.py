@@ -340,6 +340,55 @@ def preset_name(matrix) -> str | None:
 _add_generated()
 
 
+# ---- uninstalling --------------------------------------------------------------------------------------
+def undo_voxpilot(path: Path | None = None) -> list[str]:
+    """Take out everything VoxPilot can set in Elite's graphics settings file (the HUD color, skybox and nebula
+    detail), keeping anything else in it, and delete the file if nothing else is left (Elite then uses its own
+    defaults). For uninstalling. Returns what was undone."""
+    path = path or override_path()
+    try:
+        tree = ET.parse(path)
+    except (OSError, ET.ParseError):
+        return []
+    root = tree.getroot()
+    undone = []
+
+    def drop(parent_path: tuple, tags) -> bool:
+        el = root
+        for t in parent_path:
+            el = el.find(t) if el is not None else None
+        hit = False
+        for t in tags if el is not None else ():
+            for c in el.findall(t):
+                el.remove(c)
+                hit = True
+        return hit
+    if drop(("GUIColour", "Default"), ("MatrixRed", "MatrixGreen", "MatrixBlue", "LocalisationName")):
+        undone.append("HUD color (back to Elite's orange)")
+    if drop(("GalaxyBackground", "High"), ("TextureSize",)):
+        undone.append("skybox detail")
+    if drop(("GalaxyMap", "High"), NEBULA_TAGS):
+        undone.append("nebula detail")
+
+    def prune(el) -> bool:                       # drop elements left empty
+        for c in list(el):
+            if prune(c):
+                el.remove(c)
+        return len(el) == 0 and not (el.text or "").strip()
+    for c in list(root):
+        if prune(c):
+            root.remove(c)
+    if not undone:
+        return []
+    if len(root) == 0:
+        path.unlink()
+        undone.append("the settings file was only VoxPilot's, so it's removed")
+    else:
+        ET.indent(tree, space="  ")
+        tree.write(path, encoding="UTF-8", xml_declaration=True)
+    return undone
+
+
 # ---- previewing on your own screenshot --------------------------------------
 def screenshots_dir() -> Path:
     import sys

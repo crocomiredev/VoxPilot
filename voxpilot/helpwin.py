@@ -482,6 +482,9 @@ HELP["settings"] = {
     "name": "Settings",
     "tool": [
         ("GENERAL", "Speech engine, microphone, privacy, updates, vJoy, test mode and the rest. Changes save as you go."),
+        ("UNINSTALL", "General > Updates > Uninstall VoxPilot… removes VoxPilot and its downloads completely and puts "
+                      "back what it changed in Elite (it asks before each step). Or run uninstall.bat (Windows) "
+                      "or steamdeck/uninstall.sh (Steam Deck)."),
         ("STEAM DECK", "On the Deck, General has a Steam Deck card: the line to paste into Elite's launch options "
                        "so VoxPilot listens in Game Mode (no window; it beeps when it's ready and stops when you "
                        "quit), with a Copy button, and whether VoxPilot can press keys and has found Elite's "

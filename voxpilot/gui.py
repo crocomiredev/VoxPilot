@@ -1085,6 +1085,8 @@ class App:
         ttk.Label(up, text="Updates come from github.com/crocomiredev/VoxPilot. Your profiles, settings, voice clips "
                            "and models are kept, and the old version is backed up first.",
                   style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
+        ttk.Button(up, text="Uninstall VoxPilot…", style="Small.TButton",
+                   command=self.uninstall_app).pack(anchor="w", pady=(10, 0))
 
         # --- colors
         col = ttk.Frame(right, style="Card.TFrame", padding=14)
@@ -2619,6 +2621,38 @@ class App:
         (self.shell.root if self.shell is not None else self.root).destroy()
 
     def on_close(self):
+        self.quit_all()
+
+    def uninstall_app(self):
+        """Open the uninstaller in its own window (it asks before each step), then close VoxPilot so its files
+        can be removed. Windows: uninstall.bat. Steam Deck / Linux: steamdeck/uninstall.sh in a terminal."""
+        from .profiles import APP_DIR
+        if not messagebox.askyesno(
+                "Uninstall VoxPilot",
+                "This removes VoxPilot completely: the program, its downloaded packages and speech models, your "
+                "profiles, settings and voice clips, and everything it changed in Elite (its HUD mod, HUD color "
+                "and the vJoy buttons it added).\n\nVoxPilot closes and the uninstaller opens, asking before each "
+                "step. Continue?", icon="warning", parent=self.root):
+            return
+        try:
+            if sys.platform == "win32":
+                subprocess.Popen(["cmd", "/c", "start", "Uninstall VoxPilot", "cmd", "/c",
+                                  str(APP_DIR / "uninstall.bat")], cwd=os.environ.get("TEMP", str(APP_DIR)),
+                                 creationflags=0x08000000)
+            else:
+                import shutil
+                script = str(APP_DIR / "steamdeck" / "uninstall.sh")
+                term = next((t for t in ("konsole", "x-terminal-emulator", "gnome-terminal", "xfce4-terminal",
+                                         "xterm") if shutil.which(t)), None)
+                if not term:
+                    messagebox.showinfo("Uninstall VoxPilot", f"Open a terminal and run:\n\nbash {script}",
+                                        parent=self.root)
+                    return
+                args = [term, "--", "bash", script] if term == "gnome-terminal" else [term, "-e", "bash", script]
+                subprocess.Popen(args, cwd="/tmp", start_new_session=True)
+        except Exception as e:
+            messagebox.showerror("Uninstall VoxPilot", f"Couldn't start the uninstaller: {e}", parent=self.root)
+            return
         self.quit_all()
 
     def quit_all(self):

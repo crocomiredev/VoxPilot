@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.37.0
+- **Uninstaller.** Settings > Updates > **Uninstall VoxPilot…** (or run `uninstall.bat` on Windows, `steamdeck/uninstall.sh` on the Deck) removes VoxPilot completely: the program folder with its Python packages, speech models and voices; the HUD mod (any EDHM you had is put back); VoxPilot's HUD color and skybox settings (your other graphics settings stay); the vJoy buttons it added to your binds (your own binds stay); the pip download cache; temporary files. On Windows it offers to uninstall vJoy too. On the Deck it also removes the Game Mode launch option from Elite (closing and reopening Steam if needed), the app-menu shortcuts and the virtual-keyboard rule.
+- **Station finder knows every module.** About 160 modules from the EDCD list that Spansh uses, including the SCO frame shift drive and the Mk II Supercharge Optimised FSD ("supercharge overdrive"), with the real sizes, grades and mounts of each. A size or grade that doesn't exist is corrected and the navigator says so. Armor can be searched for a named ship. Fixed: the FSD destabilizer and manifest scanner used names Spansh doesn't know, "repair limpet controller" searched for repair shops, and grade H hangars couldn't be asked for.
+- **Autofill shows size and grade.** Module suggestions show the sizes and grades they come in, and picking one (or typing "5 sco", "3c gimballed multi") lists its real versions, like "5A Frame Shift Drive (SCO)".
+
 ## 1.36.0
 - **VoxPilot for Steam Deck.** The same VoxPilot now runs on the Steam Deck, with every feature and update arriving on Windows and the Deck at the same time (one codebase, one GitHub repo, one version number).
   - **Install** in Desktop Mode with one line in Konsole (`curl -fsSL https://raw.githubusercontent.com/crocomiredev/VoxPilot/main/steamdeck/get.sh | bash`). It brings its own Python, speech engine, free voice and speech model into `~/VoxPilot`, so nothing is installed on SteamOS and system updates can't break it, and it adds VoxPilot to the app menu.

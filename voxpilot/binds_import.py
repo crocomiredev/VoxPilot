@@ -464,6 +464,50 @@ def actions_needing_buttons(profile: dict, path: str | Path) -> list[str]:
     return [a for a in wanted if a not in parsed.usable]
 
 
+def remove_vjoy_buttons(bindings_dir: Path | None = None, backup_dir: Path | None = None) -> dict:
+    """Uninstalling: take out the vJoy buttons VoxPilot put into your Elite controls, and nothing else. For each
+    controls file VoxPilot changed (it backed each one up first), a vJoy button is removed only where that slot
+    was empty in the oldest backup, i.e. before VoxPilot's first change. Returns {file name: buttons removed}."""
+    bindings_dir = Path(bindings_dir or default_binds_dir())
+    backup_dir = Path(backup_dir or (DATA_DIR / "backups" / "elite_controls"))
+    oldest: dict = {}
+    for b in sorted(backup_dir.glob("*.binds")) if backup_dir.is_dir() else []:
+        m = re.fullmatch(r"(.+)\.\d{8}-\d{6}\.binds", b.name)
+        if m:
+            oldest.setdefault(m.group(1), b)           # sorted by name = by time: the first is the oldest
+    out = {}
+
+    def empty(slot) -> bool:
+        return slot is None or slot.get("Device") in (None, "", "{NoDevice}") or not slot.get("Key")
+    for stem, before_path in oldest.items():
+        cur = bindings_dir / f"{stem}.binds"
+        try:
+            tree, before = ET.parse(cur), ET.parse(before_path).getroot()
+        except (OSError, ET.ParseError):
+            continue
+        root = tree.getroot()
+        names = {"vJoy", vjoy_device_name(parse_binds_full(cur))[0], vjoy_device_name(parse_binds_full(before_path))[0]}
+        n = 0
+        for el in root:
+            for slot_name in ("Primary", "Secondary"):
+                sl = el.find(slot_name)
+                if sl is None or not re.fullmatch(r"Joy_\d+", sl.get("Key", "")):
+                    continue
+                if sl.get("Device") not in names and "vjoy" not in (sl.get("Device") or "").lower():
+                    continue
+                old = before.find(el.tag)
+                if empty(old.find(slot_name) if old is not None else None):
+                    for child in list(sl):
+                        sl.remove(child)
+                    sl.set("Device", "{NoDevice}")
+                    sl.set("Key", "")
+                    n += 1
+        if n:
+            tree.write(cur, encoding="UTF-8", xml_declaration=True)
+            out[cur.name] = n
+    return out
+
+
 def elite_running() -> bool:
     import subprocess
     import sys
