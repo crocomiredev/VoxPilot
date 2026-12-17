@@ -82,7 +82,8 @@ class WhisperListener(BaseListener):
     def run(self):
         try:
             import numpy as np
-            import sounddevice as sd  # type: ignore
+            from ..audio import sounddevice
+            sd = sounddevice()
             WhisperModel = _import_whisper()
         except Exception as e:
             self._emit("error", f"Whisper isn't installed ({e}). Install it in Settings → Speech engine.")

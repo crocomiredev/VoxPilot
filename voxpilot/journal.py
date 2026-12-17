@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,6 +66,9 @@ class Ship:
 
 
 def journal_dir() -> Path:
+    if sys.platform.startswith("linux"):              # Steam Deck: inside Elite's Proton prefix
+        from . import linux
+        return linux.journal_dir()
     return Path(os.path.expanduser("~")) / "Saved Games" / "Frontier Developments" / "Elite Dangerous"
 
 

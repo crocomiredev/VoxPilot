@@ -31,7 +31,7 @@ from .profiles import APP_DIR, DATA_DIR
 from . import net
 
 API = f"https://api.github.com/repos/{GITHUB_REPO}"
-KEEP = {"data", "models", ".venv", ".git", "__pycache__"}   # never overwritten
+KEEP = {"data", "models", ".venv", ".python", ".git", "__pycache__"}   # never overwritten (.python: the Steam Deck's Python)
 UA = {"User-Agent": f"VoxPilot/{__version__}", "Accept": "application/vnd.github+json"}
 
 
@@ -145,6 +145,12 @@ def install_from_zip(zip_path: Path, app_dir: Path = APP_DIR, data_dir: Path = D
                                 ignore=shutil.ignore_patterns("__pycache__"))
             else:
                 shutil.copy2(item, target)
+        if sys.platform != "win32":       # zip files don't keep "executable": the Steam Deck scripts need it
+            for sh in list((app_dir / "steamdeck").glob("*.sh")) + list((app_dir / "tools").glob("*.sh")):
+                try:
+                    sh.chmod(0o755)
+                except OSError:
+                    pass
         # remove code files that the new version no longer ships
         new_files = {p.relative_to(root) for p in (root / "voxpilot").rglob("*.py")}
         for p in (app_dir / "voxpilot").rglob("*.py"):
@@ -197,4 +203,5 @@ def restart():
     """Start a fresh copy of VoxPilot (the caller then closes this one)."""
     py = sys.executable
     subprocess.Popen([py, str(APP_DIR / "VoxPilot.pyw")], cwd=str(APP_DIR),
-                     creationflags=0x00000008 if sys.platform == "win32" else 0)  # DETACHED_PROCESS
+                     creationflags=0x00000008 if sys.platform == "win32" else 0,   # DETACHED_PROCESS
+                     start_new_session=sys.platform != "win32")

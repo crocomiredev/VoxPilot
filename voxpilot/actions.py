@@ -139,6 +139,9 @@ def play_sound(path: str, log=None, wait: bool = False):
             winsound.PlaySound(path, flags)
         except RuntimeError as e:
             (log or print)(f"Could not play {path}: {e}")
+    elif sys.platform.startswith("linux"):
+        from . import linux
+        linux.play_file(path, wait=wait, log=log)
     elif log:
         log(f"[sound] {path}")
 
@@ -147,6 +150,9 @@ def beep():
     if IS_WINDOWS:
         import winsound
         threading.Thread(target=lambda: winsound.Beep(880, 90), daemon=True).start()
+    elif sys.platform.startswith("linux"):
+        from . import linux
+        linux.beep()
 
 
 class Executor:

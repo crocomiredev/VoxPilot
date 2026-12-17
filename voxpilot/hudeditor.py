@@ -10,6 +10,8 @@ to see a change.
 """
 from __future__ import annotations
 
+import sys
+
 import math
 import random
 import tkinter as tk
@@ -165,12 +167,14 @@ class HudPage(ttk.Frame):
         self.live = HudPanel(self.nb, method="mod", **kw)
         self.classic = HudPanel(self.nb, method="classic", **kw)
         self.live.page, self.classic.page = self, self
-        self.nb.add(self.live, text="  VOXPILOT MOD · LIVE  ")
+        import sys
+        if sys.platform == "win32":
+            self.nb.add(self.live, text="  VOXPILOT MOD · LIVE  ")
         self.nb.add(self.classic, text="  CLASSIC · AFTER A RESTART  ")
         self.skybox = SkyboxPanel(self.nb, log=log)
         self.nb.add(self.skybox, text="  SKYBOX DETAIL  ")
-        if self.store.data.get("method", "mod") == "classic":
-            self.nb.select(self.classic)
+        if self.store.data.get("method", "mod") == "classic" or sys.platform != "win32":
+            self.nb.select(self.classic)     # Steam Deck: the live mod needs DirectX 11, which Proton doesn't use
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.current_panel().on_show())
 
     @property
@@ -326,6 +330,10 @@ class HudPanel(ttk.Frame):
         if self.is_mod:
             intro = ("VoxPilot's own live HUD mod: colors change in game straight away, no restart. It only adds "
                      "a few instructions to the HUD's shaders, so it's light on frame rate.")
+        elif sys.platform != "win32":
+            intro = ("Uses Elite's own color setting (on the Steam Deck the live mod can't run: Proton draws "
+                     "Elite through Vulkan). Nothing runs in the game, so your frame rate isn't affected, but "
+                     "Elite only reads it when the game starts. One color for every ship.")
         else:
             intro = ("Fallback: uses Elite's own color setting. No mods, nothing running in the game, so your "
                      "frame rate isn't affected, but Elite only reads it when the game starts. One color for "

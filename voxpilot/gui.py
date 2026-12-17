@@ -18,6 +18,7 @@ from .profiles import PROFILE_DIR, find_model, new_command, new_id
 from .replies import ROLE_LINE_KINDS, new_role, parse_lines
 from .theme import C, apply, UF
 from .voicegen import MODELS, ElevenLabs, ElevenLabsError, protect, unprotect
+from .profiles import SETUP
 
 PRIVACY_NOTE = ("🔒 Your voice never leaves this PC and is never recorded or saved. The speech engine "
                 "only knows your command phrases, so anything else you say is ignored, not written down. "
@@ -120,7 +121,7 @@ class App:
             self.root.after(1500, lambda: self.check_updates(manual=False))
         self.tick()
         if self.ctl.settings.get("engine", "smart") in ("vosk", "smart") and not find_model(self.ctl.settings):
-            self.ctl.log("Speech model not found. Run setup.bat once to download it (free, about 40 MB).", "warn")
+            self.ctl.log(f"Speech model not found. Run {SETUP} once to download it (free, about 40 MB).", "warn")
         elif self.ctl.settings.get("start_listening_on_launch"):
             self.toggle_listening()
 
@@ -346,7 +347,10 @@ class App:
             ("ptt", "Push-to-talk", "Hold a key or mouse button while speaking. No activation word needed."),
         ):
             card = ttk.Frame(mode_col, style="Card.TFrame", padding=12)
-            card.pack(fill="x", pady=4)
+            if value == "ptt" and not keys.IS_WINDOWS:
+                pass               # Steam Deck: built but not shown (VoxPilot can't see held keys there)
+            else:
+                card.pack(fill="x", pady=4)
             ttk.Radiobutton(card, text=title, value=value, variable=self.mode_var, style="Card.TRadiobutton",
                             command=self.on_settings_change).pack(anchor="w")
             ttk.Label(card, text=desc, style="CardDim.TLabel", wraplength=470, justify="left").pack(anchor="w", padx=(24, 0))
@@ -1019,6 +1023,10 @@ class App:
         ttk.Label(g, text="Virtual joystick", style="Panel.TLabel").grid(row=4, column=0, sticky="w", pady=4)
         vrow = ttk.Frame(g, style="Panel.TFrame")
         vrow.grid(row=4, column=1, sticky="ew")
+        if not keys.IS_WINDOWS:
+            vrow = ttk.Frame(vrow, style="Panel.TFrame")     # built but not shown: vJoy is Windows only
+            ttk.Label(g, text="vJoy is Windows only. On the Steam Deck, give commands keyboard keys in Elite.",
+                      style="PanelDim.TLabel").grid(row=4, column=1, sticky="w")
         self.vjoy_lbl = ttk.Label(vrow, text="", style="Panel.TLabel")
         self.vjoy_lbl.pack(side="left")
         ttk.Button(vrow, text="Install / set up vJoy…", style="Small.TButton",
@@ -1031,6 +1039,32 @@ class App:
         self.vocab_lbl = ttk.Label(left, text="", style="Warn.TLabel", wraplength=700, justify="left",
                                    background=C["panel"])
         self.vocab_lbl.pack(anchor="w", pady=(6, 0))
+
+        # --- Steam Deck
+        if keys.IS_LINUX:
+            from . import linux
+            from .profiles import APP_DIR
+            dk = ttk.Frame(right, style="Card.TFrame", padding=14)
+            dk.pack(fill="x", pady=(0, 12))
+            ttk.Label(dk, text="Steam Deck", style="CardH3.TLabel").pack(anchor="w")
+            game_line = f"{APP_DIR / 'steamdeck' / 'voxpilot-game.sh'} %command%"
+            ttk.Label(dk, text="To use VoxPilot in Game Mode, paste this into Elite's launch options (Steam > "
+                               "Elite Dangerous > Properties > Launch options). It starts listening, without a "
+                               "window, when the game starts, beeps when it's ready, and stops when you quit:",
+                      style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(4, 0))
+            ttk.Label(dk, text=game_line, style="Card.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
+
+            def copy_line():
+                self.root.clipboard_clear()
+                self.root.clipboard_append(game_line)
+                self.ctl.log("Launch options copied: paste them into Elite's Properties in Steam.", "good")
+            ttk.Button(dk, text="Copy launch options", style="Small.TButton", command=copy_line).pack(anchor="w", pady=(6, 0))
+            ok_keys = self.ctl.kb.prepare()
+            user = linux.elite_user()
+            ttk.Label(dk, text=("✓ VoxPilot can press keys in Elite." if ok_keys else "✗ " + linux.UINPUT_FIX) + "\n" +
+                      (f"✓ Elite's journal: {linux.journal_dir()}" if user else
+                       "• Elite's folders aren't there yet: run Elite once, then reopen VoxPilot."),
+                      style="CardDim.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
 
         # --- updates
         from . import __version__
@@ -1141,7 +1175,7 @@ class App:
         for eid, lbl in self.engine_status.items():
             ok, why = is_installed(eid)
             if eid in ("vosk", "smart") and ok and not find_model(self.ctl.settings):
-                ok, why = False, "Model missing. Run setup.bat"
+                ok, why = False, f"Model missing. Run {SETUP}"
             lbl.configure(text=("✓ " if ok else "• ") + why + ("  (in use)" if eid == cur else ""))
             if eid in self.engine_install:
                 self.engine_install[eid].configure(text="Reinstall" if ok else "Install")
@@ -2357,7 +2391,7 @@ class App:
 
     def _update_misc(self):
         m = find_model(self.ctl.settings)
-        self.model_lbl.configure(text=m.name if m else "Not installed. Run setup.bat")
+        self.model_lbl.configure(text=m.name if m else f"Not installed. Run {SETUP}")
         self.ptt_lbl.configure(text="Key: " + keys.label(self.ctl.settings.get("ptt_key", "Mouse4")))
         if getattr(self, "ptt_keys_lbl", None) is not None:
             self.ptt_keys_lbl.configure(text="Key: " + keys.label(self.ctl.settings.get("ptt_key", "Mouse4")))
@@ -2686,9 +2720,14 @@ def main():
         raise
     for p in ([ident] if ident else []) + problems:
         ctl.log(f"Icon: {p}", "warn")
-    if "--classic" in sys.argv:       # the old single window, without the navigation bar
-        App(root, ctl)
-    else:
-        from .hub import Shell
-        Shell(root, ctl)
-    root.mainloop()
+    from . import headless
+    headless.mark_running(headless.GUI_PID)     # so the Steam Deck's Game Mode listener doesn't start twice
+    try:
+        if "--classic" in sys.argv:       # the old single window, without the navigation bar
+            App(root, ctl)
+        else:
+            from .hub import Shell
+            Shell(root, ctl)
+        root.mainloop()
+    finally:
+        headless.clear_mark(headless.GUI_PID)

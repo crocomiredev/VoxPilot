@@ -54,6 +54,9 @@ def find_first(paths) -> Path | None:
 
 
 def steam_installed() -> bool:
+    if sys.platform.startswith("linux"):                # Steam Deck / Linux
+        from . import linux
+        return bool(shutil.which("steam") or linux.steam_roots())
     if sys.platform != "win32":
         return False
     try:
@@ -74,6 +77,10 @@ def open_target(target: str, args: str = ""):
             webbrowser.open(t)
         elif sys.platform == "win32":
             os.startfile(t)  # e.g. steam:// links
+        elif t.startswith("steam://") and shutil.which("steam"):
+            subprocess.Popen(["steam", t], start_new_session=True)
+        elif shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", t], start_new_session=True)
         else:
             webbrowser.open(t)
         return

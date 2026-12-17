@@ -9,6 +9,7 @@ import json
 import os
 import re
 import uuid
+import sys
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -16,6 +17,8 @@ DATA_DIR = APP_DIR / "data"
 PROFILE_DIR = DATA_DIR / "profiles"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 MODELS_DIR = APP_DIR / "models"
+# what to run to (re)install VoxPilot's parts: setup.bat on Windows, the Steam Deck installer on Linux
+SETUP = "steamdeck/install.sh" if sys.platform.startswith("linux") else "setup.bat"
 
 DEFAULT_SETTINGS = {
     "mode": "activation",          # always | activation | ptt

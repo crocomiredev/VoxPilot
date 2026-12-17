@@ -205,7 +205,7 @@ def test_privacy_no_audio_or_transcript_writing():
         if net_ok:
             assert not {"sounddevice", "vosk", "faster_whisper", ".engine", ".engines", ".controller"} & imported, (py.name, imported)
         if py.name not in ("profiles.py", "voicegen.py", "updater.py", "hudcolor.py", "hudmod.py",
-                           "binds_import.py", "journal.py"):
+                           "binds_import.py", "journal.py", "linux.py", "headless.py"):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     f = node.func
@@ -216,6 +216,14 @@ def test_privacy_no_audio_or_transcript_writing():
                         continue   # opening a web page / reading an image you picked / a web request (net.py)
                     if isinstance(f, ast.Attribute) and f.attr in ("write_text", "write_bytes", "open"):
                         raise AssertionError(f"{py.name} writes a file ({f.attr})")
+    # Steam Deck: linux.py opens only the virtual keyboard device, and speech goes straight to the player (never
+    # a file); headless.py writes only its "running" marker (a process id), and prints, never logs to a file
+    lin = (ROOT / "voxpilot" / "linux.py").read_text(encoding="utf-8")
+    assert lin.count("os.open(") == 1 and 'path: str = "/dev/uinput"' in lin
+    import re as _re
+    assert "write_text" not in lin and "write_bytes" not in lin and not _re.search(r"(?<![\w.])open\(", lin)
+    hl = (ROOT / "voxpilot" / "headless.py").read_text(encoding="utf-8")
+    assert hl.count("write_text(") == 1 and "pidfile.write_text(str(os.getpid()))" in hl and " open(" not in hl
     # engines keep audio queues bounded and never log
     eng = ROOT / "voxpilot" / "engines"
     vosk_src = (eng / "vosk_engine.py").read_text(encoding="utf-8")

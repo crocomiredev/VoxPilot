@@ -1,4 +1,5 @@
-"""Free, offline, non-AI voices: Windows' built-in voices and (optionally) eSpeak NG.
+"""Free, offline, non-AI voices: Windows' built-in voices and (optionally) eSpeak NG. On Linux / the Steam
+Deck the free voice is eSpeak NG, bundled with VoxPilot (see linux.py), and "" means its US voice.
 
 Used for everything the station finder says (search results, "galaxy map's open…"), so those lines never
 go to ElevenLabs, and for any crew role you set to "use the free voice for all lines".
@@ -18,6 +19,7 @@ import sys
 from dataclasses import dataclass
 
 IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")
 NO_WINDOW = 0x08000000
 
 ESPEAK_PRESETS = [
@@ -188,8 +190,18 @@ def windows_voices() -> list[str]:
     return _win.voices()
 
 
+def _bundled_espeak() -> bool:
+    if not IS_LINUX:
+        return False
+    from . import linux
+    return linux.has_espeak()
+
+
 def list_voices() -> list[SysVoice]:
     """Every free voice available here (slow-ish on Windows: call it off the GUI thread)."""
+    if IS_LINUX:
+        return [SysVoice("", "Default voice (eSpeak NG · US)")] + [SysVoice(i, label) for i, label in ESPEAK_PRESETS
+                                                                   if i != "espeak:en-us"]
     out = [SysVoice("", "Windows default voice")]
     out += [SysVoice("win:" + n, f"Windows · {n.replace('Microsoft ', '').replace(' Desktop', '')}")
             for n in windows_voices()]
@@ -200,7 +212,7 @@ def list_voices() -> list[SysVoice]:
 
 def label_for(voice_id: str) -> str:
     if not voice_id:
-        return "Windows default voice"
+        return "Default voice (eSpeak NG · US)" if IS_LINUX else "Windows default voice"
     if voice_id.startswith("win:"):
         return "Windows · " + voice_id[4:].replace("Microsoft ", "").replace(" Desktop", "")
     return next((label for i, label in ESPEAK_PRESETS if i == voice_id), voice_id.replace("espeak:", "eSpeak NG · "))
@@ -216,6 +228,22 @@ def speak(text: str, voice_id: str = "", rate: int = 190, engine=None, log=None)
     (the caller can fall back to Windows' default voice). engine: unused (kept for compatibility)."""
     if not text:
         return True
+    if IS_LINUX and (not voice_id or voice_id.startswith("espeak:") or voice_id.startswith("win:")):
+        from . import linux
+        v = voice_id[7:] if voice_id.startswith("espeak:") else "en-us"     # a Windows voice: the default here
+        if linux.has_espeak():
+            ok = linux.espeak.speak(text, v or "en-us", _wpm(rate))
+            if not ok and log:
+                log(f"Free voice couldn't speak ({linux.espeak.err or 'no audio player'}).", "warn")
+            return ok
+        exe = find_espeak()
+        if exe:
+            subprocess.run([exe, "-v", v or "en-us", "-s", str(_wpm(rate)), text], timeout=60,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        if log:
+            log(f"[speech] {text}  (the free voice isn't installed: run steamdeck/install.sh again)", "warn")
+        return False
     if voice_id.startswith("espeak:"):
         exe = find_espeak()
         if not exe:

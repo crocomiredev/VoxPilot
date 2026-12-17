@@ -460,10 +460,15 @@ def configured_game_dir(data: dict) -> Path | None:
     return found
 
 
+# the live mod hooks DirectX 11 in Windows; Proton (Steam Deck) draws Elite through Vulkan, so it's Windows only
+SUPPORTED = sys.platform == "win32"
+
+
 def use_mod(data: dict) -> Path | None:
     """The game folder to color live, or None to use the Classic method: the mod is the chosen method (the
-    default) and it's installed. Otherwise VoxPilot falls back to Elite's own color file."""
-    if data.get("method", "mod") != "mod":
+    default) and it's installed. Otherwise VoxPilot falls back to Elite's own color file. Windows only: the mod
+    hooks DirectX 11, which Proton (Steam Deck) runs through Vulkan instead."""
+    if not SUPPORTED or data.get("method", "mod") != "mod":
         return None
     g = configured_game_dir(data)
     return g if installed(g) else None

@@ -12,14 +12,47 @@ Say a phrase, and VoxPilot presses the keys for you.
 - **Ship HUD color.** VoxPilot's own live HUD mod (themes fade in as you switch ships, light on frame rate), or Elite's own color setting as a fallback. 16 premade themes, your own themes and a different theme per ship, with a preview on your own screenshot.
 - **Private.** Your voice is never recorded, saved or sent anywhere. See [Privacy](#privacy).
 - **Updates itself.** It checks GitHub on startup (and from **Settings → Check for updates**) and installs new versions without touching your profiles.
+- **Windows and Steam Deck.** The same VoxPilot runs on the Steam Deck, in Desktop Mode with all its windows and in Game Mode alongside Elite. Both get every new feature and update at the same time. See [Steam Deck](#steam-deck).
 
 ## Setup (Windows, one time)
+
+On a Steam Deck? See [Steam Deck](#steam-deck).
+
 
 1. Install **Python 3.10 or newer** from python.org. During setup, tick **"Add python.exe to PATH"**.
 2. Unzip VoxPilot anywhere, for example `Documents\VoxPilot`.
 3. Double-click **`setup.bat`**. It installs the speech engine into a private folder (`.venv`) and downloads the free English model (~40 MB). It then offers to install **vJoy**, a free virtual joystick that lets voice commands press joystick buttons. Say **Y** if you fly with a HOTAS; Windows will ask permission to install the driver.
    - For better accuracy, run `setup.bat --large` instead. This model is about 130 MB and uses more RAM, and VoxPilot will use it automatically.
 4. Double-click **`run.bat`** to start. VoxPilot opens on its **Home** page; use the navigation bar along the top to move between programs. (Run `VoxPilot.pyw --classic` for the old voice-commands-only window.)
+
+## Steam Deck
+
+The Steam Deck edition is the same VoxPilot (same features, same updates, same profiles), set up the Linux way.
+
+**Install (once, in Desktop Mode).** Open **Konsole** and paste:
+
+```
+curl -fsSL https://raw.githubusercontent.com/crocomiredev/VoxPilot/main/steamdeck/get.sh | bash
+```
+
+It puts VoxPilot in `~/VoxPilot` with its own Python, the speech engine, the free voice and the speech model, so nothing is installed on SteamOS itself and system updates never break it. It adds **VoxPilot** to the app menu and the desktop. It also asks once to let VoxPilot press keys (a small system rule; it needs your Deck password, which you can set with `passwd` in Konsole if you never have). Run `~/VoxPilot/steamdeck/install.sh` again any time to repair it.
+
+**Desktop Mode.** Open VoxPilot from the app menu. Everything works as on Windows: commands, crew, voices, station finder, commander pages. Elite's journal, keybinds and graphics settings are found inside its Proton folder automatically (Steam or Frontier-store installs, internal drive or SD card).
+
+**Game Mode.** In Steam, open **Elite Dangerous > Properties > Launch options** and paste:
+
+```
+/home/deck/VoxPilot/steamdeck/voxpilot-game.sh %command%
+```
+
+(**Settings > Steam Deck** in VoxPilot shows your exact line with a **Copy** button.) When you start Elite, VoxPilot starts with it without a window, checks for an update, and **beeps when it's listening**. Commands, the crew's replies and voices, station searches (spoken results) and journal tracking all work. It stops when you quit the game. Set up your commands and crew in Desktop Mode first: Game Mode uses the same profile.
+
+**Good to know**
+- The Deck's built-in microphone works, and so does a headset. Activation words are the way to talk to VoxPilot on the Deck (push-to-talk is Windows only).
+- VoxPilot presses **keyboard** keys, so give each command a keyboard key in Elite's controls (as a secondary binding next to your Deck controls), then import your keybinds in VoxPilot.
+- The free voice is **eSpeak NG** (bundled). ElevenLabs crew voices work the same as on Windows.
+- Windows-only parts are hidden on the Deck: the live HUD mod (Proton draws Elite through Vulkan, so the **Classic** HUD color method is used), vJoy and Windows Speech Recognition. The in-game overlay is for Desktop Mode, where it shows as a dark see-through strip (Linux can't make its background fully invisible); Game Mode can't show it.
+- In Game Mode there's no clipboard to paste into, so **Open galaxy map** just opens the map.
 
 ## Five-minute tour
 
@@ -408,8 +441,10 @@ Keys are sent as hardware scan codes, which DirectInput games like Elite pick up
 
 VoxPilot checks [github.com/crocomiredev/VoxPilot](https://github.com/crocomiredev/VoxPilot) for a newer version each time it starts. You can turn that off in **Settings**, which also has a **Check for updates** button.
 
+Windows and the Steam Deck update from the same place at the same time. On the Deck, Desktop Mode checks when VoxPilot opens, and the Game Mode listener checks (and installs) each time you start Elite.
+
 When you update:
-- Your `data` folder (profiles, settings, voice clips), `models` and `.venv` are kept.
+- Your `data` folder (profiles, settings, voice clips), `models`, `.venv` and, on the Deck, `.python` are kept.
 - The current version is backed up to `data\backups\<version>` first.
 - New packages are installed if needed, and VoxPilot restarts.
 

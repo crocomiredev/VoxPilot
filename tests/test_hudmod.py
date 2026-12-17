@@ -58,6 +58,12 @@ ret
 """
 
 
+
+@pytest.fixture(autouse=True)
+def _windows_mod(monkeypatch):
+    """These test the live mod's Windows logic, whatever machine runs them."""
+    monkeypatch.setattr(hm, "SUPPORTED", True)
+
 def dll(machine=0x8664) -> bytes:
     b = bytearray(0x200)
     b[:2] = b"MZ"
@@ -810,3 +816,10 @@ def test_side_panel_lines_by_texture_like_edhm(tmp_path):
     sec = text.split("[ShaderRegexVoxPilotHudPanelLines]")[1].split("[ShaderRegexVoxPilotHudPanelLines.Pattern]")[0]
     assert "x16 = ps-t2" in sec and "post x16 = 0" in sec
     assert "TextureOverrideVoxPilot" not in hm.config_text(hm.IDENTITY, [], parts=["holo", "panels"])
+
+
+def test_live_mod_is_windows_only(tmp_path, monkeypatch):
+    g = make_game(tmp_path)
+    hm.install(g, engine_zip(tmp_path), manifest=tmp_path / "m.json")
+    monkeypatch.setattr(hm, "SUPPORTED", False)                  # the Steam Deck: Classic method only
+    assert hm.use_mod({"game_dir": str(g)}) is None

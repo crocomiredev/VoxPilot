@@ -1,5 +1,6 @@
 # local environment and downloads
 .venv/
+.python/
 models/*/
 __pycache__/
 *.pyc

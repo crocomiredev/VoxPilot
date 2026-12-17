@@ -482,6 +482,10 @@ HELP["settings"] = {
     "name": "Settings",
     "tool": [
         ("GENERAL", "Speech engine, microphone, privacy, updates, vJoy, test mode and the rest. Changes save as you go."),
+        ("STEAM DECK", "On the Deck, General has a Steam Deck card: the line to paste into Elite's launch options "
+                       "so VoxPilot listens in Game Mode (no window; it beeps when it's ready and stops when you "
+                       "quit), with a Copy button, and whether VoxPilot can press keys and has found Elite's "
+                       "folders. Push-to-talk, vJoy, Windows Speech and the live HUD mod are Windows only."),
         ("ACTIVATION WORDS & LISTENING", "How VoxPilot listens (activation word, push to talk or always), how long "
                                          "it listens after the word, stop phrases, strictness, your activation words, "
                                          "and which window must be active before keys are pressed."),

@@ -133,7 +133,8 @@ class ThemeStore:
 
 
 def override_path() -> Path:
-    return (Path(os.environ.get("LOCALAPPDATA", "")) / "Frontier Developments" / "Elite Dangerous" / "Options"
+    from .binds_import import local_appdata
+    return (local_appdata() / "Frontier Developments" / "Elite Dangerous" / "Options"
             / "Graphics" / "GraphicsConfigurationOverride.xml")
 
 
@@ -341,6 +342,10 @@ _add_generated()
 
 # ---- previewing on your own screenshot --------------------------------------
 def screenshots_dir() -> Path:
+    import sys
+    if sys.platform.startswith("linux"):
+        from . import linux
+        return linux.pictures_dir() / "Frontier Developments" / "Elite Dangerous"
     return Path(os.path.expanduser("~")) / "Pictures" / "Frontier Developments" / "Elite Dangerous"
 
 

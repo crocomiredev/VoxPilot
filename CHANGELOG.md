@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.36.0
+- **VoxPilot for Steam Deck.** The same VoxPilot now runs on the Steam Deck, with every feature and update arriving on Windows and the Deck at the same time (one codebase, one GitHub repo, one version number).
+  - **Install** in Desktop Mode with one line in Konsole (`curl -fsSL https://raw.githubusercontent.com/crocomiredev/VoxPilot/main/steamdeck/get.sh | bash`). It brings its own Python, speech engine, free voice and speech model into `~/VoxPilot`, so nothing is installed on SteamOS and system updates can't break it, and it adds VoxPilot to the app menu.
+  - **Desktop Mode:** the full app with all its pages. **Game Mode:** paste the line from Settings > Steam Deck into Elite's launch options; VoxPilot starts with the game without a window, beeps when it's listening, updates itself, and stops when you quit.
+  - Key presses go through a virtual keyboard (uinput), which Elite in Proton reads like a real one; the installer asks once to allow it. Elite's journal, keybinds and graphics settings are found inside its Proton folder (Steam or Frontier-store installs, internal drive or SD card). The mic works through PipeWire, and the free voice is eSpeak NG, bundled.
+  - Windows-only parts are hidden on the Deck rather than broken: the live HUD mod (the Classic method is used), vJoy, Windows Speech Recognition and push-to-talk.
+- **Updates:** the updater keeps the Deck's own Python and keeps its scripts runnable, and the Game Mode listener checks for and installs updates each time Elite starts.
+
 ## 1.35.1
 - **Updates show up straight away.** The update check read the version from a GitHub file that's cached for up to 5 minutes after each release, so a new version could be missed right after it came out. It now asks GitHub for the newest commit and reads (and downloads) that exact version.
 

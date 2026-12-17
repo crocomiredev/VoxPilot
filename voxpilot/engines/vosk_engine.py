@@ -17,6 +17,7 @@ import time
 
 from .. import keys
 from .common import BaseListener, merge_results
+from ..profiles import SETUP
 
 
 class VoskListener(BaseListener):
@@ -48,10 +49,11 @@ class VoskListener(BaseListener):
     def run(self):
         try:
             import vosk  # type: ignore
-            import sounddevice as sd  # type: ignore
+            from ..audio import sounddevice
+            sd = sounddevice()
             import numpy as np
         except Exception as e:
-            self._emit("error", f"Speech engine not installed ({e}). Run setup.bat first.")
+            self._emit("error", f"Speech engine not installed ({e}). Run {SETUP} first.")
             return
         vosk.SetLogLevel(-1)
         self._emit("status", "Loading speech model…")

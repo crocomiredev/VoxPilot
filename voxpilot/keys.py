@@ -10,6 +10,7 @@ import sys
 import time
 
 IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")      # the Steam Deck edition (and other Linux PCs)
 
 # name -> (scan code, extended?)
 SCAN = {
@@ -139,15 +140,34 @@ def from_tk_event(keysym: str, keycode: int) -> str | None:
 
 # ---- Output backend -------------------------------------------------------
 class KeyboardBackend:
-    """Presses keys. Uses SendInput on Windows; logs only elsewhere."""
+    """Presses keys. Uses SendInput on Windows and a uinput virtual keyboard on Linux (Steam Deck); logs only
+    elsewhere."""
 
     def __init__(self, log=None):
-        self.log = log or (lambda msg: None)
+        self.log = log or (lambda msg, *a: None)
         self._send = self._mouse = None
+        self._uinput = None
+        self._uinput_tried = False
         if IS_WINDOWS:
             self._send, self._mouse = _make_sendinput()
 
+    def prepare(self) -> bool:
+        """Linux: make the virtual keyboard now (so a permission problem shows when you start listening, not
+        at your first command). True if keys can be pressed."""
+        if IS_WINDOWS:
+            return True
+        if not IS_LINUX:
+            return False
+        if not self._uinput_tried:
+            self._uinput_tried = True
+            from . import linux
+            self._uinput = linux.make_uinput(self.log)
+        return self._uinput is not None
+
     def _event(self, name: str, up: bool):
+        if IS_LINUX and self.prepare():
+            self._uinput.key(name, not up)
+            return
         if name in MOUSE_BUTTONS:
             down_f, up_f, data = MOUSE_BUTTONS[name]
             if self._mouse:
@@ -249,7 +269,7 @@ def is_key_down(name: str) -> bool:
 
 def foreground_window_title() -> str:
     if not IS_WINDOWS:
-        return ""
+        return "Elite - Dangerous (CLIENT)" if IS_LINUX and _elite_running() else ""
     import ctypes
     user32 = ctypes.windll.user32
     hwnd = user32.GetForegroundWindow()
@@ -260,7 +280,10 @@ def foreground_window_title() -> str:
 
 
 def set_clipboard(text: str) -> bool:
-    """Put text on the Windows clipboard (used to paste a system name into the galaxy map)."""
+    """Put text on the clipboard (used to paste a system name into the galaxy map)."""
+    if IS_LINUX:
+        from . import linux
+        return linux.set_clipboard(text)
     if not IS_WINDOWS:
         return False
     import ctypes
@@ -332,7 +355,15 @@ def bring_to_front(hwnd) -> bool:
     return ok
 
 
+def _elite_running() -> bool:
+    from . import linux
+    return linux.elite_running()
+
+
 def elite_is_active() -> bool:
+    """Elite is the window you're using. On Linux VoxPilot can't see other windows, so: Elite is running."""
+    if IS_LINUX:
+        return _elite_running()
     if not IS_WINDOWS:
         return False
     import ctypes

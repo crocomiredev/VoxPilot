@@ -17,6 +17,7 @@ from . import voicelines
 from .replies import ReplyPicker, new_role, reply_texts, role_for
 from .starter import upgrade_profile
 from .voicegen import VoiceBank
+from .profiles import SETUP
 
 
 # journal lines that change what's in your hold (Elite rewrites Cargo.json for each)
@@ -143,9 +144,15 @@ class Controller:
         if eng in ("vosk", "smart"):
             model = find_model(s)
             if not model:
-                self.log("No speech model found. Run setup.bat (it downloads the free model).", "error")
+                self.log(f"No speech model found. Run {SETUP} (it downloads the free model).", "error")
                 return False
         self.save_profile()
+        if s["mode"] == "ptt" and not keys.IS_WINDOWS:
+            s["mode"] = "activation"
+            self.rebuild()
+            self.log("Push-to-talk is Windows only, so VoxPilot listens for your activation words instead.", "warn")
+        if keys.IS_LINUX:
+            self.kb.prepare()          # the Steam Deck's virtual keyboard: says now if it can't press keys
         self.listener = make_listener(
             eng, self.events, device=s.get("device"), grammar=self.matcher.grammar(),
             ptt_key=s["ptt_key"] if s["mode"] == "ptt" else None, model_path=str(model) if model else None,

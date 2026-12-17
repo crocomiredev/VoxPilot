@@ -28,6 +28,7 @@ import time
 from .. import keys
 from ..intent import IntentMatcher
 from .common import BaseListener, finder_event, merge_results
+from ..profiles import SETUP
 
 
 class SmartListener(BaseListener):
@@ -56,10 +57,11 @@ class SmartListener(BaseListener):
     def run(self):
         try:
             import numpy as np
-            import sounddevice as sd  # type: ignore
+            from ..audio import sounddevice
+            sd = sounddevice()
             import vosk  # type: ignore
         except Exception as e:
-            self._emit("error", f"Speech engine not installed ({e}). Run setup.bat first.")
+            self._emit("error", f"Speech engine not installed ({e}). Run {SETUP} first.")
             return
         vosk.SetLogLevel(-1)
         self._emit("status", "Loading speech model…")

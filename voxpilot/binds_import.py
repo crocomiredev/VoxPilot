@@ -106,8 +106,17 @@ def ed_key_to_name(ed_key: str, device: str = "Keyboard") -> str | None:
 
 
 # ---- finding the file ---------------------------------------------------------
+def local_appdata() -> Path:
+    """%LOCALAPPDATA%: Windows', or on the Steam Deck the one in Elite's Proton prefix."""
+    import sys
+    if sys.platform.startswith("linux"):
+        from . import linux
+        return linux.local_appdata()
+    return Path(os.environ.get("LOCALAPPDATA", ""))
+
+
 def default_binds_dir() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA", "")) / "Frontier Developments" / "Elite Dangerous" / "Options" / "Bindings"
+    return local_appdata() / "Frontier Developments" / "Elite Dangerous" / "Options" / "Bindings"
 
 
 def find_binds_files(d: Path | None = None) -> list[Path]:
@@ -458,6 +467,9 @@ def actions_needing_buttons(profile: dict, path: str | Path) -> list[str]:
 def elite_running() -> bool:
     import subprocess
     import sys
+    if sys.platform.startswith("linux"):
+        from . import linux
+        return linux.elite_running()
     if sys.platform != "win32":
         return False
     try:
