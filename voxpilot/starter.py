@@ -15,7 +15,7 @@ from __future__ import annotations
 from .profiles import new_id
 from .replies import fix_role
 
-PROFILE_VERSION = 7
+PROFILE_VERSION = 8
 
 # Voices picked from the ElevenLabs library (premade / workspace voices). Change them in the Voices tab.
 ROLES = {
@@ -314,6 +314,40 @@ def make_command(tpl, key=None, mods=None) -> dict:
             "ed_bind": bind, **extra}
 
 
+# The overlay's floating screen in VR (1.38.0)
+_VR_SCREEN = "[overlay|screen|vr screen|vr overlay]"
+VR_COMMANDS = [
+    ("vr_place", "computer",
+     [f"[move|place|position|put|reposition] [the|my] {_VR_SCREEN}", f"[put|place] [the|my] {_VR_SCREEN} here",
+      f"[move|put] [the|my] {_VR_SCREEN} where I'm looking"],
+     ["Look where you want it, commander.", "Placing the screen."]),
+    ("vr_closer", "computer",
+     [f"[bring|move] [the|my] {_VR_SCREEN} [closer|nearer]", f"pull [the|my] {_VR_SCREEN} [in|closer]",
+      f"{_VR_SCREEN} closer"],
+     ["Closer.", "Moving it in."]),
+    ("vr_further", "computer",
+     [f"[move|push] [the|my] {_VR_SCREEN} [further|farther] [away|]", f"push [the|my] {_VR_SCREEN} [back|away]",
+      f"move [the|my] {_VR_SCREEN} away",
+      f"{_VR_SCREEN} [further|farther] [away|]"],
+     ["Further away.", "Moving it back."]),
+    ("vr_bigger", "computer",
+     [f"make [the|my] {_VR_SCREEN} [bigger|larger]", f"[bigger|larger] {_VR_SCREEN}",
+      f"{_VR_SCREEN} [bigger|larger]"],
+     ["Bigger.", "Enlarging the screen."]),
+    ("vr_smaller", "computer",
+     [f"make [the|my] {_VR_SCREEN} smaller", f"smaller {_VR_SCREEN}", f"{_VR_SCREEN} smaller"],
+     ["Smaller.", "Shrinking the screen."]),
+    ("vr_show", "computer",
+     [f"[show|open|bring up] [the|my] {_VR_SCREEN}", f"{_VR_SCREEN} on"],
+     ["Screen on.", "Overlay up."]),
+    ("vr_hide", "computer",
+     [f"[hide|close|put away] [the|my] {_VR_SCREEN}", f"{_VR_SCREEN} off"],
+     ["Screen off.", "Overlay hidden."]),
+    ("vr_reset", "computer",
+     [f"reset [the|my] {_VR_SCREEN} [position|]", f"[put|move] [the|my] {_VR_SCREEN} back"],
+     ["Screen reset.", "Back where it started."]),
+]
+
 # Commands that act on VoxPilot itself (no Elite key needed)
 APP_COMMANDS = [
     ("crew_board_open", "computer",
@@ -351,7 +385,7 @@ APP_COMMANDS = [
     ("finder_clear", "navigator",
      ["[clear|delete|wipe|reset] [the|my|our] [search|search results|results|station search]"],
      ["Search results cleared, sir.", "Cleared, sir."]),
-]
+] + VR_COMMANDS
 
 
 def make_app_command(spec) -> dict:
@@ -413,6 +447,11 @@ def upgrade_profile(p: dict) -> bool:
     if v >= PROFILE_VERSION:
         return changed
     is_elite = any(c.get("ed_bind") for c in p.get("commands", []))
+    if is_elite and 7 <= v < 8:
+        # 1.38.0: the overlay's floating screen in VR
+        have = {c.get("app_action") for c in p["commands"]}
+        words = p.get("activation_words", [])
+        p["commands"] += [make_app_command(a) for a in VR_COMMANDS if a[0] not in have and a[1] in words]
     if is_elite and v < 7:
         # 1.5.9: crew board; 1.5.11: search results; 1.6.0: road to riches
         have = {c.get("app_action") for c in p["commands"]}

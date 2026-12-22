@@ -512,6 +512,15 @@ HELP["settings"] = {
                             "(or the ✕) puts it away and hands the game back the controls. On the IN-GAME OVERLAY tab "
                             "choose what the HUD text shows, its corner, size, opacity and timing, and the panel's "
                             "opacity."),
+        ("IN VR", "Playing Elite in VR through SteamVR, the HUD text and Overlay info float on a screen in the "
+                  "cockpit. PLACE IT WHERE I'M LOOKING (or Ctrl+Shift+F11, or \"Computer, move the screen\"): the screen "
+                  "follows your gaze; look where you want it and hold still for a moment and it stays there. It "
+                  "lives in Elite's seated space, so it moves with the cockpit when you re-center the view. CLOSER, "
+                  "FURTHER, BIGGER, SMALLER fine-tune it (by voice too: \"…screen closer\"), RESET puts it back "
+                  "below and to the right of your view, BACKDROP sets how dark the panel behind the text is. ONLY "
+                  "WHILE ELITE IS THE VR GAME keeps it out of other VR games. VoxPilot never starts SteamVR, and "
+                  "when Elite runs on the Oculus/Meta runtime instead of SteamVR the screen can't show. The "
+                  "helpers panel stays on the desktop."),
         ("COLORS", "MATCH VOXPILOT'S COLORS TO YOUR SHIP'S HUD (General tab) gives VoxPilot the HUD color you see "
                     "in game: Elite's own color setting (the Classic method) and then the HUD mod's theme for the "
                     "ship you're flying. It changes as you switch ships. Green, yellow, red and blue keep their "

@@ -61,6 +61,14 @@ APP_ACTIONS = {
     "riches_clear": "Clear the Road to Riches route",
     "test_mode_on": "Turn test mode on",
     "test_mode_off": "Turn test mode off",
+    "vr_place": "VR: place the overlay screen where you look",
+    "vr_closer": "VR: move the overlay screen closer",
+    "vr_further": "VR: move the overlay screen further away",
+    "vr_bigger": "VR: make the overlay screen bigger",
+    "vr_smaller": "VR: make the overlay screen smaller",
+    "vr_show": "VR: show the overlay screen",
+    "vr_hide": "VR: hide the overlay screen",
+    "vr_reset": "VR: put the overlay screen back where it started",
 }
 
 

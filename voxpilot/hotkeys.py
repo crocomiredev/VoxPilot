@@ -14,6 +14,9 @@ HOTKEYS = {
     "overlay": ("In-game overlay", "Puts VoxPilot and its helpers over the game, ready for the mouse; again to "
                                    "put them away and go back to the game.",
                 {"key": "F11", "mods": ["LeftCtrl"]}),
+    "vr_place": ("Place the VR screen", "In VR: the overlay's screen follows your gaze; look where you want it in "
+                                        "the cockpit and hold still, and it stays there.",
+                 {"key": "F11", "mods": ["LeftCtrl", "LeftShift"]}),
 }
 SETTING = "hotkeys"                    # settings["hotkeys"] = {name: {"key": ..., "mods": [...]} or None}
 
@@ -76,9 +79,18 @@ class Watcher:
 
     def step(self):
         settings = self.get_settings()
+        combos = {name: combo(settings, name) for name in HOTKEYS}
+        pressed = {n for n, c in combos.items() if c and not self.paused and self._down(c)}
         for name in HOTKEYS:
-            c = combo(settings, name)
-            down = bool(c) and not self.paused and self._down(c)
+            c = combos[name]
+            # Ctrl+Shift+F11 held: only the hotkey with the most modifiers on that key fires, not Ctrl+F11 too
+            covered = name in pressed and any(
+                o != name and combos[o]["key"] == c["key"] and set(c["mods"]) < set(combos[o]["mods"])
+                for o in pressed)
+            if covered:
+                self._held.add(name)          # and it won't fire either when you let go of Shift first
+                continue
+            down = name in pressed
             if down and name not in self._held:
                 self._held.add(name)
                 self.on_fire(name)

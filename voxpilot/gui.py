@@ -2183,6 +2183,63 @@ class App:
         sp.bind("<FocusOut>", save)
         ttk.Button(row2, text="Open the overlay now", style="Small.TButton",
                    command=self.toggle_helpers).pack(side="left")
+        self._vr_section(f)
+
+    def _vr_section(self, f):
+        """The overlay as a floating screen in VR (SteamVR)."""
+        from . import vroverlay as vro
+        v = vro.settings(self.ctl.settings)
+        ttk.Label(f, text="In VR", style="PanelH3.TLabel").pack(anchor="w", pady=(16, 0))
+        ttk.Label(f, text="Playing Elite in VR through SteamVR? The same HUD text and Overlay info float on a "
+                          "screen you place in the cockpit. Look where you want it and hold still, and it stays "
+                          "there (in Elite's seated space, so it moves with the cockpit when you re-center). By "
+                          "voice: \"Computer, move the screen\", \"…screen closer / further / bigger / smaller\", "
+                          "\"…hide / show the screen\", \"…reset the screen\". VoxPilot never starts SteamVR; "
+                          "if Elite runs on the Oculus/Meta runtime instead, the screen can't show.",
+                  style="PanelDim.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w")
+        self.vr_on = tk.BooleanVar(value=bool(v["on"]))
+
+        def toggle():
+            vro.update_setting(self.ctl, on=bool(self.vr_on.get()))
+        ttk.Checkbutton(row, text="Show the overlay in VR", variable=self.vr_on, command=toggle,
+                        style="Panel.TCheckbutton").pack(side="left")
+        self.vr_elite_only = tk.BooleanVar(value=bool(v["elite_only"]))
+        ttk.Checkbutton(row, text="Only while Elite is the VR game", variable=self.vr_elite_only,
+                        command=lambda: vro.update_setting(self.ctl, elite_only=bool(self.vr_elite_only.get())),
+                        style="Panel.TCheckbutton").pack(side="left", padx=(14, 0))
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        for text, cmd in (("Place it where I'm looking", "place"), ("Closer", "closer"), ("Further", "further"),
+                          ("Bigger", "bigger"), ("Smaller", "smaller"), ("Reset", "reset")):
+            ttk.Button(row, text=text, style="Small.TButton",
+                       command=lambda c=cmd: self.ctl.vr.command(c)).pack(side="left", padx=(0, 6))
+        ttk.Label(row, text="Backdrop", style="Panel.TLabel").pack(side="left", padx=(8, 4))
+        bv = tk.StringVar(value=str(v["backdrop"]))
+
+        def backdrop(*_):
+            try:
+                vro.update_setting(self.ctl, backdrop=max(0.0, min(1.0, float(bv.get()))))
+            except (TypeError, ValueError):
+                pass
+        sp = ttk.Spinbox(row, from_=0.0, to=1.0, increment=0.05, textvariable=bv, width=5, command=backdrop)
+        sp.pack(side="left")
+        sp.bind("<FocusOut>", backdrop)
+        sp.bind("<Return>", backdrop)
+        self.vr_status = ttk.Label(f, text="", style="PanelDim.TLabel")
+        self.vr_status.pack(anchor="w", pady=(6, 0))
+
+        def tick():
+            try:
+                if not self.vr_status.winfo_exists():
+                    return
+                self.vr_status.configure(text="Status: " + self.ctl.vr.status())
+                self.vr_on.set(bool(vro.settings(self.ctl.settings)["on"]))
+            except Exception:
+                return
+            self.vr_status.after(1000, tick)
+        tick()
 
     def _match_hud_changed(self):
         self.ctl.settings["match_hud"] = bool(self.match_hud_var.get())
@@ -2350,6 +2407,10 @@ class App:
         from . import hotkeys
         if name == "overlay":
             self.toggle_helpers()
+            return
+        if name == "vr_place":
+            self.ctl.vr.command("place")
+            self.ctl.log("VR screen: look where you want it and hold still.", "dim")
             return
         if name == "listen":
             self.ctl.log(f"{hotkeys.describe(hotkeys.combo(self.ctl.settings, name))}: "

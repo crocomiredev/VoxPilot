@@ -72,6 +72,9 @@ class Controller:
         from . import hotkeys
         self.hotkeys = hotkeys.Watcher(lambda: self.settings, lambda name: self.ui_events.append(("hotkey", name)))
         self.hotkeys.start()
+        from .vroverlay import VROverlay
+        self.vr = VROverlay(self)        # the overlay as a floating screen in VR (only while SteamVR runs)
+        self.vr.start()
         self._ensure_profile()
         self._load_last_search()
         self._load_riches()
@@ -191,7 +194,9 @@ class Controller:
 
     def _app_action(self, name: str):
         """A VoxPilot action from a command (runs on the executor thread; the GUI does the work)."""
-        if name == "finder_clear":
+        if name.startswith("vr_"):
+            self.vr.command(name[3:])
+        elif name == "finder_clear":
             self.clear_search()
         elif name == "riches_plot":
             self.riches_plan(spoken=True)
@@ -1242,6 +1247,10 @@ class Controller:
 
     def shutdown(self):
         self.hotkeys.stop()
+        try:
+            self.vr.stop()
+        except Exception:
+            pass
         self.stop_listening()
         self.save_profile()
         self.save_settings()
